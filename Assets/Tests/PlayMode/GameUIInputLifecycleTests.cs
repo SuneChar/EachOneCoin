@@ -57,7 +57,7 @@ namespace EachOneCoin.Tests
                 panel.transform.SetParent(root.transform);
                 uiType.GetField(name, BindingFlags.Instance | BindingFlags.NonPublic).SetValue(ui, panel);
             }
-            var eventField = trackerType.GetField("DeviceChanged", BindingFlags.Instance | BindingFlags.NonPublic);
+            var eventField = trackerType.GetField("InputModeChanged", BindingFlags.Instance | BindingFlags.NonPublic);
             int CountSubscriptions()
             {
                 var callback = (Delegate)eventField.GetValue(tracker);

@@ -2488,6 +2488,31 @@ PrefabInstance:
       propertyPath: m_AnchorMax.y
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 4015296866280332077, guid: 190a56009d6d6a549993b886a245761b,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 4015296866280332077, guid: 190a56009d6d6a549993b886a245761b,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Target
+      value: 
+      objectReference: {fileID: 30481014}
+    - target: {fileID: 4015296866280332077, guid: 190a56009d6d6a549993b886a245761b,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 4015296866280332077, guid: 190a56009d6d6a549993b886a245761b,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
+      value: OnJoystickModeChanged
+      objectReference: {fileID: 0}
+    - target: {fileID: 4015296866280332077, guid: 190a56009d6d6a549993b886a245761b,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
+      value: BootMenu, Assembly-CSharp
+      objectReference: {fileID: 0}
     - target: {fileID: 4749015089427186459, guid: 190a56009d6d6a549993b886a245761b,
         type: 3}
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Target

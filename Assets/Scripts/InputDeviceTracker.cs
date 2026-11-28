@@ -2,12 +2,17 @@ using System;
 using UnityEngine;
 using UnityEngine.EventSystems;
 
+public enum InputDeviceKind { KeyboardMouse, Gamepad, Touch }
+
 [DefaultExecutionOrder(-1000)]
 public class InputDeviceTracker : MonoBehaviour
 {
     public static InputDeviceTracker Instance { get; private set; }
-    public bool UsingGamepad { get; private set; }
+    public bool UsingGamepad => CurrentDevice == InputDeviceKind.Gamepad;
+    public bool UsingTouch => CurrentDevice == InputDeviceKind.Touch;
+    public InputDeviceKind CurrentDevice { get; private set; }
     public event Action<bool> DeviceChanged;
+    public event Action<InputDeviceKind> InputModeChanged;
 
     private static readonly KeyCode[] KeyboardKeys = GetKeyboardKeys();
     private static readonly string[] GamepadAxes = { "GamepadHorizontal", "GamepadVertical", "GamepadRightHorizontal", "GamepadRightVertical", "GamepadAxis3", "GamepadAxis6", "GamepadAxis7", "GamepadAxis8", "GamepadAxis9", "GamepadAxis10" };
@@ -31,6 +36,7 @@ public class InputDeviceTracker : MonoBehaviour
     private void Awake()
     {
         Instance = this;
+        CurrentDevice = Application.platform == RuntimePlatform.Android ? InputDeviceKind.Touch : InputDeviceKind.KeyboardMouse;
         mouseOrigin = Input.mousePosition;
         CheckConnections();
         for (int i = 0; i < GamepadAxes.Length; i++) previousAxes[i] = Input.GetAxisRaw(GamepadAxes[i]);
@@ -54,6 +60,10 @@ public class InputDeviceTracker : MonoBehaviour
             if (!Application.isFocused) return;
             if (Time.unscaledTime >= nextConnectionCheck) CheckConnections();
 
+        bool touchStarted = false;
+        if (Application.platform == RuntimePlatform.Android)
+            for (int i = 0; i < Input.touchCount; i++)
+                if (Input.GetTouch(i).phase == TouchPhase.Began) { touchStarted = true; break; }
         bool mouseOrKeyboard = false;
         if (Input.anyKeyDown)
         {
@@ -74,21 +84,26 @@ public class InputDeviceTracker : MonoBehaviour
             previousAxes[i] = value;
         }
         // Explicit keyboard/mouse actions win; controller activity wins over mouse motion.
-        if (mouseOrKeyboard)
+        if (touchStarted)
         {
             mouseOrigin = mouse;
-            SetDevice(false);
+            SetDevice(InputDeviceKind.Touch);
+        }
+        else if (mouseOrKeyboard)
+        {
+            mouseOrigin = mouse;
+            SetDevice(InputDeviceKind.KeyboardMouse);
         }
         else if (gamepad)
         {
             mouseOrigin = mouse;
             disconnectedSince = -1f;
-            SetDevice(true);
+            SetDevice(InputDeviceKind.Gamepad);
         }
-        else if (mouseMoved)
+        else if (mouseMoved && Application.platform != RuntimePlatform.Android)
         {
             mouseOrigin = mouse;
-            SetDevice(false);
+            SetDevice(InputDeviceKind.KeyboardMouse);
         }
     }
 
@@ -114,15 +129,18 @@ public class InputDeviceTracker : MonoBehaviour
         else if (UsingGamepad && hasSeenConnectedGamepad)
         {
             if (disconnectedSince < 0f) disconnectedSince = Time.unscaledTime;
-            else if (Time.unscaledTime - disconnectedSince >= DisconnectConfirmSeconds) SetDevice(false);
+            else if (Time.unscaledTime - disconnectedSince >= DisconnectConfirmSeconds)
+                SetDevice(Application.platform == RuntimePlatform.Android ? InputDeviceKind.Touch : InputDeviceKind.KeyboardMouse);
         }
         else disconnectedSince = -1f;
     }
 
-    private void SetDevice(bool gamepad)
+    private void SetDevice(InputDeviceKind device)
     {
-        if (UsingGamepad == gamepad) return;
-        UsingGamepad = gamepad;
-        DeviceChanged?.Invoke(gamepad);
+        if (CurrentDevice == device) return;
+        bool wasGamepad = UsingGamepad;
+        CurrentDevice = device;
+        if (wasGamepad != UsingGamepad) DeviceChanged?.Invoke(UsingGamepad);
+        InputModeChanged?.Invoke(device);
     }
 }

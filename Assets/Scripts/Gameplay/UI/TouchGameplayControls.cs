@@ -85,6 +85,8 @@ namespace EachOneCoin.Gameplay
         {
             if (match == null || input == null || ui == null || match.Model == null) { SetVisible(false, false); return; }
             bool available = (Application.isFocused || Application.isEditor) && !match.IsPaused && !ui.NetworkMenuOpen;
+            var tracker = InputDeviceTracker.Instance;
+            if (tracker != null && tracker.UsingGamepad) available = false;
             bool spectating = false;
             if (match.IsNetworkMovementTest)
             {

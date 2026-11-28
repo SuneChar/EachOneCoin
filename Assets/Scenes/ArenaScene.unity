@@ -46709,6 +46709,31 @@ PrefabInstance:
       propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Target
       value: 
       objectReference: {fileID: 1787858813}
+    - target: {fileID: 2205400317980694502, guid: 28e53b3f12f00b74e8c25efb0885869a,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.size
+      value: 1
+      objectReference: {fileID: 0}
+    - target: {fileID: 2205400317980694502, guid: 28e53b3f12f00b74e8c25efb0885869a,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Target
+      value: 
+      objectReference: {fileID: 1787858813}
+    - target: {fileID: 2205400317980694502, guid: 28e53b3f12f00b74e8c25efb0885869a,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_CallState
+      value: 2
+      objectReference: {fileID: 0}
+    - target: {fileID: 2205400317980694502, guid: 28e53b3f12f00b74e8c25efb0885869a,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_MethodName
+      value: OnJoystickModeChanged
+      objectReference: {fileID: 0}
+    - target: {fileID: 2205400317980694502, guid: 28e53b3f12f00b74e8c25efb0885869a,
+        type: 3}
+      propertyPath: onValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_TargetAssemblyTypeName
+      value: EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp
+      objectReference: {fileID: 0}
     - target: {fileID: 2668496791681804618, guid: 28e53b3f12f00b74e8c25efb0885869a,
         type: 3}
       propertyPath: m_Pivot.x

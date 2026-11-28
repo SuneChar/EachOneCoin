@@ -239,7 +239,7 @@ namespace EachOneCoin.Gameplay
                 InitializeJoystickModeOption();
             }
             else if (joystickModeToggle != null) joystickModeToggle.gameObject.SetActive(false);
-            if (inputDevice != null) { usingGamepad = inputDevice.UsingGamepad; inputDevice.DeviceChanged += OnDeviceChanged; }
+            if (inputDevice != null) { usingGamepad = inputDevice.UsingGamepad; inputDevice.InputModeChanged += OnInputModeChanged; }
             showPrompts = PlayerPrefs.GetInt("GameUI.ShowPrompts", 1) != 0;
             if (promptsToggle != null) promptsToggle.SetIsOnWithoutNotify(showPrompts);
             CreateHitFrame();
@@ -278,7 +278,7 @@ namespace EachOneCoin.Gameplay
 
         private void OnDestroy()
         {
-            if (inputDevice != null) inputDevice.DeviceChanged -= OnDeviceChanged;
+            if (inputDevice != null) inputDevice.InputModeChanged -= OnInputModeChanged;
             if (avatarProvider != null) avatarProvider.AppearanceChanged -= OnAvatarAppearanceChanged;
             if (ownedMatchAvatarProvider != null)
             {
@@ -424,7 +424,7 @@ namespace EachOneCoin.Gameplay
             float alpha = hitFrameOpacity * Mathf.Clamp01(hitFlashRemaining / Mathf.Max(0.05f, hitFlashDuration));
             foreach (var edge in hitFrame) if (edge != null) edge.color = new Color(1f, 0f, 0f, alpha);
         }
-        private void OnDeviceChanged(bool gamepad) { usingGamepad = gamepad; RefreshPanels(); }
+        private void OnInputModeChanged(InputDeviceKind device) { usingGamepad = device == InputDeviceKind.Gamepad; RefreshPanels(); }
 
         private void Update()
         {
@@ -1292,7 +1292,7 @@ namespace EachOneCoin.Gameplay
                 GamepadNavigation.Configure(CurrentNavigationPanel());
                 GamepadNavigation.EnsureFocus(CurrentNavigationPanel(), usingGamepad);
             }
-            if (promptImages != null) promptImages.Refresh(showPrompts && Application.platform != RuntimePlatform.Android, usingGamepad, !paused && !resultShown, paused || settingsOpen);
+            if (promptImages != null) promptImages.Refresh(showPrompts && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, !paused && !resultShown, paused || settingsOpen);
         }
 
         public void Pause() { if (match == null || resultShown) return; if (touchControls != null) touchControls.Cancel(); if (match.IsReplay) { var replay = match.GetComponent<Replay.ReplayPlayer>(); if (replay != null) replay.TogglePause(); return; } if (match.IsNetworkMovementTest) networkMenuOpen = true; else match.Pause(); RefreshPanels(); }

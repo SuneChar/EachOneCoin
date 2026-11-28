@@ -48,7 +48,7 @@ public class BootMenu : MonoBehaviour
         InitializeJoystickModeOption();
         inputDevice = GetComponent<InputDeviceTracker>();
         usingGamepad = inputDevice.UsingGamepad;
-        inputDevice.DeviceChanged += OnDeviceChanged;
+        inputDevice.InputModeChanged += OnInputModeChanged;
         if (wardrobe == null || wardrobeButton == null)
             Debug.LogWarning("[BootMenu] 换装系统组件或入口按钮尚未绑定，请在 Unity 菜单执行 EachOneCoin/Setup/Apply All 4 Tasks Assets (1+4+2+3) 完成资产装配。");
         if (wardrobeButton != null) wardrobeButton.onClick.AddListener(OpenWardrobe);
@@ -63,7 +63,7 @@ public class BootMenu : MonoBehaviour
 
     private void OnDestroy()
     {
-        if (inputDevice != null) inputDevice.DeviceChanged -= OnDeviceChanged;
+        if (inputDevice != null) inputDevice.InputModeChanged -= OnInputModeChanged;
         if (wardrobeButton != null) wardrobeButton.onClick.RemoveListener(OpenWardrobe);
         if (previousMapButton != null) previousMapButton.onClick.RemoveListener(PreviousMap);
         if (nextMapButton != null) nextMapButton.onClick.RemoveListener(NextMap);
@@ -90,7 +90,7 @@ public class BootMenu : MonoBehaviour
         if (joystickModeLabel != null) joystickModeLabel.text = TouchSettings.JoystickModeLabel(TouchSettings.JoystickMode);
     }
 
-    private void OnDeviceChanged(bool gamepad) { usingGamepad = gamepad; Refresh(); }
+    private void OnInputModeChanged(InputDeviceKind device) { usingGamepad = device == InputDeviceKind.Gamepad; Refresh(); }
     private void Refresh()
     {
         startPanel.SetActive(!settingsOpen && !quitOpen && !lanRoomOpen && !wardrobeOpen && !replayOpen);
@@ -104,7 +104,7 @@ public class BootMenu : MonoBehaviour
             GamepadNavigation.Configure(active);
             GamepadNavigation.EnsureFocus(active, usingGamepad);
         }
-        if (promptImages != null) promptImages.Refresh(showPrompts, usingGamepad, false, settingsOpen || quitOpen || wardrobeOpen);
+        if (promptImages != null) promptImages.Refresh(showPrompts && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, false, settingsOpen || quitOpen || wardrobeOpen);
     }
     private void LateUpdate()
     {
