@@ -23,7 +23,14 @@ namespace EachOneCoin.Tests
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/ReplayPanel.prefab");
             Assert.That(prefab, Is.Not.Null);
-            for (int i = 0; i < 6; i++) Assert.That(prefab.transform.Find("ReplayRow" + i)?.GetComponent<Button>(), Is.Not.Null);
+            for (int i = 0; i < 6; i++)
+            {
+                Assert.That(prefab.transform.Find("ReplayRow" + i)?.GetComponent<Button>(), Is.Not.Null);
+                Assert.That(prefab.transform.Find("ReplayRow" + i + "/Favorite")?.GetComponent<Button>(), Is.Not.Null);
+                Assert.That(prefab.transform.Find("ReplayRow" + i + "/Delete")?.GetComponent<Button>(), Is.Not.Null);
+            }
+            Assert.That(prefab.transform.Find("DeleteConfirmation/Confirm")?.GetComponent<Button>(), Is.Not.Null);
+            Assert.That(prefab.transform.Find("DeleteConfirmation/Cancel")?.GetComponent<Button>(), Is.Not.Null);
             foreach (var name in new[] { "Previous", "Next", "Back" }) Assert.That(prefab.transform.Find(name)?.GetComponent<Button>(), Is.Not.Null);
         }
 

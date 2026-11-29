@@ -8,6 +8,7 @@ namespace EachOneCoin.Gameplay.Replay
     public static class ReplayStorage
     {
         public const int MaximumBytes = 16 * 1024 * 1024;
+        public static string LastSaveWarning { get; private set; }
         public static string DirectoryPath => Path.Combine(Application.persistentDataPath, "Replays");
 
         public static bool Validate(ReplayData data, string gameVersion, out string error)
@@ -141,6 +142,8 @@ namespace EachOneCoin.Gameplay.Replay
                 // Never replace an existing recording; a duplicate ID is an error.
                 File.Move(temp, destination);
                 path = destination;
+                LastSaveWarning = null;
+                if (!new ReplayLibrary(DirectoryPath).TryTrim(destination, out var warning)) error = LastSaveWarning = warning;
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
