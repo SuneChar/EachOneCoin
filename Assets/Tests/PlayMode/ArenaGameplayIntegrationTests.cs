@@ -299,6 +299,129 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator RemoteAim_InterpolatesAcrossZeroAndStopsImmediately()
+        {
+            var root = new GameObject("remote-aim-smoothing-test");
+            root.SetActive(false);
+            try
+            {
+                var type = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var visualType = Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true);
+                var net = root.AddComponent(type);
+                type.GetField("match", Private).SetValue(net, match);
+                var setTarget = type.GetMethod("SetRemoteAimTarget", Private);
+                var tick = type.GetMethod("TickRemoteAimVisuals", Private);
+                Vector3 before = Quaternion.Euler(0f, 350f, 0f) * Vector3.forward;
+                Vector3 after = Quaternion.Euler(0f, 10f, 0f) * Vector3.forward;
+                setTarget.Invoke(net, new object[] { 1, true, before, 0.1f });
+                setTarget.Invoke(net, new object[] { 1, true, after, 0.9f });
+                tick.Invoke(net, new object[] { 0.05f });
+                var states = (Array)type.GetField("remoteAimVisuals", Private).GetValue(net);
+                object state = states.GetValue(1);
+                float yaw = (float)state.GetType().GetField("yaw").GetValue(state);
+                float charge = (float)state.GetType().GetField("charge").GetValue(state);
+                Assert.That(Mathf.DeltaAngle(350f, yaw), Is.GreaterThan(0f).And.LessThan(20f), "Rotation must follow the short arc across zero.");
+                Assert.That(charge, Is.GreaterThan(0.1f).And.LessThan(0.9f));
+                Vector3 reversal = Quaternion.Euler(0f, yaw + 179f, 0f) * Vector3.forward;
+                setTarget.Invoke(net, new object[] { 1, true, reversal, 0.9f });
+                tick.Invoke(net, new object[] { 0.05f });
+                object reversedState = states.GetValue(1);
+                float reversedYaw = (float)reversedState.GetType().GetField("yaw").GetValue(reversedState);
+                Assert.That(Mathf.Abs(Mathf.DeltaAngle(yaw, reversedYaw)), Is.GreaterThan(0f).And.LessThan(179f), "Large reversals must interpolate rather than jump.");
+                var visual = Character(1).GetComponent(visualType);
+                var aim = (Transform)visualType.GetField("aim", Private).GetValue(visual);
+                Assert.That(aim.gameObject.activeSelf, Is.True);
+                setTarget.Invoke(net, new object[] { 1, false, Vector3.zero, 0f });
+                Assert.That(aim.gameObject.activeSelf, Is.False, "Release or cancellation must hide immediately.");
+                tick.Invoke(net, new object[] { 0.05f });
+                Assert.That(aim.gameObject.activeSelf, Is.False, "A later tick must not resurrect stale aim.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ClientKnockout_FirstReplicaSnapshotEnablesGrayAndRespawnClearsIt()
+        {
+            var root = new GameObject("client-knockout-test");
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var messageType = Type.GetType("EachOneCoin.Networking.CombatStateMessage, Assembly-CSharp", true);
+                var participantType = Type.GetType("EachOneCoin.Networking.CombatParticipant, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                var roomType = Type.GetType("EachOneCoin.Networking.RoomSnapshot, Assembly-CSharp", true);
+                var room = Activator.CreateInstance(roomType);
+                roomType.GetField("ownSlot").SetValue(room, (byte)1);
+                managerType.GetProperty("Snapshot").SetValue(manager, room);
+                managerType.GetProperty("HasSnapshot").SetValue(manager, true);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("humans", Private).SetValue(net, (byte)3);
+                controllerType.GetField("visible", Private).SetValue(net, (byte)15);
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, true);
+                match.GetType().GetField("<NetworkController>k__BackingField", Private).SetValue(match, net);
+                Call(match, "SetViewTarget", 1);
+                var followType = Type.GetType("EachOneCoin.Gameplay.KnockoutCameraFollow, Assembly-CSharp", true);
+                var localFollow = Character(1).GetComponentInChildren(followType, true);
+                Assert.That(localFollow, Is.Not.Null);
+                Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Active), "Local model remains active in this replica scenario.");
+                var grayTarget = match.GetType().GetField("grayTarget", Private);
+                var tick = match.GetType().GetMethod("TickKnockoutGray", Private);
+                grayTarget.SetValue(match, 1f);
+                tick.Invoke(match, null);
+                Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f), "Unknown replica status must not clear gray from the local model.");
+                grayTarget.SetValue(match, 0f);
+                object Participant(ParticipantStatus status)
+                {
+                    var value = Activator.CreateInstance(participantType);
+                    participantType.GetField("status").SetValue(value, (byte)status);
+                    participantType.GetField("health").SetValue(value, status == ParticipantStatus.Active ? 3 : 0);
+                    participantType.GetField("maxHealth").SetValue(value, 3);
+                    return value;
+                }
+                var message = Activator.CreateInstance(messageType);
+                messageType.GetField("sequence").SetValue(message, 1u);
+                messageType.GetField("serverTime").SetValue(message, 1d);
+                for (int i = 0; i < 4; i++) messageType.GetField("p" + i).SetValue(message, Participant(i == 1 ? ParticipantStatus.Respawning : ParticipantStatus.Active));
+                controllerType.GetMethod("ReceiveCombatState").Invoke(net, new[] { message });
+                Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f), "A first snapshot received while dead must enable gray.");
+                Assert.That(match.GetType().GetField("activeKnockoutCamera", Private).GetValue(match), Is.SameAs(localFollow), "Non-host must follow using its own active camera.");
+                tick.Invoke(match, null);
+                Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f), "Stale local model must not clear replica gray.");
+                yield return null;
+                tick.Invoke(match, null);
+                Assert.That((float)Get(match, "KnockoutGrayWeight"), Is.GreaterThan(0f));
+                Call(match, "SetViewTarget", 0);
+                Assert.That((float)grayTarget.GetValue(match), Is.Zero, "Switching to a spectator target must clear the old gray view.");
+                Assert.That(Character(0).GetComponentInChildren<Camera>(true).gameObject.activeSelf, Is.True);
+                Assert.That(Character(1).GetComponentInChildren<Camera>(true).gameObject.activeSelf, Is.False);
+                Call(match, "SetViewTarget", 1);
+                Call(match, "SyncKnockoutViewFromReplica", 1, true);
+                Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f));
+                messageType.GetField("sequence").SetValue(message, 2u);
+                messageType.GetField("serverTime").SetValue(message, 2d);
+                messageType.GetField("p1").SetValue(message, Participant(ParticipantStatus.Active));
+                float weightBeforeRespawn = (float)Get(match, "KnockoutGrayWeight");
+                controllerType.GetMethod("ReceiveCombatState").Invoke(net, new[] { message });
+                Assert.That((float)grayTarget.GetValue(match), Is.Zero, "Server respawn must clear gray target.");
+                yield return null;
+                tick.Invoke(match, null);
+                Assert.That((float)Get(match, "KnockoutGrayWeight"), Is.LessThan(weightBeforeRespawn), "Gray should fade out after respawn.");
+            }
+            finally
+            {
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, false);
+                match.GetType().GetField("<NetworkController>k__BackingField", Private).SetValue(match, null);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator HumanAim_ServerValidatesSequenceShowsChargeAndClearsStaleState()
         {
             var root = new GameObject("human-aim-server-test");

@@ -39,6 +39,13 @@ namespace EachOneCoin.Networking
         private bool localHumanAimSent;
         private const float HumanAimSendInterval = 0.1f;
         private const float HumanAimTimeout = 0.6f;
+        private const float RemoteAimSmoothSpeed = 18f;
+        private struct RemoteAimVisual
+        {
+            public bool active;
+            public float yaw, targetYaw, charge, targetCharge;
+        }
+        private readonly RemoteAimVisual[] remoteAimVisuals = new RemoteAimVisual[RoomState.Capacity];
         private sealed class AttackPredictionTracker
         {
             private const int MaximumPending = 64;
@@ -120,6 +127,7 @@ namespace EachOneCoin.Networking
         private bool gridResyncPending;
         public bool IsRunning => started;
         public bool IsSlotActive(int slot) => slot >= 0 && slot < RoomState.Capacity && (visible & (1 << slot)) != 0;
+        public bool IsLocalPlayerSlot(int slot) => network != null && slot >= 0 && slot < RoomState.Capacity && slot == network.LocalSlot;
         public bool CanRespawn(int slot) => slot >= 0 && slot < RoomState.Capacity && ((humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) != 0);
         private uint coinVersion;
         private bool hasCoinSnapshot;
@@ -277,12 +285,16 @@ namespace EachOneCoin.Networking
             {
                 match.Coins.ClearReplicaWarnings();
                 if (started) for (int i = 0; i < RoomState.Capacity; i++)
-                    if ((humans & (1 << i)) == 0) match.Characters[i].SetAttackAim(false, Vector3.zero, 0f, 0f);
+                    if (network == null || i != network.LocalSlot) SetRemoteAimTarget(i, false, Vector3.zero, 0f);
                 if (network != null) network.ClearRecoverySession();
             }
             if (!started) return;
             for (int i = 0; i < RoomState.Capacity; i++)
-                if (StatusAt(i) == ParticipantStatus.Won || StatusAt(i) == ParticipantStatus.Lost) match.Characters[i].SetActiveState(false);
+                if (StatusAt(i) == ParticipantStatus.Won || StatusAt(i) == ParticipantStatus.Lost)
+                {
+                    if (network == null || i != network.LocalSlot) SetRemoteAimTarget(i, false, Vector3.zero, 0f);
+                    match.Characters[i].SetActiveState(false);
+                }
         }
 
         public void SendGridSnapshot(NetworkConnectionToClient connection = null)
@@ -487,7 +499,7 @@ namespace EachOneCoin.Networking
             humanAimCharge[slot] = active ? input.charge : (byte)0;
             lastHumanAimTime[slot] = Time.unscaledTime;
             if (slot != network.LocalSlot)
-                match.Characters[slot].SetAttackAim(active, humanAimDirection[slot], match.Combat.AttackRange, match.Combat.AttackAngle, humanAimCharge[slot] / 100f);
+                SetRemoteAimTarget(slot, active, humanAimDirection[slot], humanAimCharge[slot] / 100f);
             if (changed) SendCombatState();
         }
 
@@ -496,7 +508,50 @@ namespace EachOneCoin.Networking
             if (!humanAimActive[slot]) return;
             humanAimActive[slot] = false; humanAimDirection[slot] = Vector3.zero; humanAimCharge[slot] = 0;
             if (network != null && slot != network.LocalSlot && match != null)
-                match.Characters[slot].SetAttackAim(false, Vector3.zero, 0f, 0f);
+                SetRemoteAimTarget(slot, false, Vector3.zero, 0f);
+        }
+
+        private void SetRemoteAimTarget(int slot, bool active, Vector3 direction, float charge)
+        {
+            if (slot < 0 || slot >= RoomState.Capacity || match == null || match.Characters == null) return;
+            var state = remoteAimVisuals[slot];
+            if (!active)
+            {
+                if (state.active) match.Characters[slot].SetAttackAim(false, Vector3.zero, 0f, 0f);
+                remoteAimVisuals[slot] = default;
+                return;
+            }
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.000001f) return;
+            float targetYaw = Quaternion.LookRotation(direction, Vector3.up).eulerAngles.y;
+            state.targetYaw = targetYaw; state.targetCharge = Mathf.Clamp01(charge);
+            if (!state.active)
+            {
+                state.active = true; state.yaw = targetYaw; state.charge = state.targetCharge;
+                match.Characters[slot].SetAttackAim(true, direction.normalized, match.Combat.AttackRange, match.Combat.AttackAngle, state.charge);
+            }
+            remoteAimVisuals[slot] = state;
+        }
+
+        private void TickRemoteAimVisuals(float deltaTime)
+        {
+            if (deltaTime <= 0f) return;
+            float blend = 1f - Mathf.Exp(-RemoteAimSmoothSpeed * deltaTime);
+            for (int i = 0; i < RoomState.Capacity; i++)
+            {
+                var state = remoteAimVisuals[i];
+                if (!state.active) continue;
+                state.yaw = Mathf.LerpAngle(state.yaw, state.targetYaw, blend);
+                state.charge = Mathf.Lerp(state.charge, state.targetCharge, blend);
+                remoteAimVisuals[i] = state;
+                Vector3 direction = Quaternion.Euler(0f, state.yaw, 0f) * Vector3.forward;
+                match.Characters[i].SetAttackAim(true, direction, match.Combat.AttackRange, match.Combat.AttackAngle, state.charge);
+            }
+        }
+
+        private void ClearRemoteAimVisuals()
+        {
+            for (int i = 0; i < RoomState.Capacity; i++) SetRemoteAimTarget(i, false, Vector3.zero, 0f);
         }
 
         private bool PruneHumanAims(float now)
@@ -599,6 +654,7 @@ namespace EachOneCoin.Networking
         {
             if (NetworkServer.active || match == null || network == null || message.slot >= RoomState.Capacity) return;
             if (message.slot == network.LocalSlot && !predictedAttacks.ShouldPlayEvent(message.requestSequence)) return;
+            if (message.slot != network.LocalSlot) SetRemoteAimTarget(message.slot, false, Vector3.zero, 0f);
             float charge = float.IsNaN(message.charge) || float.IsInfinity(message.charge) ? 0f : Mathf.Clamp01(message.charge);
             match.Characters[message.slot].PlayAttack(message.direction, match.Combat.AttackRange, match.Combat.AttackAngle, charge);
         }
@@ -707,11 +763,13 @@ namespace EachOneCoin.Networking
                     (p.humanAiming && (p.humanAimDirection.sqrMagnitude < 0.5f || p.humanAimDirection.sqrMagnitude > 1.5f)) ||
                     (p.npcWindup && (p.npcWindupDirection.sqrMagnitude < 0.5f || p.npcWindupDirection.sqrMagnitude > 1.5f))) return;
             }
+            bool hadCombatState = hasCombatState;
+            hasCombatState = true;
             for (int i = 0; i < RoomState.Capacity; i++)
             {
                 var p = message.Participant(i);
-                bool respawned = hasCombatState && replicaCombat[i].status != (byte)ParticipantStatus.Active && p.status == (byte)ParticipantStatus.Active;
-                bool knockedOutNow = hasCombatState && replicaCombat[i].status == (byte)ParticipantStatus.Active && p.status == (byte)ParticipantStatus.Respawning;
+                bool respawned = hadCombatState && replicaCombat[i].status != (byte)ParticipantStatus.Active && p.status == (byte)ParticipantStatus.Active;
+                bool knockedOutNow = (!hadCombatState || replicaCombat[i].status == (byte)ParticipantStatus.Active) && p.status == (byte)ParticipantStatus.Respawning;
                 replicaCombat[i] = p;
                 if (!started) continue;
                 if (respawned)
@@ -727,13 +785,13 @@ namespace EachOneCoin.Networking
                 if ((humans & (1 << i)) == 0)
                 {
                     match.Characters[i].SetDisplayName(NpcController.PersonalityName(p.npcPersonality));
-                    match.Characters[i].SetAttackAim(p.npcWindup && p.status == (byte)ParticipantStatus.Active && CurrentMatchStatus != MatchStatus.Finished,
-                        p.npcWindupDirection, match.Combat.AttackRange, match.Combat.AttackAngle, p.npcWindupCharge / 100f);
+                    SetRemoteAimTarget(i, p.npcWindup && p.status == (byte)ParticipantStatus.Active && CurrentMatchStatus != MatchStatus.Finished,
+                        p.npcWindupDirection, p.npcWindupCharge / 100f);
                 }
                 else if (i != network.LocalSlot)
                 {
-                    match.Characters[i].SetAttackAim(p.humanAiming && p.status == (byte)ParticipantStatus.Active && CurrentMatchStatus != MatchStatus.Finished,
-                        p.humanAimDirection, match.Combat.AttackRange, match.Combat.AttackAngle, p.humanAimCharge / 100f);
+                    SetRemoteAimTarget(i, p.humanAiming && p.status == (byte)ParticipantStatus.Active && CurrentMatchStatus != MatchStatus.Finished,
+                        p.humanAimDirection, p.humanAimCharge / 100f);
                 }
             }
             hasCombatState = true; lastCombatSequence = message.sequence;
@@ -856,7 +914,8 @@ namespace EachOneCoin.Networking
         {
             if (network == null || match == null) return;
             if (!started) return;
-            if (!NetworkServer.active && (network.ClientResuming || !NetworkClient.isConnected)) predictedAttacks.Reset();
+            if (!NetworkServer.active && (network.ClientResuming || !NetworkClient.isConnected)) { predictedAttacks.Reset(); ClearRemoteAimVisuals(); }
+            else TickRemoteAimVisuals(Time.unscaledDeltaTime);
             bool menuOpen = gameUI != null && gameUI.NetworkMenuOpen;
             if (Application.isFocused && !menuOpen) UpdateSpectator();
             if (!network.ClientResuming && CurrentMatchStatus == MatchStatus.Playing && StatusAt(network.LocalSlot) == ParticipantStatus.Active && NetworkClient.isConnected && (!NetworkServer.active || Time.unscaledTime >= nextInput))

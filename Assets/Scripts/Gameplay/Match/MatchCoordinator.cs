@@ -101,6 +101,7 @@ namespace EachOneCoin.Gameplay
         private readonly int[] lastOverheadInitialMaxHealth = { -1, -1, -1, -1 };
         private float timeScaleBeforePause = 1f;
         private float grayTarget;
+        private KnockoutCameraFollow activeKnockoutCamera;
         private readonly Transform[] knockoutCorpseTargets = new Transform[4];
         private MatchSessionModel session;
         private MatchSystem matchSystem;
@@ -396,6 +397,11 @@ namespace EachOneCoin.Gameplay
 
         public void SetViewTarget(int slot)
         {
+            if (slot != CurrentViewSlot && grayTarget > 0f)
+            {
+                grayTarget = 0f;
+                ReleaseKnockoutCamera();
+            }
             CurrentViewSlot = slot;
             if (Characters == null) return;
             for (int i = 0; i < Characters.Length; i++)
@@ -413,9 +419,21 @@ namespace EachOneCoin.Gameplay
         private void TickKnockoutGray()
         {
             if (knockoutGrayVolume == null) return;
-            // Safety net: the local player being active again always ends the gray screen.
-            if (grayTarget > 0f && Model != null && Characters != null && CurrentViewSlot >= 0 && CurrentViewSlot < Model.Participants.Count &&
-                Model.Participants[CurrentViewSlot].Status == ParticipantStatus.Active) grayTarget = 0f;
+            // Replica clients must not use their stale local Model as the authority for respawn.
+            if (grayTarget > 0f && Model != null && Characters != null && CurrentViewSlot >= 0 && CurrentViewSlot < Model.Participants.Count)
+            {
+                bool replica = IsNetworkMovementTest && !Mirror.NetworkServer.active;
+                bool stateKnown = !replica || (NetworkController != null && NetworkController.HasCombatState);
+                if (stateKnown)
+                {
+                    var status = replica ? NetworkController.StatusAt(CurrentViewSlot) : Model.Participants[CurrentViewSlot].Status;
+                    if (status == ParticipantStatus.Active || status == ParticipantStatus.Won || status == ParticipantStatus.Lost)
+                    {
+                        grayTarget = 0f;
+                        ReleaseKnockoutCamera();
+                    }
+                }
+            }
             if (Mathf.Approximately(knockoutGrayVolume.weight, grayTarget)) return;
             float speed = grayTarget > knockoutGrayVolume.weight
                 ? 1f / Mathf.Max(0.01f, knockoutGrayFadeInSeconds)
@@ -843,20 +861,35 @@ namespace EachOneCoin.Gameplay
         {
             if (IsReplay) return;
             KnockoutBegan?.Invoke(id, reason);
-            if (!IsLocalViewSlot(id)) return;
+            if (!IsLocalKnockoutSlot(id)) return;
             grayTarget = 1f;
             Transform target = id >= 0 && id < knockoutCorpseTargets.Length && knockoutCorpseTargets[id] != null
                 ? knockoutCorpseTargets[id]
                 : Characters[id].transform;
-            if (knockoutCamera != null) knockoutCamera.BeginFollow(target);
+            if (activeKnockoutCamera == null)
+                activeKnockoutCamera = IsNetworkMovementTest ? Characters[id].GetComponentInChildren<KnockoutCameraFollow>(true) : knockoutCamera;
+            if (activeKnockoutCamera == null) activeKnockoutCamera = knockoutCamera;
+            if (activeKnockoutCamera != null) activeKnockoutCamera.BeginFollow(target);
         }
 
         public void EndKnockoutView(int id)
         {
-            if (IsReplay || !IsLocalViewSlot(id)) return;
+            if (IsReplay || !IsLocalKnockoutSlot(id)) return;
             grayTarget = 0f;
             if (id >= 0 && id < knockoutCorpseTargets.Length) knockoutCorpseTargets[id] = null;
-            if (knockoutCamera != null) knockoutCamera.Release();
+            ReleaseKnockoutCamera();
+        }
+
+        private bool IsLocalKnockoutSlot(int id)
+        {
+            return IsLocalViewSlot(id) && (!IsNetworkMovementTest || (NetworkController != null && NetworkController.IsLocalPlayerSlot(id)));
+        }
+
+        private void ReleaseKnockoutCamera()
+        {
+            var camera = activeKnockoutCamera != null ? activeKnockoutCamera : knockoutCamera;
+            if (camera != null) camera.Release();
+            activeKnockoutCamera = null;
         }
 
         // Clients learn about knockouts and respawns from the combat state, not from local rules.
