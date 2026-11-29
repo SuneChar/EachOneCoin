@@ -14,6 +14,7 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private NpcController npcs;
         [SerializeField] private LocalPlayerInput localInput;
         [SerializeField] private GameAudio gameAudio;
+        [SerializeField] private Camera replayFreeCamera;
         [FormerlySerializedAs("singlePlayerConfig")]
         [SerializeField, Tooltip("单机及联机房主使用；客户端接收房主规则。")]
         private ArenaMatchConfig matchConfig;
@@ -400,6 +401,7 @@ namespace EachOneCoin.Gameplay
         }
 
         internal GameAudio ReplayAudio => gameAudio;
+        internal Camera ReplayFreeCamera => replayFreeCamera;
         internal bool ReplayHasRecordedAudio { get; set; }
 
         public void SetReplayParticipantName(int slot, string name)
@@ -421,6 +423,15 @@ namespace EachOneCoin.Gameplay
             for (int i = 0; i < Characters.Length; i++)
                 foreach (var camera in Characters[i].GetComponentsInChildren<Camera>(true)) camera.gameObject.SetActive(i == slot);
             RefreshOverheadHealthBarVisibility();
+        }
+
+        internal void SetReplayFreeCameraActive(bool active)
+        {
+            if (!IsReplay || replayFreeCamera == null) return;
+            if (active && Characters != null)
+                foreach (var character in Characters)
+                    if (character != null) foreach (var camera in character.GetComponentsInChildren<Camera>(true)) camera.gameObject.SetActive(false);
+            replayFreeCamera.gameObject.SetActive(active);
         }
 
         private void LateUpdate()

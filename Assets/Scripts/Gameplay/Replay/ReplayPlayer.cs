@@ -19,10 +19,18 @@ namespace EachOneCoin.Gameplay.Replay
         private bool paused, failed;
         private float previousTimeScale;
         private ReplayControlsView controls;
+        private readonly bool[] viewParticipants = new bool[4];
+        private int viewSlot;
+        private bool freeView;
+        public bool FreeView => freeView;
+        public string ViewName => freeView ? "自由镜头" : match != null && viewSlot >= 0 ? match.GetParticipantDisplayName(viewSlot) : "";
 
         public void Initialize(MatchCoordinator coordinator, ReplayData recording)
         {
             match = coordinator; data = recording;
+            foreach (var frame in data.frames)
+                if (frame != null && frame.participants != null)
+                    for (int i = 0; i < Math.Min(4, frame.participants.Length); i++) viewParticipants[i] |= frame.participants[i].participating;
             match.ReplayHasRecordedAudio = recording.hasRecordedAudio;
             previousTimeScale = Time.timeScale;
             var patrolList = new System.Collections.Generic.List<LinearPatrolObstacle>();
@@ -37,6 +45,8 @@ namespace EachOneCoin.Gameplay.Replay
             if (controls != null) { controls.Bind(this); controls.Refresh(elapsed, paused, failed); }
             else Debug.LogWarning("录像播放控件未配置。");
             ApplyFrame(data.frames[0]);
+            viewSlot = NextViewSlot(viewParticipants, -1, 1);
+            if (viewSlot >= 0) match.SetViewTarget(viewSlot);
             ApplyEvents();
         }
 
@@ -61,6 +71,7 @@ namespace EachOneCoin.Gameplay.Replay
                 Vector3 position = continuous ? Vector3.Lerp(a.participants[i].position, b.participants[i].position, t) : a.participants[i].position;
                 match.Characters[i].ApplyReplayPosition(position, a.participants[i].facing);
             }
+            if (freeView) MoveFreeCamera(controls != null ? controls.PanInput : Vector2.zero, Time.unscaledDeltaTime);
             if (controls != null) controls.Refresh(elapsed, paused, failed);
             match.Coins.Tick(paused ? 0f : Time.unscaledDeltaTime);
         }
@@ -132,6 +143,73 @@ namespace EachOneCoin.Gameplay.Replay
             }
         }
 
+        internal static int NextViewSlot(bool[] participants, int current, int step)
+        {
+            if (participants == null || participants.Length == 0) return -1;
+            int direction = step < 0 ? -1 : 1;
+            int start = current >= 0 && current < participants.Length ? current : direction > 0 ? participants.Length - 1 : 0;
+            for (int i = 1; i <= participants.Length; i++)
+            {
+                int candidate = (start + direction * i + participants.Length * 2) % participants.Length;
+                if (participants[candidate]) return candidate;
+            }
+            return -1;
+        }
+
+        public void PreviousView() => SelectRelativeView(-1);
+        public void NextView() => SelectRelativeView(1);
+
+        private void SelectRelativeView(int step)
+        {
+            int next = NextViewSlot(viewParticipants, viewSlot, step);
+            if (next < 0 || match == null) return;
+            freeView = false;
+            match.SetReplayFreeCameraActive(false);
+            viewSlot = next;
+            match.SetViewTarget(viewSlot);
+        }
+
+        public void ToggleFreeView()
+        {
+            if (match == null || match.ReplayFreeCamera == null) return;
+            if (freeView)
+            {
+                freeView = false;
+                match.SetReplayFreeCameraActive(false);
+                if (viewSlot >= 0) match.SetViewTarget(viewSlot);
+                return;
+            }
+            Camera current = Camera.main;
+            if (current == null) return;
+            var freeCamera = match.ReplayFreeCamera;
+            freeCamera.transform.SetPositionAndRotation(current.transform.position, current.transform.rotation);
+            freeView = true;
+            match.SetReplayFreeCameraActive(true);
+        }
+
+        internal void MoveFreeCamera(Vector2 touch, float deltaTime)
+        {
+            if (!freeView || match == null || match.ReplayFreeCamera == null || deltaTime <= 0f) return;
+            Vector2 input = touch;
+            if (Application.isFocused || Application.isEditor)
+            {
+                input.x += (Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow) ? 1f : 0f);
+                input.y += (Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow) ? 1f : 0f) - (Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow) ? 1f : 0f);
+                var stick = new Vector2(Input.GetAxisRaw("GamepadLeftHorizontal"), Input.GetAxisRaw("GamepadLeftVertical"));
+                if (stick.sqrMagnitude >= 0.0625f) input += stick;
+            }
+            input = Vector2.ClampMagnitude(input, 1f);
+            var cameraTransform = match.ReplayFreeCamera.transform;
+            Vector3 right = Vector3.ProjectOnPlane(cameraTransform.right, Vector3.up).normalized;
+            Vector3 forward = Vector3.ProjectOnPlane(cameraTransform.forward, Vector3.up).normalized;
+            Vector3 position = cameraTransform.position + (right * input.x + forward * input.y) * (8f * deltaTime);
+            float halfWidth = match.Grid != null ? match.Grid.Width * 0.5f + 8f : 20f;
+            float halfHeight = match.Grid != null ? match.Grid.Height * 0.5f + 8f : 20f;
+            position.x = Mathf.Clamp(position.x, -halfWidth, halfWidth);
+            position.z = Mathf.Clamp(position.z, -halfHeight, halfHeight);
+            cameraTransform.position = position;
+        }
+
         public void TogglePause()
         {
             paused = !paused;
@@ -142,6 +220,7 @@ namespace EachOneCoin.Gameplay.Replay
 
         private void OnDestroy()
         {
+            if (match != null) match.SetReplayFreeCameraActive(false);
             if (match != null && match.ReplayAudio != null) match.ReplayAudio.SetReplayPaused(false);
             Time.timeScale = previousTimeScale;
         }

@@ -35,6 +35,18 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void ReplayViewSelection_CyclesParticipatingSlotsInBothDirections()
+        {
+            var type = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayPlayer, Assembly-CSharp", true);
+            var method = type.GetMethod("NextViewSlot", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            var participants = new[] { true, false, true, false };
+            Assert.That(method.Invoke(null, new object[] { participants, -1, 1 }), Is.EqualTo(0));
+            Assert.That(method.Invoke(null, new object[] { participants, 0, 1 }), Is.EqualTo(2));
+            Assert.That(method.Invoke(null, new object[] { participants, 0, -1 }), Is.EqualTo(2));
+            Assert.That(method.Invoke(null, new object[] { new bool[4], -1, 1 }), Is.EqualTo(-1));
+        }
+
+        [Test]
         public void ReplayControls_ViewReferencesAreAssigned()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Arena/ReplayControls.prefab");
@@ -44,8 +56,11 @@ namespace EachOneCoin.Tests
             var view = prefab.GetComponent(type);
             Assert.That(view, Is.Not.Null);
             var serialized = new SerializedObject(view);
-            foreach (var field in new[] { "statusText", "pauseLabel", "pauseButton", "backButton" })
+            foreach (var field in new[] { "statusText", "pauseLabel", "pauseButton", "backButton", "previousViewButton", "nextViewButton", "freeViewButton", "viewText", "panControls" })
                 Assert.That(serialized.FindProperty(field).objectReferenceValue, Is.Not.Null, field);
+            var panButtons = serialized.FindProperty("panButtons");
+            Assert.That(panButtons.arraySize, Is.EqualTo(4));
+            for (int i = 0; i < panButtons.arraySize; i++) Assert.That(panButtons.GetArrayElementAtIndex(i).objectReferenceValue, Is.Not.Null);
         }
     }
 }
