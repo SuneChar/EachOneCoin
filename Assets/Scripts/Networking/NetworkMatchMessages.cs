@@ -10,7 +10,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        public const ushort Version = 3;
+        // 5: combines network movement changes with charge data in combat events.
+        public const ushort Version = 5;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 

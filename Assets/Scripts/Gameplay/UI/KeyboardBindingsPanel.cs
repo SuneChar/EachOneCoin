@@ -99,7 +99,8 @@ namespace EachOneCoin.Gameplay
             for (int i = 0; i < Keys.Length; i++)
             {
                 KeyCode key = Keys[i];
-                if (key <= KeyCode.None || key >= KeyCode.Mouse0 || key == KeyCode.Escape || !Input.GetKeyDown(key)) continue;
+                // Mouse buttons are valid bindings now that attack defaults to the left button.
+                if (key <= KeyCode.None || key > KeyCode.Mouse2 || key == KeyCode.Escape || !Input.GetKeyDown(key)) continue;
                 KeyboardAction action = (KeyboardAction)waitingFor;
                 if (!GameplayKeyBindings.TrySetKey(action, key, out KeyboardAction conflict))
                 {
@@ -175,7 +176,7 @@ namespace EachOneCoin.Gameplay
                 if (!visible) continue;
                 string value;
                 if (waitingFor == i) value = "按下新按键…";
-                else if (!gamepadMode) value = GameplayKeyBindings.GetKey((KeyboardAction)i).ToString();
+                else if (!gamepadMode) value = GameplayKeyBindings.FormatKey(GameplayKeyBindings.GetKey((KeyboardAction)i));
                 else if (i != (int)GamepadAction.MinimapHold) value = GameplayGamepadBindings.FormatButton(GameplayGamepadBindings.GetButton((GamepadAction)i));
                 else value = GameplayGamepadBindings.FormatHoldBinding();
                 bindingLabels[i].text = (gamepadMode ? GamepadActionNames[i] : ActionNames[i]) + "：" + value;

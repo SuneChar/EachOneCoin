@@ -35,6 +35,7 @@ namespace EachOneCoin.Networking
         private uint combatSequence, lastCombatSequence, nextAttackSequence;
         private bool hasCombatState, aiming, aimUsesGamepad, aimUsesTouch;
         private int touchReleaseAtStart;
+        private float attackChargeHeld;
         private bool touchSpectatorNext;
         private Vector3 aimDirection = Vector3.forward;
         private float nextCombatState;
@@ -387,19 +388,26 @@ namespace EachOneCoin.Networking
                 aimUsesTouch = touchPress;
                 aimUsesGamepad = !aimUsesTouch && !localInput.KeyboardAttackDown && localInput.GamepadAttackDown;
                 touchReleaseAtStart = localInput.TouchAttackReleaseAtPress;
+                attackChargeHeld = 0f;
                 aiming = true;
             }
             if (!aiming) return;
+            attackChargeHeld += Time.deltaTime;
             if (aimUsesTouch ? localInput.TryTouchAimDirection(Camera.main, out var direction) : localInput.TryAimDirection(aimUsesGamepad, match.Characters[id].transform.position, Camera.main, out direction)) aimDirection = direction;
             if (aimUsesTouch ? !localInput.TouchAttackHeld : !localInput.AttackHeld(aimUsesGamepad))
             {
                 bool attack = !aimUsesTouch || localInput.TouchAttackReleaseCount != touchReleaseAtStart;
+                // A release over HUD buttons belongs to the UI; drop the request instead of firing it.
+                if (attack && !aimUsesTouch && LocalPlayerInput.PointerOverGameplayUI()) attack = false;
+                float charge = CombatController.NormalizeCharge(attackChargeHeld, match.Combat.FullChargeSeconds);
                 aiming = false;
+                attackChargeHeld = 0f;
                 match.Characters[id].SetAttackAim(false, aimDirection, 0f, 0f);
-                if (attack && NetworkClient.isConnected) NetworkClient.Send(new AttackRequest { sequence = ++nextAttackSequence, direction = aimDirection });
+                if (attack && NetworkClient.isConnected) NetworkClient.Send(new AttackRequest { sequence = ++nextAttackSequence, direction = aimDirection, charge = charge });
                 return;
             }
-            match.Characters[id].SetAttackAim(true, aimDirection, match.Combat.AttackRange, match.Combat.AttackAngle);
+            match.Characters[id].SetAttackAim(true, aimDirection, match.Combat.AttackRange, match.Combat.AttackAngle,
+                CombatController.NormalizeCharge(attackChargeHeld, match.Combat.FullChargeSeconds));
         }
 
         public void ReceiveAttack(int slot, AttackRequest request)
@@ -410,12 +418,14 @@ namespace EachOneCoin.Networking
             if (float.IsNaN(d.x) || float.IsInfinity(d.x) || float.IsNaN(d.y) || float.IsInfinity(d.y) || float.IsNaN(d.z) || float.IsInfinity(d.z)) return;
             d.y = 0f;
             if (d.sqrMagnitude < 0.000001f || d.sqrMagnitude > 4f) return;
-            match.Combat.TryAttack(slot, d.normalized);
+            // Charge only scales knockback, and an invalid value must not escalate into a damaging hit.
+            float charge = float.IsNaN(request.charge) || float.IsInfinity(request.charge) ? 0f : Mathf.Clamp01(request.charge);
+            match.Combat.TrySwing(slot, d.normalized, charge);
         }
 
-        public void BroadcastAttack(int slot, Vector3 direction)
+        public void BroadcastAttack(int slot, Vector3 direction, float chargeRatio)
         {
-            if (NetworkServer.active) SendToReadyClients(new AttackEvent { slot = (byte)slot, direction = direction });
+            if (NetworkServer.active) SendToReadyClients(new AttackEvent { slot = (byte)slot, direction = direction, charge = Mathf.Clamp01(chargeRatio) });
         }
 
         public void BroadcastDamage(int slot, bool obstacle)
@@ -434,7 +444,41 @@ namespace EachOneCoin.Networking
         public void ReceiveAttackEvent(AttackEvent message)
         {
             if (NetworkServer.active || match == null || message.slot >= RoomState.Capacity) return;
-            match.Characters[message.slot].PlayAttack(message.direction, match.Combat.AttackRange, match.Combat.AttackAngle);
+            float charge = float.IsNaN(message.charge) || float.IsInfinity(message.charge) ? 0f : Mathf.Clamp01(message.charge);
+            match.Characters[message.slot].PlayAttack(message.direction, match.Combat.AttackRange, match.Combat.AttackAngle, charge);
+        }
+
+        public void BroadcastCorpse(int slot, Vector3 position, Vector3 direction, float distance, byte reason)
+        {
+            if (!NetworkServer.active || started == false) return;
+            if (float.IsNaN(distance) || float.IsInfinity(distance) || distance < 0f || distance > 64f) return;
+            SendToReadyClients(new CorpseEvent { slot = (byte)slot, position = position, flight = direction, distance = distance, reason = reason });
+        }
+
+        public void ReceiveCorpseEvent(CorpseEvent message)
+        {
+            if (NetworkServer.active || match == null || message.slot >= RoomState.Capacity) return;
+            if (!Finite(message.position.x) || !Finite(message.position.y) || !Finite(message.position.z) ||
+                !Finite(message.flight.x) || !Finite(message.flight.y) || !Finite(message.flight.z)) return;
+            if (message.flight.sqrMagnitude > 400f) return;
+            if (float.IsNaN(message.distance) || float.IsInfinity(message.distance) || message.distance < 0f || message.distance > 64f) return;
+            if (message.reason > (byte)KnockoutReason.Wall) return;
+            match.SpawnCorpse(message.slot, match.Grid.WorldToCell(message.position), message.flight, message.distance, (KnockoutReason)message.reason);
+        }
+
+        public void BroadcastCombatHit(int attacker, int target, float charge)
+        {
+            if (!NetworkServer.active || !started) return;
+            float value = float.IsNaN(charge) || float.IsInfinity(charge) ? 0f : Mathf.Clamp01(charge);
+            SendToReadyClients(new CombatHitEvent { attacker = (byte)attacker, target = (byte)target, charge = value });
+        }
+
+        public void ReceiveCombatHitEvent(CombatHitEvent message)
+        {
+            if (NetworkServer.active || match == null) return;
+            if (message.attacker >= RoomState.Capacity || message.target >= RoomState.Capacity) return;
+            float charge = float.IsNaN(message.charge) || float.IsInfinity(message.charge) ? 0f : Mathf.Clamp01(message.charge);
+            match.RaiseAttackLanded(message.attacker, message.target, charge);
         }
 
         public void BroadcastFeedEvent(MatchFeedEvent feedEvent)
@@ -479,7 +523,8 @@ namespace EachOneCoin.Networking
             return new CombatParticipant { status = (byte)p.Status, health = p.Health, maxHealth = p.MaxHealth,
                 stamina = match.StaminaAt(slot).Current, position = match.Characters[slot].transform.position,
                 npcPersonality = (humans & (1 << slot)) == 0 && (visible & (1 << slot)) != 0 ? match.Npcs.PersonalityCode(slot) : (byte)0,
-                npcWindup = match.Npcs.IsWindingUp(slot), npcWindupDirection = match.Npcs.WindupDirection(slot) };
+                npcWindup = match.Npcs.IsWindingUp(slot), npcWindupDirection = match.Npcs.WindupDirection(slot),
+                npcWindupCharge = (byte)Mathf.Clamp(Mathf.RoundToInt(match.Npcs.WindupCharge(slot) * 100f), 0, 100) };
         }
 
         public void SendCombatState(NetworkConnectionToClient connection = null)
@@ -501,12 +546,14 @@ namespace EachOneCoin.Networking
                     float.IsNaN(p.stamina) || float.IsInfinity(p.stamina) || p.stamina < 0f ||
                     float.IsNaN(p.position.x) || float.IsInfinity(p.position.x) || float.IsNaN(p.position.y) || float.IsInfinity(p.position.y) ||
                     float.IsNaN(p.position.z) || float.IsInfinity(p.position.z) || !Finite(p.npcWindupDirection.x) || !Finite(p.npcWindupDirection.y) || !Finite(p.npcWindupDirection.z) ||
+                    p.npcWindupCharge > 100 ||
                     (p.npcWindup && (p.npcWindupDirection.sqrMagnitude < 0.5f || p.npcWindupDirection.sqrMagnitude > 1.5f))) return;
             }
             for (int i = 0; i < RoomState.Capacity; i++)
             {
                 var p = message.Participant(i);
                 bool respawned = hasCombatState && replicaCombat[i].status != (byte)ParticipantStatus.Active && p.status == (byte)ParticipantStatus.Active;
+                bool knockedOutNow = hasCombatState && replicaCombat[i].status == (byte)ParticipantStatus.Active && p.status == (byte)ParticipantStatus.Respawning;
                 replicaCombat[i] = p;
                 if (!started) continue;
                 if (respawned)
@@ -515,13 +562,15 @@ namespace EachOneCoin.Networking
                     respawnCutoff[i] = message.serverTime;
                     respawnPending[i] = true;
                     match.Characters[i].ApplyNetworkPosition(p.position);
+                    match.SyncKnockoutViewFromReplica(i, false);
                 }
+                else if (knockedOutNow) match.SyncKnockoutViewFromReplica(i, true);
                 match.Characters[i].SetActiveState((visible & (1 << i)) != 0 && StatusAt(i) == ParticipantStatus.Active);
                 if ((humans & (1 << i)) == 0)
                 {
                     match.Characters[i].SetDisplayName(NpcController.PersonalityName(p.npcPersonality));
                     match.Characters[i].SetAttackAim(p.npcWindup && p.status == (byte)ParticipantStatus.Active && CurrentMatchStatus != MatchStatus.Finished,
-                        p.npcWindupDirection, match.Combat.AttackRange, match.Combat.AttackAngle);
+                        p.npcWindupDirection, match.Combat.AttackRange, match.Combat.AttackAngle, p.npcWindupCharge / 100f);
                 }
             }
             hasCombatState = true; lastCombatSequence = message.sequence;

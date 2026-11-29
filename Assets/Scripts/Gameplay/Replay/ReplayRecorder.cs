@@ -43,9 +43,15 @@ namespace EachOneCoin.Gameplay.Replay
             Capture(0f);
         }
 
-        public void RecordAttack(int slot, Vector3 direction)
+        public void RecordAttack(int slot, Vector3 direction, float chargeRatio)
         {
-            AddEvent(new ReplayEvent { type = "attack", actor = slot, direction = direction });
+            AddEvent(new ReplayEvent { type = "attack", actor = slot, direction = direction, charge = Mathf.Clamp01(chargeRatio) });
+        }
+
+        public void RecordCorpse(int slot, Vector3 position, Vector3 direction, float distance)
+        {
+            AddEvent(new ReplayEvent { type = "corpse", actor = slot, direction = direction, charge = distance,
+                value = Mathf.RoundToInt(position.x * 100f), detail = Mathf.RoundToInt(position.z * 100f) });
         }
 
         private void OnFeed(MatchFeedEvent evt)

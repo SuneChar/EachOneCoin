@@ -1,10 +1,13 @@
 using UnityEngine;
+using UnityEngine.EventSystems;
 
 namespace EachOneCoin.Gameplay
 {
     public sealed class LocalPlayerInput : MonoBehaviour
     {
         private const float AxisThreshold = 0.25f;
+        // Releasing the attack button over HUD buttons must not swing; replaceable for tests.
+        internal static System.Func<bool> PointerOverGameplayUI = QueryPointerOverGameplayUI;
         // The Editor keeps running while another window has focus, so preview input must not be
         // dropped just because the Game view is not the active window.
         private static bool InputActive => Application.isFocused || Application.isEditor;
@@ -47,6 +50,12 @@ namespace EachOneCoin.Gameplay
         {
             if (suppressed && !Input.GetKey(key)) suppressed = false;
             return !suppressed;
+        }
+
+        private static bool QueryPointerOverGameplayUI()
+        {
+            var events = EventSystem.current;
+            return events != null && events.IsPointerOverGameObject();
         }
 
         // Sampled once per frame and cached so callers reading it twice never advance the

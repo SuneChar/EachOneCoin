@@ -74,15 +74,17 @@ public class ControlPromptImages : MonoBehaviour
         }
         KeyCode attack = gamepad ? GameplayGamepadBindings.GetButton(GamepadAction.Attack) : GameplayKeyBindings.GetKey(KeyboardAction.Attack);
         KeyCode sprint = gamepad ? GameplayGamepadBindings.GetButton(GamepadAction.Sprint) : GameplayKeyBindings.GetKey(KeyboardAction.Sprint);
-        bool customAttack = gamepad ? attack != KeyCode.JoystickButton2 : attack != KeyCode.Space;
+        bool customAttack = gamepad ? attack != KeyCode.JoystickButton2 : attack != GameplayKeyBindings.GetDefault(KeyboardAction.Attack);
         bool customSprint = gamepad ? sprint != KeyCode.JoystickButton5 : sprint != KeyCode.LeftShift;
         bool customHold = gamepad ? !GameplayGamepadBindings.HoldUsesAxis || GameplayGamepadBindings.HoldAxisName != "GamepadAxis3" || GameplayGamepadBindings.HoldRest != 0f || GameplayGamepadBindings.HoldSign != 1 : GameplayKeyBindings.GetKey(KeyboardAction.MinimapHold) != KeyCode.CapsLock;
         string holdName = gamepad ? GameplayGamepadBindings.FormatHoldBinding() : GameplayKeyBindings.GetKey(KeyboardAction.MinimapHold).ToString();
-        SetGameplayPrompt(attackIcon, playing && !customAttack, gamepad ? xboxX : keyboardSpace);
+        string attackName = gamepad ? GameplayGamepadBindings.FormatButton(attack) : GameplayKeyBindings.FormatKey(attack);
+        // keyboardSpace stays as the fallback so an unassigned mouse icon never hides the attack prompt.
+        SetGameplayPrompt(attackIcon, playing && !customAttack, gamepad ? xboxX : (mouseLeft != null ? mouseLeft : keyboardSpace));
         SetGameplayPrompt(aimIcon, playing, gamepad ? xboxStick : mouseMove);
         SetGameplayPrompt(sprintIcon, playing && !customSprint, gamepad ? xboxLB : keyboardShift);
         SetGameplayPrompt(minimapHoldIcon, playing && !customHold, gamepad ? xboxRT : keyboardCapsLock);
-        if (attackLabel != null) { attackLabel.gameObject.SetActive(playing); attackLabel.text = customAttack ? $"按住 {(gamepad ? GameplayGamepadBindings.FormatButton(attack) : attack.ToString())} 瞄准，松开攻击" : "按住瞄准，松开攻击"; }
+        if (attackLabel != null) { attackLabel.gameObject.SetActive(playing); attackLabel.text = customAttack ? $"按住 {attackName} 蓄力，松开攻击" : "按住蓄力，松开攻击"; }
         if (sprintLabel != null) { sprintLabel.gameObject.SetActive(playing); sprintLabel.text = customSprint ? $"按住 {(gamepad ? GameplayGamepadBindings.FormatButton(sprint) : sprint.ToString())} 冲刺" : "按住冲刺"; }
         if (minimapHoldLabel != null) { minimapHoldLabel.gameObject.SetActive(playing); minimapHoldLabel.text = customHold ? $"按住 {holdName} 展开" : "按住展开"; }
         backIcon.gameObject.SetActive(canGoBack);

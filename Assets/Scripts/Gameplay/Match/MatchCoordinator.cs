@@ -18,6 +18,13 @@ namespace EachOneCoin.Gameplay
         [SerializeField, Tooltip("单机及联机房主使用；客户端接收房主规则。")]
         private ArenaMatchConfig matchConfig;
         [SerializeField] private CharacterAppearanceCatalog appearanceCatalog;
+        [SerializeField] private CharacterCorpseView characterCorpsePrefab;
+        [SerializeField] private Transform corpseRoot;
+        [SerializeField, Min(0.5f)] private float corpseLifespan = 5f;
+        [SerializeField] private UnityEngine.Rendering.Volume knockoutGrayVolume;
+        [SerializeField] private KnockoutCameraFollow knockoutCamera;
+        [SerializeField, Min(0.01f)] private float knockoutGrayFadeInSeconds = 0.15f;
+        [SerializeField, Min(0.01f)] private float knockoutGrayFadeOutSeconds = 0.25f;
         [SerializeField, Min(0.1f)] private float moveSpeed = 10f;
         [SerializeField, Min(0.1f)] private float movementAcceleration = 35f;
         [SerializeField, Min(0.1f)] private float movementDeceleration = 35f;
@@ -59,6 +66,10 @@ namespace EachOneCoin.Gameplay
         public int InitialHealth => Mathf.Max(1, initialHealth);
         public event System.Action<int> ObstacleHit;
         public event System.Action<int> AttackHit;
+        // Raised when a swing connects: attacker slot, target slot and the 0-1 charge of that swing.
+        public event System.Action<int, int, float> AttackLanded;
+        // Raised when a participant is knocked out, and again if the corpse is stopped by a wall.
+        public event System.Action<int, KnockoutReason> KnockoutBegan;
         public event System.Action<MatchFeedEvent> FeedEventRaised;
         public event System.Action<int> ParticipantAppearanceChanged;
         public CharacterAppearanceCatalog AppearanceCatalog => appearanceCatalog;
@@ -89,12 +100,15 @@ namespace EachOneCoin.Gameplay
         private readonly int[] lastOverheadMaxHealth = { -1, -1, -1, -1 };
         private readonly int[] lastOverheadInitialMaxHealth = { -1, -1, -1, -1 };
         private float timeScaleBeforePause = 1f;
+        private float grayTarget;
+        private readonly Transform[] knockoutCorpseTargets = new Transform[4];
         private MatchSessionModel session;
         private MatchSystem matchSystem;
         private bool aiming;
         private bool aimUsesGamepad;
         private bool aimUsesTouch;
         private int touchReleaseAtStart;
+        private float attackChargeHeld;
         private Vector3 aimDirection = Vector3.forward;
         public MatchSystem Rules
         {
@@ -391,8 +405,22 @@ namespace EachOneCoin.Gameplay
 
         private void LateUpdate()
         {
+            TickKnockoutGray();
             if (Model == null || Characters == null) return;
             SyncOverheadHealthBars(false);
+        }
+
+        private void TickKnockoutGray()
+        {
+            if (knockoutGrayVolume == null) return;
+            // Safety net: the local player being active again always ends the gray screen.
+            if (grayTarget > 0f && Model != null && Characters != null && CurrentViewSlot >= 0 && CurrentViewSlot < Model.Participants.Count &&
+                Model.Participants[CurrentViewSlot].Status == ParticipantStatus.Active) grayTarget = 0f;
+            if (Mathf.Approximately(knockoutGrayVolume.weight, grayTarget)) return;
+            float speed = grayTarget > knockoutGrayVolume.weight
+                ? 1f / Mathf.Max(0.01f, knockoutGrayFadeInSeconds)
+                : 1f / Mathf.Max(0.01f, knockoutGrayFadeOutSeconds);
+            knockoutGrayVolume.weight = Mathf.MoveTowards(knockoutGrayVolume.weight, grayTarget, speed * Time.unscaledDeltaTime);
         }
 
         private int ResolveHiddenHealthBarSlot()
@@ -614,31 +642,43 @@ namespace EachOneCoin.Gameplay
 
         private void UpdateAim()
         {
+            // A shove or knockout interrupts the windup; the swing is dropped instead of firing late.
+            if (aiming && (Characters[0].IsKnockedBack || Model.Participants[0].Status != ParticipantStatus.Active))
+            {
+                CancelAim();
+                return;
+            }
             bool touchPress = !aiming && localInput.ConsumeTouchAttackPress();
             if (!aiming && (localInput.KeyboardAttackDown || localInput.GamepadAttackDown || touchPress))
             {
                 aimUsesTouch = touchPress;
                 aimUsesGamepad = !aimUsesTouch && !localInput.KeyboardAttackDown && localInput.GamepadAttackDown;
                 touchReleaseAtStart = localInput.TouchAttackReleaseAtPress;
+                attackChargeHeld = 0f;
                 aiming = true;
             }
             if (!aiming) return;
+            attackChargeHeld += Time.deltaTime;
             if (aimUsesTouch ? localInput.TryTouchAimDirection(Camera.main, out Vector3 direction) : localInput.TryAimDirection(aimUsesGamepad, Characters[0].transform.position, Camera.main, out direction)) aimDirection = direction;
             if (aimUsesTouch ? !localInput.TouchAttackHeld : !localInput.AttackHeld(aimUsesGamepad))
             {
                 bool attack = !aimUsesTouch || localInput.TouchAttackReleaseCount != touchReleaseAtStart;
+                // A release over HUD buttons belongs to the UI; the windup is dropped instead of swinging.
+                if (attack && !aimUsesTouch && LocalPlayerInput.PointerOverGameplayUI()) attack = false;
+                float charge = CombatController.NormalizeCharge(attackChargeHeld, combat.FullChargeSeconds);
                 CancelAim();
-                if (attack) combat.Attack(0, aimDirection);
+                if (attack) combat.TrySwing(0, aimDirection, charge);
                 return;
             }
-            Characters[0].SetAttackAim(true, aimDirection, combat.AttackRange, combat.AttackAngle);
+            Characters[0].SetAttackAim(true, aimDirection, combat.AttackRange, combat.AttackAngle, CombatController.NormalizeCharge(attackChargeHeld, combat.FullChargeSeconds));
         }
 
         private void CancelAim()
         {
             aiming = false;
+            attackChargeHeld = 0f;
             if (Characters != null && Characters.Length > 0 && Characters[0] != null)
-                Characters[0].SetAttackAim(false, aimDirection, 0f, 0f);
+                Characters[0].SetAttackAim(false, aimDirection, 0f, 0f, 0f);
         }
 
         private bool IsFeedAuthority => !IsNetworkMovementTest || Mirror.NetworkServer.active;
@@ -733,7 +773,7 @@ namespace EachOneCoin.Gameplay
 
         public void PlayFootstep() { if (gameAudio != null) gameAudio.PlayFootstep(); }
 
-        public bool HitObstacle(int id)
+        public bool HitObstacle(int id, Collider source = null)
         {
             if (IsPaused || !Rules.TryObstacleContact(id)) return false;
             if (id == 0 && gameAudio != null) gameAudio.PlayObstacleHit();
@@ -748,6 +788,105 @@ namespace EachOneCoin.Gameplay
                     EmitFeedEvent(MatchFeedEvent.CreatePlayerEliminated(id, EliminationReason.Obstacle));
             }
             return true;
+        }
+
+        // Classifies the hazard that ended the participant so the death message names the cause.
+        public static KnockoutReason ClassifyHazard(Collider collider)
+        {
+            if (collider == null) return KnockoutReason.Obstacle;
+            if (collider.GetComponentInParent<TimedSpikeTrap>() != null) return KnockoutReason.Spike;
+            if (collider.GetComponentInParent<ArenaWall>() != null) return KnockoutReason.Wall;
+            if (collider.GetComponentInParent<LethalObstacle>() != null || collider.GetComponentInParent<LethalContact>() != null) return KnockoutReason.Obstacle;
+            return KnockoutReason.Obstacle;
+        }
+
+        // A hazard hit while a charged swing is flying the victim costs current health, not the maximum.
+        public bool HitObstacleWhileKnockedBack(int id, Collider source = null)
+        {
+            if (IsPaused || !Rules.TryDamage(id, 1, 1, out int dropped)) return false;
+            if (id == 0 && gameAudio != null) gameAudio.PlayObstacleHit();
+            ObstacleHit?.Invoke(id);
+            if (IsNetworkMovementTest && Mirror.NetworkServer.active && NetworkController != null)
+                NetworkController.BroadcastDamage(id, true);
+            if (Model.Participants[id].Status != ParticipantStatus.Respawning) return true;
+            var deathCell = Grid != null && Characters != null && Characters[id] != null
+                ? Grid.WorldToCell(Characters[id].transform.position)
+                : Spawns[id];
+            Combat.BeginKnockout(id, deathCell, dropped, false, Vector3.zero, 0f, ClassifyHazard(source));
+            if (IsFeedAuthority) EmitFeedEvent(MatchFeedEvent.CreatePlayerKnockedDown(id, -1, dropped));
+            return true;
+        }
+
+        // Bodies outlive the knockout so a defeated participant leaves a readable mark on the arena.
+        public void SpawnCorpse(int id, GridPosition cell, Vector3 direction, float distance, KnockoutReason reason)
+        {
+            if (IsReplay || characterCorpsePrefab == null || Characters == null || id < 0 || id >= Characters.Length || Characters[id] == null) return;
+            Vector3 position = Grid != null ? Grid.CellToWorld(cell) : Characters[id].transform.position;
+            var corpse = Instantiate(characterCorpsePrefab, corpseRoot != null ? corpseRoot : transform.parent);
+            Color color = Grid != null ? Grid.PlayerColor(id) : Color.white;
+            corpse.Initialize(this, Color.Lerp(color, Color.black, 0.25f), position, direction, distance, corpseLifespan,
+                () => OnCorpseHitObstacle(id, reason));
+            if (id < knockoutCorpseTargets.Length) knockoutCorpseTargets[id] = corpse.transform;
+            if (IsNetworkMovementTest && Mirror.NetworkServer.active && NetworkController != null)
+                NetworkController.BroadcastCorpse(id, position, direction, distance, (byte)reason);
+            if (Recorder != null) Recorder.RecordCorpse(id, position, direction, distance);
+        }
+
+        // A body stopped by a wall reads as a wall death, so the message follows the real cause.
+        private void OnCorpseHitObstacle(int id, KnockoutReason reason)
+        {
+            if (reason == KnockoutReason.Swing) KnockoutBegan?.Invoke(id, KnockoutReason.Wall);
+        }
+
+        // Knockout view: gray out the screen and follow the flying body for the whole respawn wait.
+        public void BeginKnockoutView(int id, KnockoutReason reason)
+        {
+            if (IsReplay) return;
+            KnockoutBegan?.Invoke(id, reason);
+            if (!IsLocalViewSlot(id)) return;
+            grayTarget = 1f;
+            Transform target = id >= 0 && id < knockoutCorpseTargets.Length && knockoutCorpseTargets[id] != null
+                ? knockoutCorpseTargets[id]
+                : Characters[id].transform;
+            if (knockoutCamera != null) knockoutCamera.BeginFollow(target);
+        }
+
+        public void EndKnockoutView(int id)
+        {
+            if (IsReplay || !IsLocalViewSlot(id)) return;
+            grayTarget = 0f;
+            if (id >= 0 && id < knockoutCorpseTargets.Length) knockoutCorpseTargets[id] = null;
+            if (knockoutCamera != null) knockoutCamera.Release();
+        }
+
+        // Clients learn about knockouts and respawns from the combat state, not from local rules.
+        public void SyncKnockoutViewFromReplica(int id, bool knockedOut)
+        {
+            if (knockedOut) BeginKnockoutView(id, KnockoutReason.Swing);
+            else EndKnockoutView(id);
+        }
+
+        public bool IsLocalViewSlot(int id)
+        {
+            if (Characters == null || id < 0 || id >= Characters.Length) return false;
+            if (IsNetworkMovementTest) return NetworkController != null && NetworkController.IsSlotActive(id) && id == CurrentViewSlot;
+            return id == CurrentViewSlot;
+        }
+
+        public float KnockoutGrayWeight => knockoutGrayVolume != null ? knockoutGrayVolume.weight : 0f;
+
+        public void NotifyAttackLanded(int attackerId, int targetId, float charge, bool knockedOut)
+        {
+            // The victim never sees a crit number for the hit that knocked them out.
+            if (!knockedOut || !IsLocalViewSlot(targetId)) AttackLanded?.Invoke(attackerId, targetId, charge);
+            if (IsNetworkMovementTest && Mirror.NetworkServer.active && NetworkController != null)
+                NetworkController.BroadcastCombatHit(attackerId, targetId, charge);
+        }
+
+        // Client entry point for an authoritative swing that landed somewhere else.
+        public void RaiseAttackLanded(int attackerId, int targetId, float charge)
+        {
+            AttackLanded?.Invoke(attackerId, targetId, charge);
         }
 
         public void NotifyAttackHit(int id)
@@ -803,6 +942,20 @@ namespace EachOneCoin.Gameplay
         {
             if (mapDefinition == null || cell.X < 0 || cell.Y < 0 || cell.X >= mapDefinition.Width || cell.Y >= mapDefinition.Height) return 1f;
             return mapDefinition.Cells[cell.X * mapDefinition.Height + cell.Y].terrain == ArenaTerrain.Slow ? mapDefinition.SlowMultiplier : 1f;
+        }
+
+        // A flying body is stopped by walls and hazards only; coins, mines and other characters let it pass.
+        public bool IsObstacleBlockingBody(GridPosition cell)
+        {
+            if (grid == null) return false;
+            int count = Physics.OverlapSphereNonAlloc(grid.CellToWorld(cell) + Vector3.up * 0.5f, 0.42f, overlap, ~0, QueryTriggerInteraction.Collide);
+            for (int i = 0; i < count; i++)
+            {
+                var collider = overlap[i];
+                if (collider == null || !collider.enabled) continue;
+                if (IsHazard(collider) || collider.GetComponentInParent<ArenaWall>() != null) return true;
+            }
+            return false;
         }
 
         public bool IsBlocked(GridPosition cell)

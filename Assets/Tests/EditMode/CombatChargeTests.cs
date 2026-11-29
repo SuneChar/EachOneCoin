@@ -1,0 +1,87 @@
+using System;
+using System.Reflection;
+using NUnit.Framework;
+using UnityEngine;
+
+namespace EachOneCoin.Tests
+{
+    public class CombatChargeTests
+    {
+        private const BindingFlags Private = BindingFlags.Instance | BindingFlags.NonPublic;
+        private Type type;
+        private GameObject host;
+        private Component combat;
+
+        [SetUp]
+        public void SetUp()
+        {
+            type = Type.GetType("EachOneCoin.Gameplay.CombatController, Assembly-CSharp", true);
+            host = new GameObject("Combat Charge Test");
+            combat = host.AddComponent(type);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (host != null) UnityEngine.Object.DestroyImmediate(host);
+            host = null;
+            combat = null;
+        }
+
+        private float Normalize(float heldSeconds, float chargeSeconds)
+        {
+            return (float)type.GetMethod("NormalizeCharge").Invoke(null, new object[] { heldSeconds, chargeSeconds });
+        }
+
+        private float Knockback(float chargeRatio)
+        {
+            return (float)type.GetMethod("KnockbackDistanceFor").Invoke(combat, new object[] { chargeRatio });
+        }
+
+        private float Field(string name) => (float)type.GetField(name, Private).GetValue(combat);
+        private int IntField(string name) => (int)type.GetField(name, Private).GetValue(combat);
+
+        [Test]
+        public void SwingCharge_SaturatesAtTheFullChargeTime()
+        {
+            Assert.That(Normalize(0f, 1f), Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(Normalize(0.25f, 1f), Is.EqualTo(0.25f).Within(0.0001f));
+            Assert.That(Normalize(1f, 1f), Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(Normalize(4f, 1f), Is.EqualTo(1f).Within(0.0001f), "holding longer than the charge time must not exceed full force");
+            Assert.That(Normalize(-1f, 1f), Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(Normalize(0.5f, 0f), Is.EqualTo(1f).Within(0.0001f), "a zero charge time is treated as instant full force");
+            Assert.That(Normalize(float.NaN, 1f), Is.EqualTo(0f).Within(0.0001f));
+        }
+
+        [Test]
+        public void KnockbackDistance_GrowsLinearlyBetweenMinimumAndMaximum()
+        {
+            Assert.That(Knockback(0f), Is.EqualTo(2f).Within(0.0001f));
+            Assert.That(Knockback(0.5f), Is.EqualTo(4f).Within(0.0001f));
+            Assert.That(Knockback(1f), Is.EqualTo(6f).Within(0.0001f));
+            Assert.That(Knockback(-1f), Is.EqualTo(2f).Within(0.0001f));
+            Assert.That(Knockback(2f), Is.EqualTo(6f).Within(0.0001f));
+            Assert.That(Knockback(float.NaN), Is.EqualTo(2f).Within(0.0001f));
+        }
+
+        [Test]
+        public void Defaults_MatchTheDesignedTwoCellRangeAndSixCellFullCharge()
+        {
+            Assert.That(Field("attackRange"), Is.EqualTo(2f).Within(0.0001f));
+            Assert.That(Field("fullChargeSeconds"), Is.EqualTo(1f).Within(0.0001f));
+            Assert.That(IntField("minimumKnockbackCells"), Is.EqualTo(2));
+            Assert.That(IntField("maximumKnockbackCells"), Is.EqualTo(6));
+            Assert.That(IntField("damage"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void FullCharge_IsRequiredForDamage()
+        {
+            var isFull = type.GetMethod("IsFullCharge");
+            Assert.That((bool)isFull.Invoke(null, new object[] { 1f }), Is.True);
+            Assert.That((bool)isFull.Invoke(null, new object[] { 0.99f }), Is.False);
+            Assert.That((bool)isFull.Invoke(null, new object[] { 0.5f }), Is.False);
+            Assert.That((bool)isFull.Invoke(null, new object[] { float.NaN }), Is.False);
+        }
+    }
+}

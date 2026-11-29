@@ -39,11 +39,21 @@ namespace EachOneCoin.Gameplay
         private Vector3 networkPresentationOffset;
         public Vector3 NetworkPresentationOffset => networkPresentationOffset;
         public Vector3 LocalNetworkPresentationOffset => transform.InverseTransformVector(networkPresentationOffset);
+        private const float SwingStretchSeconds = 0.16f;
+        private float swingStretchTime;
+        private float swingStretchAmount;
+        private float speedMultiplier = 1f;
+        private float speedTimer;
+        private float penaltyMultiplier = 1f;
+        private float penaltyTimer;
+        private float bonusMultiplier = 1f;
+        private float bonusTimer;
         private SpriteRenderer[] sprites;
         private Color[] spriteColors;
         private bool flashing;
         private GroundShadow groundShadow;
         private AttackVisual attackVisual;
+        private BatSwingVisual batVisual;
         [SerializeField] private CharacterNameplate nameplate;
         public int Id { get; private set; }
         public CharacterAppearanceProfile CurrentAppearanceProfile { get; private set; }
@@ -60,10 +70,53 @@ namespace EachOneCoin.Gameplay
                 var cell = match.Grid.WorldToCell(transform.position);
                 var owner = match.Model.Grid.OwnerAt(cell);
                 float region = !owner.HasValue ? 1f : owner.Value == Id ? match.OwnRegionSpeedMultiplier : match.EnemyRegionSpeedMultiplier;
-                return region * match.TerrainSpeedMultiplier(cell);
+                return region * match.TerrainSpeedMultiplier(cell) * speedMultiplier;
             }
         }
         public bool IsKnockedBack => knockbackTime > 0f || attackKnockbackTime > 0f || lastKnockbackFrame == Time.frameCount;
+        // Only an attack shove counts; obstacle knockback keeps its own rules.
+        public bool IsAttackKnockbackFlying => attackKnockbackTime > 0f;
+        public float CurrentSpeedMultiplier => speedMultiplier;
+
+        // A charge penalty and a hit bonus can overlap; the strongest live effect wins and each refreshes itself.
+        public void ApplySpeedModifier(float multiplier, float seconds)
+        {
+            if (float.IsNaN(multiplier) || float.IsInfinity(multiplier) || multiplier <= 0f) return;
+            if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds <= 0f) return;
+            if (multiplier < 1f)
+            {
+                penaltyMultiplier = multiplier;
+                penaltyTimer = Mathf.Max(penaltyTimer, seconds);
+            }
+            else
+            {
+                bonusMultiplier = multiplier;
+                bonusTimer = Mathf.Max(bonusTimer, seconds);
+            }
+            RefreshSpeedMultiplier();
+        }
+
+        public void ClearSpeedModifiers()
+        {
+            penaltyTimer = 0f; bonusTimer = 0f;
+            penaltyMultiplier = 1f; bonusMultiplier = 1f;
+            RefreshSpeedMultiplier();
+        }
+
+        private void TickSpeedModifiers(float deltaTime)
+        {
+            if (penaltyTimer <= 0f && bonusTimer <= 0f) return;
+            penaltyTimer = Mathf.Max(0f, penaltyTimer - deltaTime);
+            bonusTimer = Mathf.Max(0f, bonusTimer - deltaTime);
+            RefreshSpeedMultiplier();
+        }
+
+        private void RefreshSpeedMultiplier()
+        {
+            float penalty = penaltyTimer > 0f ? penaltyMultiplier : 1f;
+            float bonus = bonusTimer > 0f ? bonusMultiplier : 1f;
+            speedMultiplier = penalty * bonus;
+        }
         public int LastTeleportFrame { get; private set; } = -1;
         private int lastKnockbackFrame = -1;
 
@@ -91,6 +144,8 @@ namespace EachOneCoin.Gameplay
             groundShadow = GroundShadow.Create(gameObject, 0.85f, coordinator);
             attackVisual = gameObject.AddComponent<AttackVisual>();
             attackVisual.Initialize(coordinator, visual);
+            batVisual = GetComponentInChildren<BatSwingVisual>(true);
+            if (batVisual != null) batVisual.Initialize();
             if (nameplate != null) nameplate.Initialize(coordinator.NameplateFont, controller.height * 0.5f + 1.6f);
             presentationChildren = new Transform[transform.childCount];
             for (int i = 0; i < presentationChildren.Length; i++) presentationChildren[i] = transform.GetChild(i);
@@ -201,6 +256,7 @@ namespace EachOneCoin.Gameplay
             if (nameplate != null) nameplate.SetVisible(active);
             if (!active) ResetNetworkPresentation();
             if (!active && attackVisual != null) attackVisual.Clear();
+            if (batVisual != null) { if (active) { batVisual.SetVisible(true); batVisual.ResetPose(); } else batVisual.SetVisible(false); }
             if (!active) { touching.Clear(); movementVelocity = Vector3.zero; pendingKnockback = Vector3.zero; knockbackTime = 0f; attackKnockbackRemaining = Vector3.zero; attackKnockbackTime = 0f; obstacleProtection = 0f; SetFlash(false); }
             if (controller != null) controller.enabled = active;
             foreach (var sprite in GetComponentsInChildren<SpriteRenderer>(true)) sprite.enabled = active;
@@ -217,6 +273,7 @@ namespace EachOneCoin.Gameplay
             if (groundShadow != null) groundShadow.SetVisible(false);
             if (nameplate != null) nameplate.SetVisible(false);
             if (attackVisual != null) attackVisual.Clear();
+            if (batVisual != null) batVisual.SetVisible(false);
             foreach (var line in GetComponentsInChildren<LineRenderer>(true)) line.enabled = false;
         }
 
@@ -245,14 +302,24 @@ namespace EachOneCoin.Gameplay
             if (nameplate != null) nameplate.SetHealth(health, maxHealth, initialMaxHealth, force);
         }
 
-        public void SetAttackAim(bool visible, Vector3 direction, float range, float angle)
+        public void SetAttackAim(bool visible, Vector3 direction, float range, float angle, float chargeRatio = 0f)
         {
-            if (attackVisual != null) attackVisual.SetAim(visible, direction, range, angle);
+            if (attackVisual != null) attackVisual.SetAim(visible, direction, range, angle, chargeRatio);
+            if (batVisual != null) batVisual.SetAim(visible, direction, chargeRatio);
         }
 
-        public void PlayAttack(Vector3 direction, float range, float angle)
+        public void PlayAttack(Vector3 direction, float range, float angle, float chargeRatio = 1f)
         {
-            if (attackVisual != null) attackVisual.Play(direction, range, angle);
+            if (attackVisual != null) attackVisual.Play(direction, range, angle, chargeRatio);
+            if (batVisual != null) batVisual.Play(direction, chargeRatio);
+            // A short squash-stretch at the contact moment sells the effort of the swing.
+            swingStretchTime = SwingStretchSeconds;
+            swingStretchAmount = Mathf.Lerp(0.03f, 0.11f, Mathf.Clamp01(chargeRatio));
+        }
+
+        public void PlaySwingImpact(float chargeRatio)
+        {
+            if (batVisual != null) batVisual.PlayImpact(chargeRatio);
         }
 
         public void Teleport(Vector3 position)
@@ -267,6 +334,7 @@ namespace EachOneCoin.Gameplay
             touching.Clear(); hasCell = false; hasSafeFallCell = false;
             movementVelocity = Vector3.zero;
             pendingKnockback = Vector3.zero; knockbackTime = 0f; attackKnockbackRemaining = Vector3.zero; attackKnockbackTime = 0f; obstacleProtection = 0f; SetFlash(false);
+            if (batVisual != null) batVisual.ResetPose();
             ReportCell();
         }
 
@@ -564,7 +632,10 @@ namespace EachOneCoin.Gameplay
             Vector3 center = transform.TransformPoint(controller.center);
             Vector3 direction = center - other.ClosestPoint(center);
             touching.Add(other);
-            if (obstacleProtection > 0f || !match.HitObstacle(Id)) return;
+            // While a charged swing is flying the victim, hazards cost current health instead of maximum.
+            if (obstacleProtection > 0f) return;
+            bool applied = IsAttackKnockbackFlying ? match.HitObstacleWhileKnockedBack(Id, other) : match.HitObstacle(Id, other);
+            if (!applied) return;
             if (match.Model.Participants[Id].Status != ParticipantStatus.Active) return;
             obstacleProtection = match.ObstacleInvulnerabilitySeconds;
             direction.y = 0f;
@@ -580,7 +651,21 @@ namespace EachOneCoin.Gameplay
         {
             if (match == null || match.IsPaused || match.Model == null || match.Model.Status != MatchStatus.Playing) return;
             if (obstacleProtection > 0f) obstacleProtection = Mathf.Max(0f, obstacleProtection - Time.deltaTime);
+            TickSpeedModifiers(Time.deltaTime);
             SetFlash(obstacleProtection > 0f && Mathf.FloorToInt(obstacleProtection * 10f) % 2 == 0);
+        }
+
+        // The visual briefly widens on the contact frame; UpdateFacing owns the horizontal scale sign.
+        private void ApplySwingStretch(float deltaTime)
+        {
+            if (visual == null || swingStretchTime <= 0f) return;
+            swingStretchTime = Mathf.Max(0f, swingStretchTime - deltaTime);
+            float progress = 1f - swingStretchTime / SwingStretchSeconds;
+            float sine = Mathf.Sin(progress * Mathf.PI);
+            var scale = visual.localScale;
+            scale.x = Mathf.Abs(visualScale.x) * facing * (1f + swingStretchAmount * sine);
+            scale.y = visualScale.y * (1f - swingStretchAmount * 0.5f * sine);
+            visual.localScale = scale;
         }
 
         private void SetFlash(bool dim)
@@ -603,6 +688,7 @@ namespace EachOneCoin.Gameplay
                 Vector3 next = networkPresentationOffset * Mathf.Exp(-NetworkCorrectionSmoothSpeed * Time.unscaledDeltaTime);
                 SetNetworkPresentationOffset(next.sqrMagnitude < 0.00000001f ? Vector3.zero : next);
             }
+            ApplySwingStretch(Time.deltaTime);
             if (match != null && !match.IsPaused && match.Model != null && match.Model.Status == MatchStatus.Playing && controller != null && controller.enabled && knockbackTime > 0f)
             {
                 lastKnockbackFrame = Time.frameCount;
