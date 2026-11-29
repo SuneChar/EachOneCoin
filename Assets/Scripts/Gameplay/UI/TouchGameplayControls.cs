@@ -28,6 +28,28 @@ namespace EachOneCoin.Gameplay
 
         private TouchControl sprint;
         private VirtualJoystick movement, attack;
+        private RectState moveAreaDefault, moveStickDefault, attackAreaDefault, attackStickDefault, sprintDefault, spectatorDefault, pauseDefault;
+        private RectTransform pauseRect;
+        private bool layoutInitialized, pauseDefaultCaptured;
+        private Rect lastSafeArea;
+        private Vector2Int lastScreenSize;
+
+        private struct RectState
+        {
+            private Vector2 anchorMin, anchorMax, pivot, sizeDelta, anchoredPosition;
+            public Vector3 scale;
+            public static RectState Capture(RectTransform target) => new RectState
+            {
+                anchorMin = target.anchorMin, anchorMax = target.anchorMax, pivot = target.pivot,
+                sizeDelta = target.sizeDelta, anchoredPosition = target.anchoredPosition, scale = target.localScale
+            };
+            public void Restore(RectTransform target)
+            {
+                if (target == null) return;
+                target.anchorMin = anchorMin; target.anchorMax = anchorMax; target.pivot = pivot;
+                target.sizeDelta = sizeDelta; target.anchoredPosition = anchoredPosition; target.localScale = scale;
+            }
+        }
 
         public TouchJoystickMode JoystickMode { get; private set; } = TouchJoystickMode.Fixed;
 
@@ -35,6 +57,11 @@ namespace EachOneCoin.Gameplay
         {
             match = coordinator; ui = gameUI; input = match.LocalInput;
             JoystickMode = TouchSettings.JoystickMode;
+            moveAreaDefault = RectState.Capture(movementArea); moveStickDefault = RectState.Capture(moveStick);
+            attackAreaDefault = RectState.Capture(attackArea); attackStickDefault = RectState.Capture(attackStick);
+            sprintDefault = RectState.Capture((RectTransform)sprintObject.transform); spectatorDefault = RectState.Capture((RectTransform)spectator.transform);
+            pauseRect = parent != null ? parent.Find("PauseButton") as RectTransform : null;
+            layoutInitialized = true;
             movement = movementArea.gameObject.AddComponent<VirtualJoystick>();
             movement.Initialize(this, movementArea, moveStick, movementKnob, 0);
             attack = attackArea.gameObject.AddComponent<VirtualJoystick>();
@@ -42,7 +69,7 @@ namespace EachOneCoin.Gameplay
             sprint = sprintObject.AddComponent<TouchControl>();
             sprint.Initialize(this, 2);
             spectator.AddComponent<TouchControl>().Initialize(this, 3);
-            ApplyJoystickMode();
+            RefreshLayout();
             gameplay.SetActive(false);
         }
 
@@ -54,7 +81,49 @@ namespace EachOneCoin.Gameplay
                 TouchSettings.JoystickMode = mode;
             }
             Cancel();
+            RefreshLayout();
+        }
+
+        public void CapturePauseBaselineAndRefresh()
+        {
+            if (!layoutInitialized) return;
+            if (pauseRect != null && !pauseDefaultCaptured)
+            {
+                pauseDefault = RectState.Capture(pauseRect);
+                pauseDefaultCaptured = true;
+            }
+            RefreshLayout();
+        }
+
+        public void RefreshLayout()
+        {
+            if (!layoutInitialized || movement == null) return;
+            Cancel();
+            moveAreaDefault.Restore(movementArea); moveStickDefault.Restore(moveStick);
+            attackAreaDefault.Restore(attackArea); attackStickDefault.Restore(attackStick);
+            sprintDefault.Restore((RectTransform)sprintObject.transform); spectatorDefault.Restore((RectTransform)spectator.transform);
+            if (pauseDefaultCaptured) pauseDefault.Restore(pauseRect);
             ApplyJoystickMode();
+            Canvas.ForceUpdateCanvases();
+            var layout = TouchLayoutSettings.Load();
+            var move = layout.controls[(int)TouchLayoutControl.Movement];
+            if (move.configured)
+            {
+                if (JoystickMode == TouchJoystickMode.Floating) moveStick.localScale = moveStickDefault.scale * move.scale;
+                else
+                {
+                    TouchLayoutPositioner.Apply(movementArea, move, moveAreaDefault.scale);
+                    TouchLayoutPositioner.Apply(moveStick, move, moveStickDefault.scale);
+                }
+            }
+            var aim = layout.controls[(int)TouchLayoutControl.Attack];
+            TouchLayoutPositioner.Apply(attackArea, aim, attackAreaDefault.scale);
+            TouchLayoutPositioner.Apply(attackStick, aim, attackStickDefault.scale);
+            TouchLayoutPositioner.Apply((RectTransform)sprintObject.transform, layout.controls[(int)TouchLayoutControl.Sprint], sprintDefault.scale);
+            TouchLayoutPositioner.Apply((RectTransform)spectator.transform, layout.controls[(int)TouchLayoutControl.Spectator], spectatorDefault.scale);
+            if (pauseDefaultCaptured) TouchLayoutPositioner.Apply(pauseRect, layout.controls[(int)TouchLayoutControl.Pause], pauseDefault.scale);
+            lastSafeArea = Screen.safeArea;
+            lastScreenSize = new Vector2Int(Screen.width, Screen.height);
         }
 
         private void ApplyJoystickMode()
@@ -83,6 +152,7 @@ namespace EachOneCoin.Gameplay
 
         private void Update()
         {
+            if (layoutInitialized && (lastSafeArea != Screen.safeArea || lastScreenSize.x != Screen.width || lastScreenSize.y != Screen.height)) RefreshLayout();
             if (match == null || input == null || ui == null || match.Model == null) { SetVisible(false, false); return; }
             bool available = (Application.isFocused || Application.isEditor) && !match.IsPaused && !ui.NetworkMenuOpen;
             var tracker = InputDeviceTracker.Instance;
@@ -179,7 +249,9 @@ namespace EachOneCoin.Gameplay
                 // Clamp in the touch area's local space so the whole stick stays inside it, then
                 // place the stick through world space: the clamp and the direction both live in
                 // area space, so the two coordinate systems can no longer drift apart.
-                float half = Mathf.Max(stick.rect.width, stick.rect.height) * 0.5f;
+                float scaleRatio = Mathf.Abs(area.lossyScale.x) > 0.0001f ? Mathf.Abs(stick.lossyScale.x / area.lossyScale.x) : 1f;
+                float half = Mathf.Min(Mathf.Max(stick.rect.width, stick.rect.height) * 0.5f * scaleRatio,
+                    Mathf.Min(area.rect.width, area.rect.height) * 0.5f);
                 origin = new Vector2(
                     Mathf.Clamp(point.x, area.rect.min.x + half, area.rect.max.x - half),
                     Mathf.Clamp(point.y, area.rect.min.y + half, area.rect.max.y - half));
@@ -210,8 +282,12 @@ namespace EachOneCoin.Gameplay
         private void ApplyDirection(Vector2 point)
         {
             Vector2 delta = point - origin;
-            knob.anchoredPosition = Vector2.ClampMagnitude(delta, TouchGameplayControls.KnobRange);
-            if (owner != null) owner.Drag(kind, Vector2.ClampMagnitude(delta / InputRange, 1f));
+            float areaScale = Mathf.Abs(area.lossyScale.x);
+            float stickScale = Mathf.Abs(stick.lossyScale.x);
+            float scaleRatio = areaScale > 0.0001f ? stickScale / areaScale : 1f;
+            scaleRatio = Mathf.Max(0.0001f, scaleRatio);
+            knob.anchoredPosition = Vector2.ClampMagnitude(delta / scaleRatio, TouchGameplayControls.KnobRange);
+            if (owner != null) owner.Drag(kind, Vector2.ClampMagnitude(delta / (InputRange * scaleRatio), 1f));
         }
     }
 

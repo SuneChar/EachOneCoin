@@ -16,12 +16,18 @@ public class BootMenu : MonoBehaviour
     [SerializeField] private TMP_Text volumeValueText;
     [SerializeField] private Toggle promptsToggle;
     [SerializeField] private Toggle joystickModeToggle;
+    [SerializeField] private Button keyboardBindingsButton;
+    [SerializeField] private KeyboardBindingsPanel keyboardBindingsPanel;
+    [SerializeField] private Button touchLayoutButton;
+    [SerializeField] private TouchLayoutEditorPanel touchLayoutPanel;
     [SerializeField] private ControlPromptImages promptImages;
     [SerializeField] private GameAudio gameAudio;
     private InputDeviceTracker inputDevice;
     private bool usingGamepad;
     private bool showPrompts;
     private bool settingsOpen;
+    private bool keyboardBindingsOpen;
+    private bool touchLayoutOpen;
     private bool quitOpen;
     private bool lanRoomOpen;
     private bool wardrobeOpen;
@@ -56,6 +62,10 @@ public class BootMenu : MonoBehaviour
         if (lanRoom != null) lanRoom.Initialize(this);
         if (previousMapButton != null) previousMapButton.onClick.AddListener(PreviousMap);
         if (nextMapButton != null) nextMapButton.onClick.AddListener(NextMap);
+        if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.AddListener(OpenKeyboardBindings);
+        if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed += OnKeyboardBindingsClosed;
+        if (touchLayoutButton != null) { touchLayoutButton.gameObject.SetActive(TouchSettings.TouchControlsAvailable); touchLayoutButton.onClick.AddListener(OpenTouchLayout); }
+        if (touchLayoutPanel != null) touchLayoutPanel.Closed += OnTouchLayoutClosed;
         RefreshMap();
         Refresh();
         if (replayBrowser != null) replayBrowser.Initialize(this);
@@ -67,6 +77,10 @@ public class BootMenu : MonoBehaviour
         if (wardrobeButton != null) wardrobeButton.onClick.RemoveListener(OpenWardrobe);
         if (previousMapButton != null) previousMapButton.onClick.RemoveListener(PreviousMap);
         if (nextMapButton != null) nextMapButton.onClick.RemoveListener(NextMap);
+        if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.RemoveListener(OpenKeyboardBindings);
+        if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed -= OnKeyboardBindingsClosed;
+        if (touchLayoutButton != null) touchLayoutButton.onClick.RemoveListener(OpenTouchLayout);
+        if (touchLayoutPanel != null) touchLayoutPanel.Closed -= OnTouchLayoutClosed;
     }
 
     // The row is authored in the settings panel; only its initial state and label are handled here.
@@ -94,13 +108,13 @@ public class BootMenu : MonoBehaviour
     private void Refresh()
     {
         startPanel.SetActive(!settingsOpen && !quitOpen && !lanRoomOpen && !wardrobeOpen && !replayOpen);
-        settingsPanel.SetActive(settingsOpen);
+        settingsPanel.SetActive(settingsOpen && !keyboardBindingsOpen && !touchLayoutOpen);
         quitConfirmPanel.SetActive(quitOpen);
         if (EventSystem.current != null)
         {
             EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused;
             EventSystem.current.SetSelectedGameObject(null);
-            var active = replayOpen && replayBrowser != null ? replayBrowser.Panel : (lanRoomOpen || wardrobeOpen) ? null : quitOpen ? quitConfirmPanel : settingsOpen ? settingsPanel : startPanel;
+            var active = touchLayoutOpen && touchLayoutPanel != null ? touchLayoutPanel.gameObject : keyboardBindingsOpen && keyboardBindingsPanel != null ? keyboardBindingsPanel.gameObject : replayOpen && replayBrowser != null ? replayBrowser.Panel : (lanRoomOpen || wardrobeOpen) ? null : quitOpen ? quitConfirmPanel : settingsOpen ? settingsPanel : startPanel;
             GamepadNavigation.Configure(active);
             GamepadNavigation.EnsureFocus(active, usingGamepad);
         }
@@ -109,14 +123,21 @@ public class BootMenu : MonoBehaviour
     private void LateUpdate()
     {
         if (lanRoomOpen || wardrobeOpen) return;
-        GamepadNavigation.EnsureFocus(replayOpen && replayBrowser != null ? replayBrowser.Panel : quitOpen ? quitConfirmPanel : settingsOpen ? settingsPanel : startPanel, usingGamepad);
+        GamepadNavigation.EnsureFocus(touchLayoutOpen && touchLayoutPanel != null ? touchLayoutPanel.gameObject : keyboardBindingsOpen && keyboardBindingsPanel != null ? keyboardBindingsPanel.gameObject : replayOpen && replayBrowser != null ? replayBrowser.Panel : quitOpen ? quitConfirmPanel : settingsOpen ? settingsPanel : startPanel, usingGamepad);
     }
     private void Update()
     {
         if (!Application.isFocused) return;
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton1))
         {
-            if (replayOpen && replayBrowser != null) replayBrowser.Close();
+            if (touchLayoutOpen && touchLayoutPanel != null) touchLayoutPanel.Cancel();
+            else if (keyboardBindingsOpen && keyboardBindingsPanel != null)
+            {
+                // Menu/Start is a valid gameplay binding; only Esc or B cancels capture.
+                if (!keyboardBindingsPanel.IsCapturing || Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))
+                    keyboardBindingsPanel.Back();
+            }
+            else if (replayOpen && replayBrowser != null) replayBrowser.Close();
             else if (wardrobeOpen) { if (wardrobe != null) wardrobe.Close(); }
             else if (lanRoomOpen) { if (lanRoom != null) lanRoom.Close(); }
             else if (quitOpen) CancelQuit();
@@ -174,6 +195,22 @@ public class BootMenu : MonoBehaviour
         UpdateVolumeLabel(gameAudio.Volume);
         Refresh();
     }
+    public void OpenKeyboardBindings()
+    {
+        if (!settingsOpen || keyboardBindingsPanel == null) return;
+        keyboardBindingsOpen = true;
+        keyboardBindingsPanel.Open();
+        Refresh();
+    }
+    private void OnKeyboardBindingsClosed() { keyboardBindingsOpen = false; Refresh(); }
+    public void OpenTouchLayout()
+    {
+        if (!settingsOpen || touchLayoutPanel == null) return;
+        touchLayoutOpen = true;
+        touchLayoutPanel.Open();
+        Refresh();
+    }
+    private void OnTouchLayoutClosed(bool saved) { touchLayoutOpen = false; Refresh(); }
     public void CloseSettings() { settingsOpen = false; Refresh(); }
     public void SetVolume(float value) { gameAudio.SetVolume(value); UpdateVolumeLabel(gameAudio.Volume); }
     private void UpdateVolumeLabel(float value) { volumeValueText.text = $"{Mathf.RoundToInt(value * 100f)}%"; }

@@ -66,22 +66,22 @@ namespace EachOneCoin.Gameplay
                 if (sampledFrame == Time.frameCount) return sampledMovement;
                 sampledFrame = Time.frameCount;
                 sampledMovement = direction.Update(
-                    Input.GetKey(KeyCode.A) || Input.GetKey(KeyCode.LeftArrow),
-                    Input.GetKey(KeyCode.D) || Input.GetKey(KeyCode.RightArrow),
-                    Input.GetKey(KeyCode.W) || Input.GetKey(KeyCode.UpArrow),
-                    Input.GetKey(KeyCode.S) || Input.GetKey(KeyCode.DownArrow),
-                    TouchMovement.sqrMagnitude > 0.0001f ? TouchMovement.x : Input.GetAxisRaw("Horizontal"),
-                    TouchMovement.sqrMagnitude > 0.0001f ? TouchMovement.y : Input.GetAxisRaw("Vertical"),
+                    Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.MoveLeft)) || (GameplayKeyBindings.UseDefaultArrow(KeyCode.LeftArrow) && Input.GetKey(KeyCode.LeftArrow)),
+                    Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.MoveRight)) || (GameplayKeyBindings.UseDefaultArrow(KeyCode.RightArrow) && Input.GetKey(KeyCode.RightArrow)),
+                    Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.MoveUp)) || (GameplayKeyBindings.UseDefaultArrow(KeyCode.UpArrow) && Input.GetKey(KeyCode.UpArrow)),
+                    Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.MoveDown)) || (GameplayKeyBindings.UseDefaultArrow(KeyCode.DownArrow) && Input.GetKey(KeyCode.DownArrow)),
+                    TouchMovement.sqrMagnitude > 0.0001f ? TouchMovement.x : Input.GetAxisRaw("GamepadLeftHorizontal"),
+                    TouchMovement.sqrMagnitude > 0.0001f ? TouchMovement.y : Input.GetAxisRaw("GamepadLeftVertical"),
                     AxisThreshold);
                 return sampledMovement;
             }
         }
 
-        public bool KeyboardAttackDown => InputActive && Input.GetKeyDown(KeyCode.Space);
-        public bool GamepadAttackDown => InputActive && GamepadActionAllowed(ref suppressGamepadAttack, KeyCode.JoystickButton2) && Input.GetKeyDown(KeyCode.JoystickButton2);
+        public bool KeyboardAttackDown => InputActive && Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Attack));
+        public bool GamepadAttackDown => InputActive && GamepadActionAllowed(ref suppressGamepadAttack, GameplayGamepadBindings.GetButton(GamepadAction.Attack)) && Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Attack));
         public bool AttackHeld(bool gamepad) => InputActive && (gamepad
-            ? GamepadActionAllowed(ref suppressGamepadAttack, KeyCode.JoystickButton2) && Input.GetKey(KeyCode.JoystickButton2)
-            : Input.GetKey(KeyCode.Space));
+            ? GamepadActionAllowed(ref suppressGamepadAttack, GameplayGamepadBindings.GetButton(GamepadAction.Attack)) && Input.GetKey(GameplayGamepadBindings.GetButton(GamepadAction.Attack))
+            : Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.Attack)));
         public Vector2 GamepadAim => InputActive ? new Vector2(Input.GetAxisRaw("GamepadLeftHorizontal"), Input.GetAxisRaw("GamepadLeftVertical")) : Vector2.zero;
 
         public bool TryAimDirection(bool gamepad, Vector3 origin, Camera camera, out Vector3 direction)
@@ -118,7 +118,7 @@ namespace EachOneCoin.Gameplay
             return result.sqrMagnitude > 0.0001f;
         }
 
-        public bool SprintHeld => InputActive && (TouchSprintHeld || Input.GetKey(KeyCode.LeftShift) ||
-            (GamepadActionAllowed(ref suppressGamepadSprint, KeyCode.JoystickButton5) && Input.GetKey(KeyCode.JoystickButton5)));
+        public bool SprintHeld => InputActive && (TouchSprintHeld || Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.Sprint)) ||
+            (GamepadActionAllowed(ref suppressGamepadSprint, GameplayGamepadBindings.GetButton(GamepadAction.Sprint)) && Input.GetKey(GameplayGamepadBindings.GetButton(GamepadAction.Sprint))));
     }
 }

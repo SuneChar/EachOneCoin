@@ -12,7 +12,6 @@ namespace EachOneCoin.Gameplay
     {
         private static readonly string[] FallbackMineNames = { "南侧", "北侧", "西侧", "东侧" };
         private const float MinimapStripGap = 8f;
-        private const float MinimapTriggerThreshold = 0.5f;
 
         [SerializeField] private MatchCoordinator match;
         [SerializeField] private GameAudio gameAudio;
@@ -29,6 +28,10 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private Slider volumeSlider;
         [SerializeField] private Toggle promptsToggle;
         [SerializeField] private Toggle joystickModeToggle;
+        [SerializeField] private Button keyboardBindingsButton;
+        [SerializeField] private KeyboardBindingsPanel keyboardBindingsPanel;
+        [SerializeField] private Button touchLayoutButton;
+        [SerializeField] private TouchLayoutEditorPanel touchLayoutPanel;
         [SerializeField] private ControlPromptImages promptImages;
         [SerializeField, Min(0.05f)] private float hitFlashDuration = 0.25f;
         [SerializeField, Range(0f, 1f)] private float hitFrameOpacity = 0.65f;
@@ -48,6 +51,8 @@ namespace EachOneCoin.Gameplay
         private InputDeviceTracker inputDevice;
         [SerializeField] private TouchGameplayControls touchControls;
         private bool usingGamepad, showPrompts, settingsOpen, resultShown;
+        private bool keyboardBindingsOpen;
+        private bool touchLayoutOpen;
         private int lastTime = -1;
         private readonly int[] lastCoins = { -1, -1, -1, -1 };
         private readonly int[] lastFinishOrder = { -1, -1, -1, -1 };
@@ -140,11 +145,10 @@ namespace EachOneCoin.Gameplay
         private void HandleMinimapToggleInput()
         {
             bool available = Application.isFocused && !IsMinimapToggleBlocked();
-            bool toggle = available && (Input.GetKeyDown(KeyCode.M)
-                || (enableGamepadMinimapToggle && Input.GetKeyDown(KeyCode.JoystickButton6)));
-            // The combined trigger axis is mapped to its positive side for RT; verify per controller.
-            bool hold = available && (Input.GetKey(KeyCode.CapsLock)
-                || (enableGamepadMinimapToggle && Input.GetAxisRaw("GamepadAxis3") > MinimapTriggerThreshold));
+            bool toggle = available && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.MinimapToggle))
+                || (enableGamepadMinimapToggle && Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.MinimapToggle))));
+            bool hold = available && (Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.MinimapHold))
+                || (enableGamepadMinimapToggle && GameplayGamepadBindings.IsMinimapHoldPressed()));
             ProcessMinimapInput(available, toggle, hold);
         }
 
@@ -239,11 +243,16 @@ namespace EachOneCoin.Gameplay
                 InitializeJoystickModeOption();
             }
             else if (joystickModeToggle != null) joystickModeToggle.gameObject.SetActive(false);
+            if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.AddListener(OpenKeyboardBindings);
+            if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed += OnKeyboardBindingsClosed;
+            if (touchLayoutButton != null) { touchLayoutButton.gameObject.SetActive(TouchSettings.TouchControlsAvailable); touchLayoutButton.onClick.AddListener(OpenTouchLayout); }
+            if (touchLayoutPanel != null) touchLayoutPanel.Closed += OnTouchLayoutClosed;
             if (inputDevice != null) { usingGamepad = inputDevice.UsingGamepad; inputDevice.InputModeChanged += OnInputModeChanged; }
             showPrompts = PlayerPrefs.GetInt("GameUI.ShowPrompts", 1) != 0;
             if (promptsToggle != null) promptsToggle.SetIsOnWithoutNotify(showPrompts);
             CreateHitFrame();
             AdjustPauseButtonLayout();
+            if (touchControls != null) touchControls.CapturePauseBaselineAndRefresh();
             RefreshPanels();
         }
 
@@ -279,6 +288,10 @@ namespace EachOneCoin.Gameplay
         private void OnDestroy()
         {
             if (inputDevice != null) inputDevice.InputModeChanged -= OnInputModeChanged;
+            if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.RemoveListener(OpenKeyboardBindings);
+            if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed -= OnKeyboardBindingsClosed;
+            if (touchLayoutButton != null) touchLayoutButton.onClick.RemoveListener(OpenTouchLayout);
+            if (touchLayoutPanel != null) touchLayoutPanel.Closed -= OnTouchLayoutClosed;
             if (avatarProvider != null) avatarProvider.AppearanceChanged -= OnAvatarAppearanceChanged;
             if (ownedMatchAvatarProvider != null)
             {
@@ -429,6 +442,16 @@ namespace EachOneCoin.Gameplay
         private void Update()
         {
             if (match == null || match.Model == null) return;
+            if (touchLayoutOpen && touchLayoutPanel != null)
+            {
+                if (Application.isFocused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))) touchLayoutPanel.Cancel();
+                return;
+            }
+            if (keyboardBindingsOpen && keyboardBindingsPanel != null)
+            {
+                if (Application.isFocused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))) keyboardBindingsPanel.Back();
+                return;
+            }
             if (match.IsReplay && !replayUiAdjusted)
             {
                 var pauseButton = hudPanel != null ? hudPanel.transform.Find("PauseButton") : null;
@@ -442,7 +465,7 @@ namespace EachOneCoin.Gameplay
                 UpdateNetworkUI();
                 return;
             }
-            if (!match.IsReplay && Application.isFocused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7) || ((settingsOpen || match.IsPaused) && Input.GetKeyDown(KeyCode.JoystickButton1))))
+            if (!match.IsReplay && Application.isFocused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause)) || ((settingsOpen || match.IsPaused) && Input.GetKeyDown(KeyCode.Escape)) || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)) || ((settingsOpen || match.IsPaused) && Input.GetKeyDown(KeyCode.JoystickButton1))))
             {
                 if (settingsOpen) CloseSettings();
                 else if (match.IsPaused) Resume();
@@ -621,7 +644,7 @@ namespace EachOneCoin.Gameplay
             var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
             var state = match.NetworkController;
             if (network == null || state == null || network.LocalSlot < 0 || network.LocalSlot >= 4) return;
-            if (Application.isFocused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.JoystickButton1))))
+            if (Application.isFocused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause)) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.Escape)) || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.JoystickButton1))))
             {
                 if (settingsOpen) CloseSettings();
                 else if (networkMenuOpen) Resume();
@@ -1261,6 +1284,8 @@ namespace EachOneCoin.Gameplay
 
         private GameObject CurrentNavigationPanel()
         {
+            if (touchLayoutOpen && touchLayoutPanel != null) return touchLayoutPanel.gameObject;
+            if (keyboardBindingsOpen && keyboardBindingsPanel != null) return keyboardBindingsPanel.gameObject;
             if (settingsOpen) return settingsPanel;
             if (resultShown) return resultPanel;
             if (match != null && (match.IsPaused || networkMenuOpen)) return pausePanel;
@@ -1283,7 +1308,7 @@ namespace EachOneCoin.Gameplay
             }
             hudPanel.SetActive(!resultShown);
             pausePanel.SetActive(paused && !settingsOpen);
-            settingsPanel.SetActive(settingsOpen);
+            settingsPanel.SetActive(settingsOpen && !keyboardBindingsOpen && !touchLayoutOpen);
             resultPanel.SetActive(resultShown && !settingsOpen);
             if (EventSystem.current != null)
             {
@@ -1306,6 +1331,27 @@ namespace EachOneCoin.Gameplay
             if (joystickModeToggle != null && touchControls != null)
                 joystickModeToggle.SetIsOnWithoutNotify(touchControls.JoystickMode == TouchJoystickMode.Floating);
             RefreshJoystickModeLabel();
+            RefreshPanels();
+        }
+        public void OpenKeyboardBindings()
+        {
+            if (!settingsOpen || keyboardBindingsPanel == null) return;
+            keyboardBindingsOpen = true;
+            keyboardBindingsPanel.Open();
+            RefreshPanels();
+        }
+        private void OnKeyboardBindingsClosed() { keyboardBindingsOpen = false; RefreshPanels(); }
+        public void OpenTouchLayout()
+        {
+            if (!settingsOpen || touchLayoutPanel == null) return;
+            touchLayoutOpen = true;
+            touchLayoutPanel.Open();
+            RefreshPanels();
+        }
+        private void OnTouchLayoutClosed(bool saved)
+        {
+            touchLayoutOpen = false;
+            if (saved && touchControls != null) touchControls.RefreshLayout();
             RefreshPanels();
         }
         public void CloseSettings() { settingsOpen = false; RefreshPanels(); }
