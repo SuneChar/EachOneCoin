@@ -17,6 +17,7 @@ namespace EachOneCoin.Networking
         public float secondsRemaining;
         public string token;
         public byte appearance0, appearance1, appearance2, appearance3;
+        public byte npcDifficulty;
     }
 
     public sealed class LanReconnectAuthenticator : NetworkAuthenticator
@@ -53,7 +54,8 @@ namespace EachOneCoin.Networking
                 appearance0 = manager.ServerAppearance(0),
                 appearance1 = manager.ServerAppearance(1),
                 appearance2 = manager.ServerAppearance(2),
-                appearance3 = manager.ServerAppearance(3)
+                appearance3 = manager.ServerAppearance(3),
+                npcDifficulty = manager.CurrentNpcDifficulty
             });
             if (code == 0) ServerAccept(connection);
             else StartCoroutine(RejectAfterReply(connection));
@@ -69,7 +71,7 @@ namespace EachOneCoin.Networking
             }
             manager.OnAuthenticationAccepted(
                 response.slot, response.token, response.resumed, response.occupied, response.fillNpcs, response.secondsRemaining,
-                response.appearance0, response.appearance1, response.appearance2, response.appearance3);
+                response.appearance0, response.appearance1, response.appearance2, response.appearance3, response.npcDifficulty);
             ClientAccept();
         }
 

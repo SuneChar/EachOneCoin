@@ -34,6 +34,8 @@ public sealed class LanRoomUI : MonoBehaviour
     [SerializeField] private Button wardrobeButton;
     [SerializeField] private WardrobeUI wardrobe;
     [SerializeField] private LanQrUI qrUI;
+    [SerializeField] private Button npcDifficultyButton;
+    [SerializeField] private TMP_Text npcDifficultyLabel;
 
     public void Initialize(BootMenu owner)
     {
@@ -57,10 +59,18 @@ public sealed class LanRoomUI : MonoBehaviour
         SyncLocalAppearanceToNetwork();
 
         if (wardrobeButton != null)
+        {
+            wardrobeButton.onClick.RemoveListener(OpenWardrobe);
             wardrobeButton.onClick.AddListener(OpenWardrobe);
+        }
+        if (npcDifficultyButton != null)
+        {
+            npcDifficultyButton.onClick.RemoveListener(CycleNpcDifficulty);
+            npcDifficultyButton.onClick.AddListener(CycleNpcDifficulty);
+        }
         if (qrUI != null) qrUI.Initialize(network);
 
-        panel.SetActive(false);
+        if (panel != null) panel.SetActive(false);
         if ((network.HasRecoverySession && !NetworkClient.active && !NetworkServer.active) || (network.HasSnapshot && NetworkClient.isConnected)) Open();
     }
 
@@ -68,11 +78,20 @@ public sealed class LanRoomUI : MonoBehaviour
     {
         if (wardrobeButton != null)
             wardrobeButton.onClick.RemoveListener(OpenWardrobe);
+        if (npcDifficultyButton != null)
+            npcDifficultyButton.onClick.RemoveListener(CycleNpcDifficulty);
     }
 
     public void Host() => network.HostRoom();
     public void Join() => network.JoinRoom(address.text);
     public void ToggleNpcFill() => network.SetNpcFill(!network.Snapshot.fillNpcs);
+    public void CycleNpcDifficulty()
+    {
+        if (network == null || !NetworkServer.active || !network.HasSnapshot || network.MatchStarted || !network.Snapshot.fillNpcs) return;
+        NpcController.Difficulty current = NpcController.SanitizeDifficulty(network.Snapshot.npcDifficulty);
+        NpcController.Difficulty next = NpcController.CycleDifficulty(current, 1);
+        network.SetNpcDifficulty((byte)next);
+    }
     public void StartMatch() => network.StartMovementTest();
     public void Reconnect() => network.Reconnect();
 
@@ -118,7 +137,7 @@ public sealed class LanRoomUI : MonoBehaviour
 
     private void Update()
     {
-        if (panel == null || !panel.activeSelf) return;
+        if (panel == null || !panel.activeSelf || network == null) return;
         status.text = network.Status;
         bool active = NetworkClient.active || NetworkServer.active;
         hostButton.interactable = !active; joinButton.interactable = !active; address.interactable = !active;
@@ -126,13 +145,24 @@ public sealed class LanRoomUI : MonoBehaviour
         fillButton.interactable = NetworkServer.active && network.HasSnapshot && !network.MatchStarted;
         startButton.interactable = NetworkServer.active && network.HasSnapshot && !network.MatchStarted;
         if (wardrobeButton != null) wardrobeButton.interactable = wardrobe != null && !network.MatchStarted;
+        if (npcDifficultyButton != null)
+            npcDifficultyButton.interactable = NetworkServer.active && network.HasSnapshot && !network.MatchStarted && network.Snapshot.fillNpcs;
 
         int navigationMask = (hostButton.interactable ? 1 : 0) | (joinButton.interactable ? 2 : 0) | (fillButton.interactable ? 4 : 0) |
             (startButton.interactable ? 8 : 0) | (reconnectButton.interactable ? 16 : 0) |
-            (wardrobeButton != null && wardrobeButton.interactable ? 32 : 0);
+            (wardrobeButton != null && wardrobeButton.interactable ? 32 : 0) |
+            (npcDifficultyButton != null && npcDifficultyButton.interactable ? 64 : 0);
         if (lastNavigationMask != navigationMask) { lastNavigationMask = navigationMask; GamepadNavigation.Configure(panel); }
 
         fillLabel.text = network.HasSnapshot && network.Snapshot.fillNpcs ? "空位补 NPC：开" : "空位补 NPC：关";
+        if (npcDifficultyLabel != null)
+        {
+            NpcController.Difficulty diff = network.HasSnapshot
+                ? NpcController.SanitizeDifficulty(network.Snapshot.npcDifficulty)
+                : NpcController.Difficulty.Normal;
+            npcDifficultyLabel.text = "AI 难度：" + NpcController.DifficultyName(diff) +
+                (network.HasSnapshot && !network.Snapshot.fillNpcs ? "（补位关）" : "");
+        }
         if (!network.HasSnapshot)
         {
             SetSeatsText("尚未进入房间");

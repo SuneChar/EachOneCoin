@@ -141,7 +141,11 @@ namespace EachOneCoin.Networking
             connectedHumans = NetworkServer.active ? (byte)0 : occupied;
             if (NetworkServer.active) for (int i = 0; i < RoomState.Capacity; i++) if ((occupied & (1 << i)) != 0 && network.IsSeatConnected(i)) connectedHumans |= (byte)(1 << i);
             match.Rules.ConfigureParticipants(visible);
-            if (NetworkServer.active) match.Npcs.AssignPersonalities((byte)(visible & ~humans));
+            if (NetworkServer.active)
+            {
+                match.Npcs.SetDifficulty(NpcController.SanitizeDifficulty(network.CurrentNpcDifficulty));
+                match.Npcs.AssignPersonalities((byte)(visible & ~humans));
+            }
             match.Rules.StartMatch();
             int catalogCount = AppearanceCatalogCount;
             for (int i = 0; i < RoomState.Capacity; i++)

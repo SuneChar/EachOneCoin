@@ -12,6 +12,7 @@ namespace EachOneCoin.Networking
         public byte ownSlot;
         public bool fillNpcs;
         public byte appearance0, appearance1, appearance2, appearance3;
+        public byte npcDifficulty;
         public byte AppearanceAt(int slot) => slot == 0 ? appearance0 : slot == 1 ? appearance1 : slot == 2 ? appearance2 : appearance3;
     }
 
@@ -58,6 +59,7 @@ namespace EachOneCoin.Networking
         public bool IsGameplayReady(NetworkConnectionToClient conn) => conn != null && conn.isAuthenticated && movementReady.Contains(conn.connectionId) && !reconnecting.Contains(conn.connectionId);
         public bool IsSeatConnected(int slot) => room != null && room.IsConnected(slot);
         public bool CurrentFillNpcs => room != null && room.FillEmptyWithNpcs;
+        public byte CurrentNpcDifficulty => room != null ? room.NpcDifficulty : (byte)0;
         public byte HumanSeatMask
         {
             get { if (MatchStarted && MovementRunning) return MatchOccupied; byte mask = 0; if (room != null) for (int i = 0; i < RoomState.Capacity; i++) if (room.IsOccupied(i)) mask |= (byte)(1 << i); return mask; }
@@ -160,7 +162,7 @@ namespace EachOneCoin.Networking
         }
 
         public void OnAuthenticationAccepted(byte slot, string token, bool resumed, byte occupied, bool fillNpcs, float secondsRemaining,
-            byte appearance0, byte appearance1, byte appearance2, byte appearance3)
+            byte appearance0, byte appearance1, byte appearance2, byte appearance3, byte npcDifficulty = 0)
         {
             Snapshot = new RoomSnapshot
             {
@@ -170,7 +172,8 @@ namespace EachOneCoin.Networking
                 appearance0 = appearance0,
                 appearance1 = appearance1,
                 appearance2 = appearance2,
-                appearance3 = appearance3
+                appearance3 = appearance3,
+                npcDifficulty = npcDifficulty
             };
             HasSnapshot = true; ClientResuming = resumed;
             oldConnectionRetryDeadline = 0f;
@@ -262,6 +265,13 @@ namespace EachOneCoin.Networking
         {
             if (!NetworkServer.active || room == null || MatchStarted) return;
             room.SetNpcFill(enabled);
+            BroadcastSnapshot();
+        }
+
+        public void SetNpcDifficulty(byte difficulty)
+        {
+            if (!NetworkServer.active || room == null || MatchStarted) return;
+            room.SetNpcDifficulty(difficulty);
             BroadcastSnapshot();
         }
 
@@ -806,7 +816,8 @@ namespace EachOneCoin.Networking
                 appearance0 = room.AppearanceAt(0),
                 appearance1 = room.AppearanceAt(1),
                 appearance2 = room.AppearanceAt(2),
-                appearance3 = room.AppearanceAt(3)
+                appearance3 = room.AppearanceAt(3),
+                npcDifficulty = room.NpcDifficulty
             });
         }
     }

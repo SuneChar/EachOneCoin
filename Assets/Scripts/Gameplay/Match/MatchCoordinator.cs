@@ -319,6 +319,7 @@ namespace EachOneCoin.Gameplay
             }
             if (!IsNetworkMovementTest && !IsReplay)
             {
+                if (NpcDifficultySelection.Selected.HasValue) npcs.SetDifficulty(NpcDifficultySelection.Selected.Value);
                 npcs.AssignPersonalities(14);
                 participantNames[0] = "玩家1";
                 Characters[0].SetDisplayName(participantNames[0]);
