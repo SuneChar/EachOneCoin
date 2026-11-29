@@ -19,6 +19,7 @@ namespace EachOneCoin.Networking
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte npcDifficulty;
         public string name0, name1, name2, name3;
+        public string selectedMapId;
     }
 
     public sealed class LanReconnectAuthenticator : NetworkAuthenticator
@@ -61,7 +62,8 @@ namespace EachOneCoin.Networking
                 name0 = manager.ServerPlayerName(0),
                 name1 = manager.ServerPlayerName(1),
                 name2 = manager.ServerPlayerName(2),
-                name3 = manager.ServerPlayerName(3)
+                name3 = manager.ServerPlayerName(3),
+                selectedMapId = manager.CurrentSelectedMapId
             });
             if (code == 0) ServerAccept(connection);
             else StartCoroutine(RejectAfterReply(connection));
@@ -78,7 +80,7 @@ namespace EachOneCoin.Networking
             manager.OnAuthenticationAccepted(
                 response.slot, response.token, response.resumed, response.occupied, response.fillNpcs, response.secondsRemaining,
                 response.appearance0, response.appearance1, response.appearance2, response.appearance3, response.npcDifficulty,
-                response.name0, response.name1, response.name2, response.name3);
+                response.name0, response.name1, response.name2, response.name3, response.selectedMapId);
             ClientAccept();
         }
 

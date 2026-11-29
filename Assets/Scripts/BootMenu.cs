@@ -46,9 +46,7 @@ public class BootMenu : MonoBehaviour
     public EachOneCoin.Gameplay.ArenaMapDefinition ReplayMap => replayMap;
     public EachOneCoin.Gameplay.ArenaMapDefinition[] ReplayMaps => singlePlayerMaps;
     public EachOneCoin.Gameplay.ArenaMapCatalog MapCatalog => mapCatalog;
-    public EachOneCoin.Gameplay.ArenaMapDefinition SelectedMap => singlePlayerMenu != null
-        ? singlePlayerMenu.SelectedMap
-        : singlePlayerMaps != null && singlePlayerMaps.Length > 0 ? singlePlayerMaps[0] : null;
+    // 单机选图由 SinglePlayerMenuUI 管理，联机选图由房间状态管理。
     private EachOneCoin.Gameplay.ArenaMapDefinition[] singlePlayerMaps => mapCatalog != null ? mapCatalog.Maps : null;
 
     private void Awake()

@@ -23,6 +23,7 @@ namespace EachOneCoin.Networking
         private readonly Seat[] seats = { new Seat(), new Seat(), new Seat(), new Seat() };
         public bool FillEmptyWithNpcs { get; private set; }
         public byte NpcDifficulty { get; private set; }
+        public string SelectedMapId { get; private set; } = string.Empty;
         public int CatalogCount { get; private set; } = DefaultAppearanceCount;
         public bool AllowDuplicateAppearances { get; private set; } = true;
 
@@ -147,6 +148,7 @@ namespace EachOneCoin.Networking
         public int? ConnectionAt(int index) => seats[index].Connection;
         public void SetNpcFill(bool enabled) { FillEmptyWithNpcs = enabled; }
         public void SetNpcDifficulty(byte difficulty) { NpcDifficulty = difficulty <= 2 ? difficulty : (byte)0; }
+        public void SetSelectedMapId(string mapId) { SelectedMapId = string.IsNullOrWhiteSpace(mapId) ? string.Empty : mapId.Trim(); }
 
         private byte ResolveSeatAppearance(int slot, byte requested)
         {
