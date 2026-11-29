@@ -40,7 +40,7 @@ namespace EachOneCoin.Gameplay.Replay
                     { error = "录像帧无效"; break; }
                     patrolCount = frame.patrolPositions.Length; spikeCount = frame.spikes.Length;
                     foreach (var p in frame.participants)
-                        if (!Finite(p.position) || !Finite(p.facing) || !Finite(p.aimDirection) || !Finite(p.stamina) || p.stamina < 0 || p.status < 0 || p.status > (int)ParticipantStatus.Lost ||
+                        if (!Finite(p.position) || !Finite(p.facing) || !Finite(p.aimDirection) || !Finite(p.aimCharge) || p.aimCharge < 0f || p.aimCharge > 1f || !Finite(p.stamina) || p.stamina < 0 || p.status < 0 || p.status > (int)ParticipantStatus.Lost ||
                             p.health < 0 || p.maxHealth < 0 || p.health > p.maxHealth || p.coins < 0 || p.finishOrder < 0 || p.finishOrder > 4)
                             error = "录像参与者无效";
                     foreach (byte owner in frame.gridOwners) if (owner > 4) error = "录像格子无效";
@@ -60,7 +60,8 @@ namespace EachOneCoin.Gameplay.Replay
                 {
                     if (!Finite(item.time) || item.time < 0f || item.time < eventTime || item.time > previous || item.sequence <= sequence)
                     { error = "录像事件顺序无效"; break; }
-                    if (!Finite(item.direction) || (item.type != "attack" && item.type != "feed" && item.type != "corpse") ||
+                    if (!Finite(item.direction) || (item.type != "attack" && item.type != "feed" && item.type != "corpse" && item.type != "sound") ||
+                        (item.type == "sound" && (!data.hasRecordedAudio || item.value < 0 || item.value > 6 || item.detail < 0 || (item.value != 6 && item.detail != 0))) ||
                         (item.type == "corpse" && (item.actor < 0 || item.actor >= 4 || !Finite(item.charge) || item.charge < 0f)))
                     { error = "录像事件数据无效"; break; }
                     eventTime = item.time;

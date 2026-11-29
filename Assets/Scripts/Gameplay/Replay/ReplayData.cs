@@ -15,6 +15,7 @@ namespace EachOneCoin.Gameplay.Replay
         public string recordedUtc;
         public bool networkMatch;
         public bool complete;
+        public bool hasRecordedAudio;
         public int coinsToWin;
         public float duration;
         public ReplayFrame[] frames;
@@ -47,6 +48,7 @@ namespace EachOneCoin.Gameplay.Replay
         public Vector3 facing;
         public bool aiming;
         public Vector3 aimDirection;
+        public float aimCharge;
         public int health, maxHealth, coins, finishOrder, status;
         public float stamina;
     }

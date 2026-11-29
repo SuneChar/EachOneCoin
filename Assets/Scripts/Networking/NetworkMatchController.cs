@@ -419,10 +419,20 @@ namespace EachOneCoin.Networking
             lastMineStatusSequence = message.sequence;
         }
 
-        public bool TryGetReplayAim(int slot, out Vector3 direction)
+        public bool TryGetReplayAim(int slot, out Vector3 direction, out float charge)
         {
-            direction = aimDirection;
-            return network != null && slot == network.LocalSlot && aiming;
+            direction = Vector3.zero;
+            charge = 0f;
+            if (network == null || slot < 0 || slot >= RoomState.Capacity) return false;
+            if (slot == network.LocalSlot)
+            {
+                direction = aimDirection;
+                charge = CombatController.NormalizeCharge(attackChargeHeld, match.Combat.FullChargeSeconds);
+                return aiming;
+            }
+            direction = humanAimDirection[slot];
+            charge = humanAimCharge[slot] / 100f;
+            return humanAimActive[slot];
         }
 
         private void UpdateLocalAim()

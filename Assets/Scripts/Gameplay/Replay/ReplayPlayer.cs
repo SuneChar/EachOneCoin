@@ -23,6 +23,7 @@ namespace EachOneCoin.Gameplay.Replay
         public void Initialize(MatchCoordinator coordinator, ReplayData recording)
         {
             match = coordinator; data = recording;
+            match.ReplayHasRecordedAudio = recording.hasRecordedAudio;
             previousTimeScale = Time.timeScale;
             var patrolList = new System.Collections.Generic.List<LinearPatrolObstacle>();
             var spikeList = new System.Collections.Generic.List<TimedSpikeTrap>();
@@ -83,7 +84,7 @@ namespace EachOneCoin.Gameplay.Replay
                 var p = frame.participants[i];
                 match.SetReplayParticipantName(i, p.displayName);
                 match.Characters[i].SetActiveState(p.visible);
-                match.Characters[i].SetAttackAim(p.visible && p.aiming, p.aimDirection, match.Combat.AttackRange, match.Combat.AttackAngle);
+                match.Characters[i].SetAttackAim(p.visible && p.aiming, p.aimDirection, match.Combat.AttackRange, match.Combat.AttackAngle, p.aimCharge);
                 match.Characters[i].ApplyReplayPosition(p.position, p.facing);
             }
             if (!CoinsEqual(lastCoins, frame.coins))
@@ -123,6 +124,8 @@ namespace EachOneCoin.Gameplay.Replay
                         evt.charge > 0f ? Mathf.Clamp01(evt.charge) : 1f);
                 else if (evt.type == "corpse" && evt.actor >= 0 && evt.actor < 4)
                     match.SpawnReplayCorpse(evt.actor, new Vector3(evt.value / 100f, 0f, evt.detail / 100f), evt.direction, evt.charge);
+                else if (evt.type == "sound" && match.ReplayAudio != null)
+                    match.ReplayAudio.PlayReplaySound(evt.value, evt.detail);
                 else if (evt.type == "feed" && evt.detail >= 0 && evt.detail <= (int)MatchFeedEventType.PlayerRespawned)
                     match.RaiseNetworkFeedEvent(new MatchFeedEvent { Type = (MatchFeedEventType)evt.detail, PrimarySlot = evt.actor,
                         SecondarySlot = evt.target, Value = evt.value, MineIndex = (int)evt.direction.x, Reason = (EliminationReason)(int)evt.direction.y });
@@ -133,10 +136,15 @@ namespace EachOneCoin.Gameplay.Replay
         {
             paused = !paused;
             Time.timeScale = paused ? 0f : previousTimeScale;
+            if (match != null && match.ReplayAudio != null) match.ReplayAudio.SetReplayPaused(paused);
             if (controls != null) controls.Refresh(elapsed, paused, failed);
         }
 
-        private void OnDestroy() { Time.timeScale = previousTimeScale; }
+        private void OnDestroy()
+        {
+            if (match != null && match.ReplayAudio != null) match.ReplayAudio.SetReplayPaused(false);
+            Time.timeScale = previousTimeScale;
+        }
 
         private bool Fail() { failed = true; if (controls != null) controls.Refresh(elapsed, paused, true); Debug.LogWarning("录像状态无效，已停止播放。"); return false; }
     }

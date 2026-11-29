@@ -211,6 +211,48 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Validate_LegacyFormatTwoWithoutAudioOrCharge_Accepts()
+        {
+            string json = JsonUtility.ToJson(ValidData()).Replace("\"hasRecordedAudio\":false,", "")
+                .Replace("\"aimCharge\":0.0,", "");
+            object copy = JsonUtility.FromJson(json, dataType);
+            Assert.That(Validate(copy, Application.version), Is.True);
+            Assert.That(dataType.GetField("hasRecordedAudio").GetValue(copy), Is.EqualTo(false));
+        }
+
+        [Test]
+        public void Validate_ChargeAndSoundEvents_RoundTripAndRejectInvalidValues()
+        {
+            object data = ValidData();
+            dataType.GetField("hasRecordedAudio").SetValue(data, true);
+            Array frames = (Array)dataType.GetField("frames").GetValue(data);
+            Array participants = (Array)frameType.GetField("participants").GetValue(frames.GetValue(0));
+            object participant = participants.GetValue(0);
+            participantType.GetField("aimCharge").SetValue(participant, 0.65f);
+            participants.SetValue(participant, 0);
+            object evt = Activator.CreateInstance(eventType);
+            eventType.GetField("type").SetValue(evt, "sound");
+            eventType.GetField("value").SetValue(evt, 6);
+            eventType.GetField("detail").SetValue(evt, 2);
+            Array events = Array.CreateInstance(eventType, 1);
+            events.SetValue(evt, 0);
+            dataType.GetField("events").SetValue(data, events);
+            object copy = JsonUtility.FromJson(JsonUtility.ToJson(data), dataType);
+            Assert.That(Validate(copy, Application.version), Is.True);
+            var copyFrames = (Array)dataType.GetField("frames").GetValue(copy);
+            var copyParticipants = (Array)frameType.GetField("participants").GetValue(copyFrames.GetValue(0));
+            Assert.That(participantType.GetField("aimCharge").GetValue(copyParticipants.GetValue(0)), Is.EqualTo(0.65f));
+            participantType.GetField("aimCharge").SetValue(participant, float.NaN);
+            participants.SetValue(participant, 0);
+            Assert.That(Validate(data, Application.version), Is.False);
+            participantType.GetField("aimCharge").SetValue(participant, 0.5f);
+            participants.SetValue(participant, 0);
+            eventType.GetField("value").SetValue(evt, 7);
+            events.SetValue(evt, 0);
+            Assert.That(Validate(data, Application.version), Is.False);
+        }
+
+        [Test]
         public void Validate_UnknownOrOutOfOrderEvent_Rejects()
         {
             object data = ValidData();

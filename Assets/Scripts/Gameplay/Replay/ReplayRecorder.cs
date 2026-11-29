@@ -17,6 +17,7 @@ namespace EachOneCoin.Gameplay.Replay
         private MatchCoordinator match;
         private LinearPatrolObstacle[] patrols;
         private TimedSpikeTrap[] spikes;
+        private GameAudio[] audioSources;
         private bool networkMatch, closed;
         private float startTime, nextSample;
         private int sequence;
@@ -32,12 +33,16 @@ namespace EachOneCoin.Gameplay.Replay
             onSaved = saved;
             var patrolList = new List<LinearPatrolObstacle>();
             var spikeList = new List<TimedSpikeTrap>();
+            var audioList = new List<GameAudio>();
             foreach (var root in gameObject.scene.GetRootGameObjects())
             {
                 patrolList.AddRange(root.GetComponentsInChildren<LinearPatrolObstacle>(true));
                 spikeList.AddRange(root.GetComponentsInChildren<TimedSpikeTrap>(true));
+                audioList.AddRange(root.GetComponentsInChildren<GameAudio>(true));
             }
             patrols = patrolList.ToArray(); spikes = spikeList.ToArray();
+            audioSources = audioList.ToArray();
+            foreach (var audio in audioSources) audio.SoundPlayed += OnSound;
             startTime = Time.time;
             match.FeedEventRaised += OnFeed;
             Capture(0f);
@@ -52,6 +57,18 @@ namespace EachOneCoin.Gameplay.Replay
         {
             AddEvent(new ReplayEvent { type = "corpse", actor = slot, direction = direction, charge = distance,
                 value = Mathf.RoundToInt(position.x * 100f), detail = Mathf.RoundToInt(position.z * 100f) });
+        }
+
+        private void OnSound(int sound, int variant)
+        {
+            AddEvent(new ReplayEvent { type = "sound", value = sound, detail = variant });
+        }
+
+        private void Unsubscribe()
+        {
+            if (match != null) match.FeedEventRaised -= OnFeed;
+            if (audioSources != null) foreach (var audio in audioSources)
+                if (audio != null) audio.SoundPlayed -= OnSound;
         }
 
         private void OnFeed(MatchFeedEvent evt)
@@ -102,11 +119,12 @@ namespace EachOneCoin.Gameplay.Replay
             {
                 var p = model.Participants[i]; var character = match.Characters[i];
                 bool npcAim = match.Npcs.IsWindingUp(i);
-                bool humanAim = match.TryGetReplayAim(i, out var humanDirection);
+                bool humanAim = match.TryGetReplayAim(i, out var humanDirection, out var humanCharge);
                 frame.participants[i] = new ReplayParticipant { participating = p.IsParticipating,
                     visible = p.IsParticipating && p.Status == ParticipantStatus.Active && (!networkMatch || match.NetworkController.IsSlotActive(i)),
                     displayName = match.GetParticipantDisplayName(i), position = character.transform.position, facing = character.FacingDirection,
                     aiming = npcAim || humanAim, aimDirection = npcAim ? match.Npcs.WindupDirection(i) : humanDirection,
+                    aimCharge = npcAim ? match.Npcs.WindupCharge(i) : humanAim ? humanCharge : 0f,
                     health = p.Health, maxHealth = p.MaxHealth, coins = p.Coins, finishOrder = p.FinishOrder,
                     status = (int)p.Status, stamina = match.StaminaAt(i).Current };
             }
@@ -130,9 +148,9 @@ namespace EachOneCoin.Gameplay.Replay
         {
             if (closed) return;
             closed = true;
-            match.FeedEventRaised -= OnFeed;
+            Unsubscribe();
             var data = new ReplayData { formatVersion = ReplayData.CurrentFormat, gameVersion = Application.version, matchId = Guid.NewGuid().ToString("N"),
-                recordedUtc = DateTime.UtcNow.ToString("o"), networkMatch = networkMatch, complete = true, mapFingerprint = mapFingerprint,
+                recordedUtc = DateTime.UtcNow.ToString("o"), networkMatch = networkMatch, complete = true, hasRecordedAudio = true, mapFingerprint = mapFingerprint,
                 coinsToWin = match.Model.CoinsToWin, duration = match.InitialDurationSeconds,
                 frames = frames.ToArray(), events = events.ToArray() };
             if (ReplayStorage.TrySave(data, out var path, out var error)) { SavedPath = path; onSaved?.Invoke(path); }
@@ -143,13 +161,13 @@ namespace EachOneCoin.Gameplay.Replay
         {
             if (closed) return;
             closed = true;
-            if (match != null) match.FeedEventRaised -= OnFeed;
+            Unsubscribe();
             Debug.LogWarning("录像已停止：" + reason);
         }
 
         private void OnDestroy()
         {
-            if (match != null) match.FeedEventRaised -= OnFeed;
+            Unsubscribe();
         }
     }
 }
