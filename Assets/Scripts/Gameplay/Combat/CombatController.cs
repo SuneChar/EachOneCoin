@@ -26,6 +26,10 @@ namespace EachOneCoin.Gameplay
         private readonly float[] respawns = new float[4];
         private readonly float[] fallElapsed = new float[4];
         private readonly bool[] falling = new bool[4];
+        private readonly bool[] holeKnockout = new bool[4];
+        public bool IsFalling(int id) => id >= 0 && id < falling.Length && falling[id];
+        public bool IsHoleKnockout(int id) => id >= 0 && id < holeKnockout.Length && holeKnockout[id];
+        public float FallProgress(int id) => IsFalling(id) ? Mathf.Clamp01(fallElapsed[id] / Mathf.Max(0.05f, fallAnimationSeconds)) : 0f;
         private MatchCoordinator match;
         public float AttackRange => Mathf.Max(0.1f, attackRange);
         public float AttackAngle => Mathf.Clamp(attackAngle, 1f, 360f);
@@ -86,6 +90,7 @@ namespace EachOneCoin.Gameplay
                     }
                 }
                 if (respawns[i] > 0f || (match.IsNetworkMovementTest && !match.NetworkController.CanRespawn(i)) || !match.Rules.TryRespawn(i)) continue;
+                holeKnockout[i] = false;
                 match.EndKnockoutView(i);
                 match.Characters[i].ResetFallVisual();
                 match.Characters[i].SetActiveState(true);
@@ -96,15 +101,22 @@ namespace EachOneCoin.Gameplay
 
         public bool TryStartFall(int participantId, GridPosition lastSafeCell)
         {
-            if (match == null || match.IsReplay || match.IsNetworkMovementTest || participantId < 0 || participantId >= respawns.Length ||
+            if (match == null || match.IsReplay || participantId < 0 || participantId >= respawns.Length ||
+                (match.IsNetworkMovementTest && (!Mirror.NetworkServer.active || match.NetworkController == null || !match.NetworkController.IsSlotActive(participantId))) ||
                 !match.Rules.TryFall(participantId, out int dropped)) return false;
             if (dropped > 0) match.Coins.Drop(lastSafeCell, dropped);
             respawns[participantId] = Mathf.Max(Mathf.Max(0.1f, respawnSeconds), Mathf.Max(0.05f, fallAnimationSeconds));
             fallElapsed[participantId] = 0f;
             falling[participantId] = true;
+            holeKnockout[participantId] = true;
             match.Characters[participantId].BeginFall();
             match.Npcs.ResetPath(participantId);
             match.BeginKnockoutView(participantId, KnockoutReason.Hole);
+            if (match.IsNetworkMovementTest)
+            {
+                match.NotifyFall(participantId, dropped);
+                match.NetworkController.SendCombatState();
+            }
             return true;
         }
 
@@ -215,6 +227,7 @@ namespace EachOneCoin.Gameplay
             match.SpawnCorpse(target, deathCell, flying ? direction : Vector3.zero, flying ? distance : 0f, reason);
             respawns[target] = Mathf.Max(0.1f, respawnSeconds);
             falling[target] = false;
+            holeKnockout[target] = false;
             match.Characters[target].SetActiveState(false);
             match.Npcs.ResetPath(target);
             match.BeginKnockoutView(target, reason);

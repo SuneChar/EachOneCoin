@@ -595,7 +595,7 @@ namespace EachOneCoin.Networking
             var selected = menu != null ? menu.SelectedMap : null;
             if (!ArenaMapFingerprint.IsFixedProtocolCompatible(selected))
             {
-                Status = "所选地图不支持联机（仅支持 21×21 平坦地形）";
+                Status = "所选地图不支持联机（需 21×21 且地形受限）";
                 return;
             }
             selectedMapId = selected.MapId;

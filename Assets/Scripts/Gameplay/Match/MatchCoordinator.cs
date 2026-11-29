@@ -902,9 +902,11 @@ namespace EachOneCoin.Gameplay
         }
 
         // Clients learn about knockouts and respawns from the combat state, not from local rules.
-        public void SyncKnockoutViewFromReplica(int id, bool knockedOut)
+        public void SyncKnockoutViewFromReplica(int id, bool knockedOut) => SyncKnockoutViewFromReplicaReason(id, knockedOut, KnockoutReason.Swing);
+
+        public void SyncKnockoutViewFromReplicaReason(int id, bool knockedOut, KnockoutReason reason)
         {
-            if (knockedOut) BeginKnockoutView(id, KnockoutReason.Swing);
+            if (knockedOut) BeginKnockoutView(id, reason);
             else EndKnockoutView(id);
         }
 
@@ -943,6 +945,11 @@ namespace EachOneCoin.Gameplay
                 NetworkController.BroadcastDamage(targetId, false);
             if (knockedOut && IsFeedAuthority)
                 EmitFeedEvent(MatchFeedEvent.CreatePlayerKnockedDown(targetId, attackerId, droppedCoins));
+        }
+
+        public void NotifyFall(int id, int droppedCoins)
+        {
+            if (IsFeedAuthority) EmitFeedEvent(MatchFeedEvent.CreatePlayerKnockedDown(id, -1, droppedCoins));
         }
 
         public void NotifyRespawned(int id)

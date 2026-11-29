@@ -246,6 +246,64 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator NetworkHost_FallDropsOnSafeCellAndRespawns()
+        {
+            var root = new GameObject("network-fall-test");
+            root.SetActive(false);
+            var server = Type.GetType("Mirror.NetworkServer, Mirror", true);
+            var active = server.GetProperty("active", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(active.GetValue(null), Is.EqualTo(false));
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("visible", Private).SetValue(net, (byte)15);
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, true);
+                match.GetType().GetField("<NetworkController>k__BackingField", Private).SetValue(match, net);
+                Assert.That(rules.TryCollectCoin(1, model.Participants[1].Spawn), Is.True);
+                active.SetValue(null, true);
+                var safe = new GridPosition(10, 10);
+                Assert.That((bool)Call(combat, "TryStartFall", 1, safe), Is.True);
+                Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Respawning));
+                Assert.That((bool)Call(combat, "IsFalling", 1), Is.True);
+                var dropped = new System.Collections.Generic.List<GridPosition>();
+                Call(coins, "CopyActiveCoins", dropped);
+                Assert.That(dropped, Does.Contain(safe));
+                Call(combat, "Tick", 3f);
+                Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Active));
+                Assert.That((bool)Call(combat, "IsHoleKnockout", 1), Is.False);
+            }
+            finally
+            {
+                active.SetValue(null, false);
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, false);
+                match.GetType().GetField("<NetworkController>k__BackingField", Private).SetValue(match, null);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkClient_CannotAuthoritativelyStartFall()
+        {
+            var original = match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).GetValue(match);
+            try
+            {
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, true);
+                Assert.That((bool)Call(combat, "TryStartFall", 1, new GridPosition(10, 10)), Is.False);
+                Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Active));
+                Assert.That((bool)Call(combat, "IsFalling", 1), Is.False);
+            }
+            finally { match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, original); }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator GroundShadows_FollowAndRespectOwnerLifetime()
         {
             var character = Character(0);
@@ -388,7 +446,16 @@ namespace EachOneCoin.Tests
                 messageType.GetField("sequence").SetValue(message, 1u);
                 messageType.GetField("serverTime").SetValue(message, 1d);
                 for (int i = 0; i < 4; i++) messageType.GetField("p" + i).SetValue(message, Participant(i == 1 ? ParticipantStatus.Respawning : ParticipantStatus.Active));
+                var falling = messageType.GetField("p1").GetValue(message);
+                participantType.GetField("holeKnockout").SetValue(falling, true);
+                participantType.GetField("falling").SetValue(falling, true);
+                participantType.GetField("fallProgress").SetValue(falling, (byte)50);
+                messageType.GetField("p1").SetValue(message, falling);
                 controllerType.GetMethod("ReceiveCombatState").Invoke(net, new[] { message });
+                Assert.That(Character(1).GetComponent<CharacterController>().enabled, Is.False, "Falling replicas must not simulate movement.");
+                var characterVisual = (Transform)Character(1).GetType().GetField("visual", Private).GetValue(Character(1));
+                var rest = (Vector3)Character(1).GetType().GetField("visualRestPosition", Private).GetValue(Character(1));
+                Assert.That(characterVisual.localPosition.y, Is.EqualTo(rest.y - 1f).Within(0.01f));
                 Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f), "A first snapshot received while dead must enable gray.");
                 Assert.That(match.GetType().GetField("activeKnockoutCamera", Private).GetValue(match), Is.SameAs(localFollow), "Non-host must follow using its own active camera.");
                 tick.Invoke(match, null);
@@ -409,6 +476,8 @@ namespace EachOneCoin.Tests
                 float weightBeforeRespawn = (float)Get(match, "KnockoutGrayWeight");
                 controllerType.GetMethod("ReceiveCombatState").Invoke(net, new[] { message });
                 Assert.That((float)grayTarget.GetValue(match), Is.Zero, "Server respawn must clear gray target.");
+                Assert.That(Character(1).GetComponent<CharacterController>().enabled, Is.True, "Respawn restores the controller after falling.");
+                Assert.That(characterVisual.localPosition.y, Is.EqualTo(rest.y).Within(0.01f));
                 yield return null;
                 tick.Invoke(match, null);
                 Assert.That((float)Get(match, "KnockoutGrayWeight"), Is.LessThan(weightBeforeRespawn), "Gray should fade out after respawn.");

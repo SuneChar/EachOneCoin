@@ -10,8 +10,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        // 8: synchronizes and validates the selected map before arena initialization.
-        public const ushort Version = 8;
+        // 9: replicates hole knockout and falling presentation in combat snapshots.
+        public const ushort Version = 9;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 

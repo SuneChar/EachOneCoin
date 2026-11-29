@@ -122,6 +122,24 @@ public class ArenaMapValidationTests
     }
 
     [Test]
+    public void NetworkCompatibility_SupportsShippedHolesButRejectsElevatedTerrain()
+    {
+        var compatibility = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("IsFixedProtocolCompatible");
+        var shipped = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/ArenaMap2.asset");
+        Assert.That(compatibility.Invoke(null, new object[] { shipped }), Is.True);
+        var clone = UnityEngine.Object.Instantiate(shipped);
+        try
+        {
+            var data = new SerializedObject(clone);
+            var cells = data.FindProperty("cells");
+            cells.GetArrayElementAtIndex(0).FindPropertyRelative("height").intValue = 1;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(compatibility.Invoke(null, new object[] { clone }), Is.False);
+        }
+        finally { UnityEngine.Object.DestroyImmediate(clone); }
+    }
+
+    [Test]
     public void NetworkCatalog_RequiresUniqueKnownIdAndMatchingFingerprint()
     {
         var catalogType = Type.GetType("EachOneCoin.Gameplay.ArenaMapCatalog, Assembly-CSharp", true);

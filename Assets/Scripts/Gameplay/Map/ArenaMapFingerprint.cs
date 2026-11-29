@@ -11,7 +11,11 @@ namespace EachOneCoin.Gameplay
         public static bool IsFixedProtocolCompatible(ArenaMapDefinition map)
         {
             if (!ArenaMapValidator.TryValidate(map, out _) || map.Width != ArenaGridView.Size || map.Height != ArenaGridView.Size) return false;
-            foreach (var cell in map.Cells) if (cell.terrain != ArenaTerrain.Ground || cell.height != 0) return false;
+            // Fixed-size multiplayer currently supports the flat-height terrain used by
+            // the shipped maps. Elevated cells, ramps and slow terrain remain restricted.
+            foreach (var cell in map.Cells)
+                if (cell.height != 0 || (cell.terrain != ArenaTerrain.Ground && cell.terrain != ArenaTerrain.Wall &&
+                    cell.terrain != ArenaTerrain.Hole && cell.terrain != ArenaTerrain.Step)) return false;
             int patrols = 0, spikes = 0;
             foreach (var item in map.Objects)
             {

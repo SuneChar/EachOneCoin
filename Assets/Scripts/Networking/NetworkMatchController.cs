@@ -733,6 +733,9 @@ namespace EachOneCoin.Networking
             var p = match.Model.Participants[slot];
             return new CombatParticipant { status = (byte)p.Status, health = p.Health, maxHealth = p.MaxHealth,
                 stamina = match.StaminaAt(slot).Current, position = match.Characters[slot].transform.position,
+                holeKnockout = p.Status == ParticipantStatus.Respawning && match.Combat.IsHoleKnockout(slot),
+                falling = p.Status == ParticipantStatus.Respawning && match.Combat.IsFalling(slot),
+                fallProgress = p.Status == ParticipantStatus.Respawning ? (byte)Mathf.Clamp(Mathf.RoundToInt(match.Combat.FallProgress(slot) * 100f), 0, 100) : (byte)0,
                 npcPersonality = (humans & (1 << slot)) == 0 && (visible & (1 << slot)) != 0 ? match.Npcs.PersonalityCode(slot) : (byte)0,
                 npcWindup = match.Npcs.IsWindingUp(slot), npcWindupDirection = match.Npcs.WindupDirection(slot),
                 npcWindupCharge = (byte)Mathf.Clamp(Mathf.RoundToInt(match.Npcs.WindupCharge(slot) * 100f), 0, 100),
@@ -758,7 +761,9 @@ namespace EachOneCoin.Networking
                     float.IsNaN(p.stamina) || float.IsInfinity(p.stamina) || p.stamina < 0f ||
                     float.IsNaN(p.position.x) || float.IsInfinity(p.position.x) || float.IsNaN(p.position.y) || float.IsInfinity(p.position.y) ||
                     float.IsNaN(p.position.z) || float.IsInfinity(p.position.z) || !Finite(p.npcWindupDirection.x) || !Finite(p.npcWindupDirection.y) || !Finite(p.npcWindupDirection.z) ||
-                    p.npcWindupCharge > 100 || p.humanAimCharge > 100 ||
+                    p.npcWindupCharge > 100 || p.humanAimCharge > 100 || p.fallProgress > 100 ||
+                    (p.falling && (!p.holeKnockout || p.status != (byte)ParticipantStatus.Respawning)) ||
+                    (p.holeKnockout && p.status != (byte)ParticipantStatus.Respawning) ||
                     !Finite(p.humanAimDirection.x) || !Finite(p.humanAimDirection.y) || !Finite(p.humanAimDirection.z) ||
                     (p.humanAiming && (p.humanAimDirection.sqrMagnitude < 0.5f || p.humanAimDirection.sqrMagnitude > 1.5f)) ||
                     (p.npcWindup && (p.npcWindupDirection.sqrMagnitude < 0.5f || p.npcWindupDirection.sqrMagnitude > 1.5f))) return;
@@ -768,6 +773,7 @@ namespace EachOneCoin.Networking
             for (int i = 0; i < RoomState.Capacity; i++)
             {
                 var p = message.Participant(i);
+                bool wasFalling = hadCombatState && replicaCombat[i].falling;
                 bool respawned = hadCombatState && replicaCombat[i].status != (byte)ParticipantStatus.Active && p.status == (byte)ParticipantStatus.Active;
                 bool knockedOutNow = (!hadCombatState || replicaCombat[i].status == (byte)ParticipantStatus.Active) && p.status == (byte)ParticipantStatus.Respawning;
                 replicaCombat[i] = p;
@@ -777,11 +783,24 @@ namespace EachOneCoin.Networking
                     if (i == network.LocalSlot) { pendingInputs.Clear(); predictionReady = false; match.Characters[i].ResetNetworkPresentation(); }
                     respawnCutoff[i] = message.serverTime;
                     respawnPending[i] = true;
+                    match.Characters[i].SetActiveState(false);
+                    match.Characters[i].ResetFallVisual();
                     match.Characters[i].ApplyNetworkPosition(p.position);
                     match.SyncKnockoutViewFromReplica(i, false);
                 }
-                else if (knockedOutNow) match.SyncKnockoutViewFromReplica(i, true);
-                match.Characters[i].SetActiveState((visible & (1 << i)) != 0 && StatusAt(i) == ParticipantStatus.Active);
+                else if (knockedOutNow) match.SyncKnockoutViewFromReplicaReason(i, true, p.holeKnockout ? KnockoutReason.Hole : KnockoutReason.Swing);
+                bool showFalling = p.falling && (visible & (1 << i)) != 0;
+                match.Characters[i].SetActiveState(showFalling || ((visible & (1 << i)) != 0 && StatusAt(i) == ParticipantStatus.Active));
+                if (showFalling)
+                {
+                    if (!wasFalling)
+                    {
+                        if (i == network.LocalSlot) { pendingInputs.Clear(); predictionReady = false; }
+                        match.Characters[i].ApplyNetworkPosition(p.position);
+                        match.Characters[i].BeginFall();
+                    }
+                    match.Characters[i].SetFallProgress(p.fallProgress / 100f);
+                }
                 if ((humans & (1 << i)) == 0)
                 {
                     match.Characters[i].SetDisplayName(NpcController.PersonalityName(p.npcPersonality));
@@ -1186,9 +1205,9 @@ namespace EachOneCoin.Networking
             visible = mask;
             for (int i = 0; i < RoomState.Capacity; i++)
             {
-                bool active = (mask & (1 << i)) != 0 && StatusAt(i) == ParticipantStatus.Active;
+                bool active = (mask & (1 << i)) != 0 && (StatusAt(i) == ParticipantStatus.Active || (hasCombatState && replicaCombat[i].falling));
                 match.Characters[i].SetActiveState(active);
-                if (!active) continue;
+                if (!active || (hasCombatState && replicaCombat[i].falling)) continue;
                 if (i == network.LocalSlot && predictionReady && !network.ClientResuming) continue;
                 if (respawnPending[i])
                 {

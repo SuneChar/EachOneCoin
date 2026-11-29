@@ -19,6 +19,9 @@ namespace EachOneCoin.Networking
         public int health, maxHealth;
         public float stamina;
         public Vector3 position;
+        // Replicated during respawn so reconnecting clients can restore hole presentation.
+        public bool holeKnockout, falling;
+        public byte fallProgress;
         public bool npcWindup;
         public Vector3 npcWindupDirection;
         // 0-100 percent of the NPC windup charge, used to mirror the server's charge feedback.
