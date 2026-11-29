@@ -55,7 +55,8 @@ public class ControlPromptImages : MonoBehaviour
         bool customPause = playing && (gamepad ? GameplayGamepadBindings.GetButton(GamepadAction.Pause) != KeyCode.JoystickButton7 : GameplayKeyBindings.GetKey(KeyboardAction.Pause) != KeyCode.Escape);
         actionIcon.gameObject.SetActive(!customPause);
         actionIcon.texture = gamepad ? (playing ? xboxMenu : xboxA) : (playing ? keyboardEscape : mouseLeft);
-        actionLabel.text = customPause ? $"暂停 [{(gamepad ? GameplayGamepadBindings.GetButton(GamepadAction.Pause) : GameplayKeyBindings.GetKey(KeyboardAction.Pause))}]" : playing ? "暂停" : "确认";
+        string pauseName = gamepad ? GameplayGamepadBindings.FormatButton(GameplayGamepadBindings.GetButton(GamepadAction.Pause)) : GameplayKeyBindings.GetKey(KeyboardAction.Pause).ToString();
+        actionLabel.text = customPause ? $"暂停 [{pauseName}]" : playing ? "暂停" : "确认";
         if (minimapIcon != null)
         {
             minimapIcon.gameObject.SetActive(playing && (gamepad ? GameplayGamepadBindings.GetButton(GamepadAction.MinimapToggle) == KeyCode.JoystickButton6 : GameplayKeyBindings.GetKey(KeyboardAction.MinimapToggle) == KeyCode.M));
@@ -68,7 +69,7 @@ public class ControlPromptImages : MonoBehaviour
             {
                 KeyCode key = gamepad ? GameplayGamepadBindings.GetButton(GamepadAction.MinimapToggle) : GameplayKeyBindings.GetKey(KeyboardAction.MinimapToggle);
                 bool custom = gamepad ? key != KeyCode.JoystickButton6 : key != KeyCode.M;
-                minimapLabel.text = custom ? $"切换地图 [{key}]" : "切换地图";
+                minimapLabel.text = custom ? $"切换地图 [{(gamepad ? GameplayGamepadBindings.FormatButton(key) : key.ToString())}]" : "切换地图";
             }
         }
         KeyCode attack = gamepad ? GameplayGamepadBindings.GetButton(GamepadAction.Attack) : GameplayKeyBindings.GetKey(KeyboardAction.Attack);
@@ -76,13 +77,13 @@ public class ControlPromptImages : MonoBehaviour
         bool customAttack = gamepad ? attack != KeyCode.JoystickButton2 : attack != KeyCode.Space;
         bool customSprint = gamepad ? sprint != KeyCode.JoystickButton5 : sprint != KeyCode.LeftShift;
         bool customHold = gamepad ? !GameplayGamepadBindings.HoldUsesAxis || GameplayGamepadBindings.HoldAxisName != "GamepadAxis3" || GameplayGamepadBindings.HoldRest != 0f || GameplayGamepadBindings.HoldSign != 1 : GameplayKeyBindings.GetKey(KeyboardAction.MinimapHold) != KeyCode.CapsLock;
-        string holdName = gamepad ? (GameplayGamepadBindings.HoldUsesAxis ? GameplayGamepadBindings.HoldAxisName : GameplayGamepadBindings.HoldButton.ToString()) : GameplayKeyBindings.GetKey(KeyboardAction.MinimapHold).ToString();
+        string holdName = gamepad ? GameplayGamepadBindings.FormatHoldBinding() : GameplayKeyBindings.GetKey(KeyboardAction.MinimapHold).ToString();
         SetGameplayPrompt(attackIcon, playing && !customAttack, gamepad ? xboxX : keyboardSpace);
         SetGameplayPrompt(aimIcon, playing, gamepad ? xboxStick : mouseMove);
         SetGameplayPrompt(sprintIcon, playing && !customSprint, gamepad ? xboxLB : keyboardShift);
         SetGameplayPrompt(minimapHoldIcon, playing && !customHold, gamepad ? xboxRT : keyboardCapsLock);
-        if (attackLabel != null) { attackLabel.gameObject.SetActive(playing); attackLabel.text = customAttack ? $"按住 {attack} 瞄准，松开攻击" : "按住瞄准，松开攻击"; }
-        if (sprintLabel != null) { sprintLabel.gameObject.SetActive(playing); sprintLabel.text = customSprint ? $"按住 {sprint} 冲刺" : "按住冲刺"; }
+        if (attackLabel != null) { attackLabel.gameObject.SetActive(playing); attackLabel.text = customAttack ? $"按住 {(gamepad ? GameplayGamepadBindings.FormatButton(attack) : attack.ToString())} 瞄准，松开攻击" : "按住瞄准，松开攻击"; }
+        if (sprintLabel != null) { sprintLabel.gameObject.SetActive(playing); sprintLabel.text = customSprint ? $"按住 {(gamepad ? GameplayGamepadBindings.FormatButton(sprint) : sprint.ToString())} 冲刺" : "按住冲刺"; }
         if (minimapHoldLabel != null) { minimapHoldLabel.gameObject.SetActive(playing); minimapHoldLabel.text = customHold ? $"按住 {holdName} 展开" : "按住展开"; }
         backIcon.gameObject.SetActive(canGoBack);
         backLabel.gameObject.SetActive(canGoBack);

@@ -43,6 +43,37 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Defaults_NoSavedValuesAndReset_UseCurrentGamepadLayout()
+        {
+            foreach (string key in keys) PlayerPrefs.DeleteKey(Prefix + key);
+            bindings.GetMethod("Reload").Invoke(null, null);
+            AssertDefaults();
+            bindings.GetMethod("ResetToDefaults").Invoke(null, null);
+            bindings.GetMethod("Reload").Invoke(null, null);
+            AssertDefaults();
+        }
+
+        private void AssertDefaults()
+        {
+            var get = bindings.GetMethod("GetButton");
+            Assert.That(get.Invoke(null, new[] { Enum.Parse(actions, "Attack") }), Is.EqualTo(KeyCode.JoystickButton3));
+            Assert.That(get.Invoke(null, new[] { Enum.Parse(actions, "Sprint") }), Is.EqualTo(KeyCode.JoystickButton7));
+            Assert.That(get.Invoke(null, new[] { Enum.Parse(actions, "Pause") }), Is.EqualTo(KeyCode.JoystickButton11));
+            Assert.That(get.Invoke(null, new[] { Enum.Parse(actions, "MinimapToggle") }), Is.EqualTo(KeyCode.JoystickButton10));
+            Assert.That(bindings.GetProperty("HoldUsesAxis").GetValue(null), Is.EqualTo(false));
+            Assert.That(bindings.GetProperty("HoldButton").GetValue(null), Is.EqualTo(KeyCode.JoystickButton9));
+        }
+
+        [Test]
+        public void DisplayNames_UseShortButtonAndAxisNames()
+        {
+            Assert.That(bindings.GetMethod("FormatButton").Invoke(null, new object[] { KeyCode.JoystickButton11 }), Is.EqualTo("按键11"));
+            Assert.That(bindings.GetMethod("FormatHoldBinding").Invoke(null, null), Is.EqualTo("按键9"));
+            Assert.That(bindings.GetMethod("TrySetHoldAxis").Invoke(null, new object[] { 1, -1f, 1 }), Is.EqualTo(true));
+            Assert.That(bindings.GetMethod("FormatHoldBinding").Invoke(null, null), Is.EqualTo("轴6"));
+        }
+
+        [Test]
         public void Buttons_PersistAndRejectDuplicatesAndMenuControls()
         {
             var attack = Enum.Parse(actions, "Attack");
@@ -50,7 +81,7 @@ namespace EachOneCoin.Tests
             Assert.That(bindings.GetMethod("TrySetButton").Invoke(null, args), Is.EqualTo(true));
             bindings.GetMethod("Reload").Invoke(null, null);
             Assert.That(bindings.GetMethod("GetButton").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.JoystickButton8));
-            args = new object[] { attack, KeyCode.JoystickButton5, attack };
+            args = new object[] { attack, KeyCode.JoystickButton7, attack };
             Assert.That(bindings.GetMethod("TrySetButton").Invoke(null, args), Is.EqualTo(false));
             Assert.That(args[2].ToString(), Is.EqualTo("Sprint"));
             args = new object[] { attack, KeyCode.JoystickButton0, attack };
@@ -76,10 +107,10 @@ namespace EachOneCoin.Tests
         [Test]
         public void InvalidSavedBinding_FallsBackToDefaultsAndCanBeReplaced()
         {
-            PlayerPrefs.SetInt(Prefix + "Attack", (int)KeyCode.JoystickButton5);
+            PlayerPrefs.SetInt(Prefix + "Attack", (int)KeyCode.JoystickButton7);
             bindings.GetMethod("Reload").Invoke(null, null);
             var attack = Enum.Parse(actions, "Attack");
-            Assert.That(bindings.GetMethod("GetButton").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.JoystickButton2));
+            Assert.That(bindings.GetMethod("GetButton").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.JoystickButton3));
             var args = new object[] { attack, KeyCode.JoystickButton8, attack };
             Assert.That(bindings.GetMethod("TrySetButton").Invoke(null, args), Is.EqualTo(true));
             bindings.GetMethod("Reload").Invoke(null, null);

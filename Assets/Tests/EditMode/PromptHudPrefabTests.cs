@@ -126,14 +126,23 @@ namespace EachOneCoin.Tests
             Assert.That(Texture(icons.GetValue(0)), Is.SameAs(Field("xboxStick")));
             Assert.That(Texture(Field("actionIcon")), Is.SameAs(Field("xboxMenu")));
             Assert.That(Enumerable.Range(1, icons.Length - 1).All(i => !((Component)icons.GetValue(i)).gameObject.activeSelf), Is.True);
-            Assert.That(((Component)Field("minimapIcon")).gameObject.activeSelf, Is.True);
+            var bindings = Type.GetType("EachOneCoin.Gameplay.GameplayGamepadBindings, Assembly-CSharp", true);
+            var actions = Type.GetType("EachOneCoin.Gameplay.GamepadAction, Assembly-CSharp", true);
+            KeyCode Button(string action) => (KeyCode)bindings.GetMethod("GetButton").Invoke(null, new[] { Enum.Parse(actions, action) });
+            string Short(KeyCode key) => (string)bindings.GetMethod("FormatButton").Invoke(null, new object[] { key });
+            var mapButton = Button("MinimapToggle");
+            bool mapIcon = mapButton == KeyCode.JoystickButton6;
+            Assert.That(((Component)Field("minimapIcon")).gameObject.activeSelf, Is.EqualTo(mapIcon));
             Assert.That(((Component)Field("minimapLabel")).gameObject.activeSelf, Is.True);
-            Assert.That(Texture(Field("minimapIcon")), Is.SameAs(Field("xboxView")));
-            Assert.That(Texture(Field("attackIcon")), Is.SameAs(Field("xboxX")));
+            if (mapIcon) Assert.That(Texture(Field("minimapIcon")), Is.SameAs(Field("xboxView")));
+            Assert.That(((Component)Field("attackIcon")).gameObject.activeSelf, Is.EqualTo(Button("Attack") == KeyCode.JoystickButton2));
             Assert.That(Texture(Field("aimIcon")), Is.SameAs(Field("xboxStick")));
-            Assert.That(Texture(Field("sprintIcon")), Is.SameAs(Field("xboxLB")));
-            Assert.That(Texture(Field("minimapHoldIcon")), Is.SameAs(Field("xboxRT")));
-            Assert.That(Label("minimapLabel"), Is.EqualTo("切换地图"));
+            Assert.That(((Component)Field("sprintIcon")).gameObject.activeSelf, Is.EqualTo(Button("Sprint") == KeyCode.JoystickButton5));
+            bool holdIcon = (bool)bindings.GetProperty("HoldUsesAxis").GetValue(null) &&
+                (string)bindings.GetProperty("HoldAxisName").GetValue(null) == "GamepadAxis3" &&
+                (float)bindings.GetProperty("HoldRest").GetValue(null) == 0f && (int)bindings.GetProperty("HoldSign").GetValue(null) == 1;
+            Assert.That(((Component)Field("minimapHoldIcon")).gameObject.activeSelf, Is.EqualTo(holdIcon));
+            Assert.That(Label("minimapLabel"), Is.EqualTo(mapIcon ? "切换地图" : "切换地图 [" + Short(mapButton) + "]"));
 
             refresh.Invoke(view, new object[] { false, false, false, false });
             Assert.That(root.activeSelf, Is.False);

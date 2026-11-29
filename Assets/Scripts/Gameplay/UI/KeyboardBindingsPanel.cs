@@ -176,8 +176,8 @@ namespace EachOneCoin.Gameplay
                 string value;
                 if (waitingFor == i) value = "按下新按键…";
                 else if (!gamepadMode) value = GameplayKeyBindings.GetKey((KeyboardAction)i).ToString();
-                else if (i != (int)GamepadAction.MinimapHold) value = GameplayGamepadBindings.GetButton((GamepadAction)i).ToString();
-                else value = GameplayGamepadBindings.HoldUsesAxis ? GameplayGamepadBindings.HoldAxisName : GameplayGamepadBindings.HoldButton.ToString();
+                else if (i != (int)GamepadAction.MinimapHold) value = GameplayGamepadBindings.FormatButton(GameplayGamepadBindings.GetButton((GamepadAction)i));
+                else value = GameplayGamepadBindings.FormatHoldBinding();
                 bindingLabels[i].text = (gamepadMode ? GamepadActionNames[i] : ActionNames[i]) + "：" + value;
             }
         }

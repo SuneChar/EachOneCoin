@@ -9,7 +9,8 @@ namespace EachOneCoin.Gameplay
     public static class GameplayGamepadBindings
     {
         private const string Prefix = "Input.Gamepad.v1.";
-        private static readonly KeyCode[] Defaults = { KeyCode.JoystickButton2, KeyCode.JoystickButton5, KeyCode.JoystickButton7, KeyCode.JoystickButton6 };
+        private static readonly KeyCode[] Defaults = { KeyCode.JoystickButton3, KeyCode.JoystickButton7, KeyCode.JoystickButton11, KeyCode.JoystickButton10 };
+        private const KeyCode DefaultHoldButton = KeyCode.JoystickButton9;
         private static readonly KeyCode[] Buttons = new KeyCode[4];
         public static readonly string[] HoldAxes = { "GamepadAxis3", "GamepadAxis6", "GamepadAxis7", "GamepadAxis8", "GamepadAxis9", "GamepadAxis10" };
         private static bool loaded;
@@ -32,6 +33,19 @@ namespace EachOneCoin.Gameplay
         public static KeyCode HoldButton { get { EnsureLoaded(); return holdButton; } }
         public static float HoldRest { get { EnsureLoaded(); return holdRest; } }
         public static int HoldSign { get { EnsureLoaded(); return holdSign; } }
+        public static string FormatButton(KeyCode button)
+        {
+            return button >= KeyCode.JoystickButton0 && button <= KeyCode.JoystickButton19
+                ? "按键" + ((int)button - (int)KeyCode.JoystickButton0)
+                : button.ToString();
+        }
+
+        public static string FormatHoldBinding()
+        {
+            EnsureLoaded();
+            return holdIsAxis ? "轴" + HoldAxes[holdAxis].Substring("GamepadAxis".Length) : FormatButton(holdButton);
+        }
+
         public static bool IsMinimapHoldPressed()
         {
             EnsureLoaded();
@@ -70,7 +84,7 @@ namespace EachOneCoin.Gameplay
         public static void ResetToDefaults()
         {
             Array.Copy(Defaults, Buttons, Defaults.Length);
-            holdIsAxis = true; holdButton = KeyCode.None; holdAxis = 0; holdRest = 0f; holdSign = 1;
+            holdIsAxis = false; holdButton = DefaultHoldButton; holdAxis = 0; holdRest = 0f; holdSign = 1;
             loaded = true;
             Save();
         }
@@ -87,8 +101,8 @@ namespace EachOneCoin.Gameplay
                 if (!IsAllowedButton(Buttons[i])) valid = false;
                 for (int j = 0; j < i; j++) if (Buttons[i] == Buttons[j]) valid = false;
             }
-            holdIsAxis = PlayerPrefs.GetInt(Prefix + "HoldIsAxis", 1) == 1;
-            holdButton = (KeyCode)PlayerPrefs.GetInt(Prefix + "HoldButton", 0);
+            holdIsAxis = PlayerPrefs.GetInt(Prefix + "HoldIsAxis", 0) == 1;
+            holdButton = (KeyCode)PlayerPrefs.GetInt(Prefix + "HoldButton", (int)DefaultHoldButton);
             holdAxis = PlayerPrefs.GetInt(Prefix + "HoldAxis", 0);
             holdRest = PlayerPrefs.GetFloat(Prefix + "HoldRest", 0f);
             holdSign = PlayerPrefs.GetInt(Prefix + "HoldSign", 1);
@@ -98,7 +112,7 @@ namespace EachOneCoin.Gameplay
                 if (!IsAllowedButton(holdButton)) valid = false;
                 for (int i = 0; i < Buttons.Length; i++) if (Buttons[i] == holdButton) valid = false;
             }
-            if (!valid) { Array.Copy(Defaults, Buttons, Defaults.Length); holdIsAxis = true; holdButton = KeyCode.None; holdAxis = 0; holdRest = 0f; holdSign = 1; }
+            if (!valid) { Array.Copy(Defaults, Buttons, Defaults.Length); holdIsAxis = false; holdButton = DefaultHoldButton; holdAxis = 0; holdRest = 0f; holdSign = 1; }
             loaded = true;
         }
 

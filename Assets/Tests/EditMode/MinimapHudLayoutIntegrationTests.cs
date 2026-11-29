@@ -353,10 +353,15 @@ namespace EachOneCoin.Tests
             Assert.That(textProp.GetValue(minimapLabel), Is.EqualTo("切换地图"));
 
             refresh.Invoke(prompts, new object[] { true, true, true, false });
-            Assert.That(minimapIcon.gameObject.activeSelf, Is.True);
+            var bindings = Type.GetType("EachOneCoin.Gameplay.GameplayGamepadBindings, Assembly-CSharp", true);
+            var actions = Type.GetType("EachOneCoin.Gameplay.GamepadAction, Assembly-CSharp", true);
+            var current = (KeyCode)bindings.GetMethod("GetButton").Invoke(null, new[] { Enum.Parse(actions, "MinimapToggle") });
+            bool usesViewIcon = current == KeyCode.JoystickButton6;
+            Assert.That(minimapIcon.gameObject.activeSelf, Is.EqualTo(usesViewIcon));
             Assert.That(minimapLabel.gameObject.activeSelf, Is.True);
-            Assert.That(textureProp.GetValue(minimapIcon), Is.SameAs(xboxViewTex));
-            Assert.That(textProp.GetValue(minimapLabel), Is.EqualTo("切换地图"));
+            if (usesViewIcon) Assert.That(textureProp.GetValue(minimapIcon), Is.SameAs(xboxViewTex));
+            string expected = usesViewIcon ? "切换地图" : "切换地图 [" + bindings.GetMethod("FormatButton").Invoke(null, new object[] { current }) + "]";
+            Assert.That(textProp.GetValue(minimapLabel), Is.EqualTo(expected));
 
             refresh.Invoke(prompts, new object[] { true, false, false, true });
             Assert.That(minimapIcon.gameObject.activeSelf, Is.False);
