@@ -78,6 +78,42 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void AttackPrediction_ConfirmationRejectionDuplicatesAndReconnectAreIsolated()
+        {
+            var controller = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+            var type = controller.GetNestedType("AttackPredictionTracker", BindingFlags.NonPublic);
+            var tracker = Activator.CreateInstance(type, true);
+            var predict = type.GetMethod("TryPredict");
+            var shouldPlay = type.GetMethod("ShouldPlayEvent");
+            var reject = type.GetMethod("Reject");
+            var reset = type.GetMethod("Reset");
+            Assert.That(predict.Invoke(tracker, new object[] { 1u }), Is.EqualTo(true));
+            Assert.That(predict.Invoke(tracker, new object[] { 2u }), Is.EqualTo(true));
+            reject.Invoke(tracker, new object[] { 1u });
+            Assert.That(shouldPlay.Invoke(tracker, new object[] { 2u }), Is.EqualTo(false), "Accepted prediction must not play twice.");
+            Assert.That(shouldPlay.Invoke(tracker, new object[] { 2u }), Is.EqualTo(false), "Duplicate confirmation must be ignored.");
+            Assert.That(shouldPlay.Invoke(tracker, new object[] { 0u }), Is.EqualTo(true), "Uncorrelated NPC events must remain playable.");
+            Assert.That(predict.Invoke(tracker, new object[] { 3u }), Is.EqualTo(true));
+            reject.Invoke(tracker, new object[] { 3u });
+            Assert.That(shouldPlay.Invoke(tracker, new object[] { 4u }), Is.EqualTo(true), "An unpredicted authoritative swing must play.");
+            reset.Invoke(tracker, null);
+            Assert.That(predict.Invoke(tracker, new object[] { 1u }), Is.EqualTo(true));
+            Assert.That(shouldPlay.Invoke(tracker, new object[] { 1u }), Is.EqualTo(false), "Reconnection must reset correlation state.");
+        }
+
+        [Test]
+        public void AttackPrediction_PendingQueueIsBoundedAndFallsBackToAuthority()
+        {
+            var controller = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+            var type = controller.GetNestedType("AttackPredictionTracker", BindingFlags.NonPublic);
+            var tracker = Activator.CreateInstance(type, true);
+            var predict = type.GetMethod("TryPredict");
+            for (uint i = 1; i <= 64; i++) Assert.That(predict.Invoke(tracker, new object[] { i }), Is.EqualTo(true));
+            Assert.That(predict.Invoke(tracker, new object[] { 65u }), Is.EqualTo(false));
+            Assert.That(type.GetMethod("ShouldPlayEvent").Invoke(tracker, new object[] { 65u }), Is.EqualTo(true));
+        }
+
+        [Test]
         public void MovementInput_RejectsInvalidAndDuplicateCommands_AndBoundsQueue()
         {
             var root = new GameObject("movement-input-test");

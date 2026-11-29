@@ -115,7 +115,13 @@ namespace EachOneCoin.Gameplay
         // Callers that do not track charge (legacy replays, other scripts) keep the old full-force swing.
         public bool TryAttack(int attacker, Vector3 aimDirection) => TrySwing(attacker, aimDirection, 1f);
 
-        public bool TrySwing(int attacker, Vector3 aimDirection, float chargeRatio)
+        public bool TrySwing(int attacker, Vector3 aimDirection, float chargeRatio) => TrySwingInternal(attacker, aimDirection, chargeRatio, 0);
+
+        // Only server-received player requests carry a sequence; NPC and offline swings remain uncorrelated.
+        public bool TryNetworkSwing(int attacker, Vector3 aimDirection, float chargeRatio, uint requestSequence)
+            => TrySwingInternal(attacker, aimDirection, chargeRatio, requestSequence);
+
+        private bool TrySwingInternal(int attacker, Vector3 aimDirection, float chargeRatio, uint requestSequence)
         {
             if (match.IsNetworkMovementTest && !Mirror.NetworkServer.active) return false;
             if (match.Model.Status != MatchStatus.Playing || attacker < 0 || attacker >= match.Characters.Length || match.Model.Participants[attacker].Status != ParticipantStatus.Active || cooldowns[attacker] > 0f || (match.IsNetworkMovementTest && !match.NetworkController.IsSlotActive(attacker))) return false;
@@ -130,7 +136,7 @@ namespace EachOneCoin.Gameplay
             // Committing to a full swing costs momentum until the recovery finishes.
             if (fullCharge && fullChargeSlowSeconds > 0f) attackerCharacter.ApplySpeedModifier(FullChargeSlowMultiplier, fullChargeSlowSeconds);
             if (match.Recorder != null) match.Recorder.RecordAttack(attacker, aimDirection, charge);
-            if (match.IsNetworkMovementTest) match.NetworkController.BroadcastAttack(attacker, aimDirection, charge);
+            if (match.IsNetworkMovementTest) match.NetworkController.BroadcastAttack(attacker, aimDirection, charge, requestSequence);
             Vector3 origin = attackerCharacter.transform.position;
             float knockback = KnockbackDistanceFor(charge);
             for (int target = 0; target < match.Characters.Length; target++)

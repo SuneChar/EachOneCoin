@@ -299,6 +299,67 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator NetworkAttack_PredictedEventIsNotReplayed_AndRemoteEventStillPlays()
+        {
+            var root = new GameObject("attack-prediction-test");
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var eventType = Type.GetType("EachOneCoin.Networking.AttackEvent, Assembly-CSharp", true);
+                var responseType = Type.GetType("EachOneCoin.Networking.AttackResponse, Assembly-CSharp", true);
+                var attackVisualType = Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                var tracker = controllerType.GetField("predictedAttacks", Private).GetValue(net);
+                tracker.GetType().GetMethod("TryPredict").Invoke(tracker, new object[] { 1u });
+                var local = Character(0);
+                Call(local, "PlayAttack", Vector3.right, 2f, 90f, 0.5f);
+                var localVisual = local.GetComponent(attackVisualType);
+                var remaining = attackVisualType.GetField("swingRemaining", Private);
+                remaining.SetValue(localVisual, 0.05f);
+                var attackEvent = Activator.CreateInstance(eventType);
+                eventType.GetField("slot").SetValue(attackEvent, (byte)0);
+                eventType.GetField("requestSequence").SetValue(attackEvent, 1u);
+                eventType.GetField("direction").SetValue(attackEvent, Vector3.right);
+                eventType.GetField("charge").SetValue(attackEvent, 0.5f);
+                controllerType.GetMethod("ReceiveAttackEvent").Invoke(net, new[] { attackEvent });
+                controllerType.GetMethod("ReceiveAttackEvent").Invoke(net, new[] { attackEvent });
+                Assert.That((float)remaining.GetValue(localVisual), Is.EqualTo(0.05f).Within(0.0001f));
+                tracker.GetType().GetMethod("TryPredict").Invoke(tracker, new object[] { 2u });
+                var rejected = Activator.CreateInstance(responseType);
+                responseType.GetField("sequence").SetValue(rejected, 2u);
+                responseType.GetField("accepted").SetValue(rejected, false);
+                controllerType.GetMethod("ReceiveAttackResponse").Invoke(net, new[] { rejected });
+                eventType.GetField("slot").SetValue(attackEvent, (byte)1);
+                eventType.GetField("requestSequence").SetValue(attackEvent, 0u);
+                var remoteVisual = Character(1).GetComponent(attackVisualType);
+                remaining.SetValue(remoteVisual, 0f);
+                controllerType.GetMethod("ReceiveAttackEvent").Invoke(net, new[] { attackEvent });
+                Assert.That((float)remaining.GetValue(remoteVisual), Is.GreaterThan(0f), "Uncorrelated remote/NPC events must play.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkSwing_CooldownRejectsSecondRequestWithoutApplyingMoreDamage()
+        {
+            Call(Character(0), "Teleport", CellToWorld(new GridPosition(10, 2)));
+            Call(Character(1), "Teleport", CellToWorld(new GridPosition(11, 2)));
+            Physics.SyncTransforms();
+            var swing = combat.GetType().GetMethod("TryNetworkSwing");
+            Assert.That(swing.Invoke(combat, new object[] { 0, Vector3.right, 1f, 1u }), Is.EqualTo(true));
+            int healthAfterFirst = model.Participants[1].Health;
+            Assert.That(swing.Invoke(combat, new object[] { 0, Vector3.right, 1f, 2u }), Is.EqualTo(false));
+            Assert.That(model.Participants[1].Health, Is.EqualTo(healthAfterFirst));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Attack_SectorHitsAllTargetsInsideButNotBehind()
         {
             var origin = CellToWorld(new GridPosition(10, 2));
@@ -1151,7 +1212,8 @@ namespace EachOneCoin.Tests
             Assert.That(model.Participants[0].Health, Is.EqualTo(health));
             Call(player, "Teleport", CellToWorld(new GridPosition(13, 2)));
             Physics.SyncTransforms();
-            Call(npcs, "Tick", 1, 0.7f);
+            float windupDuration = (float)npcs.GetType().GetProperty("WindupDuration", Private).GetValue(npcs);
+            Call(npcs, "Tick", 1, windupDuration + 0.01f);
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.False);
             Assert.That(model.Participants[0].Health, Is.EqualTo(health));
             yield return null;

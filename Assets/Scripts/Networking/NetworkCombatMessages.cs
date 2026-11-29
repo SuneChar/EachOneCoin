@@ -4,7 +4,8 @@ using UnityEngine;
 namespace EachOneCoin.Networking
 {
     public struct AttackRequest : NetworkMessage { public uint sequence; public Vector3 direction; public float charge; }
-    public struct AttackEvent : NetworkMessage { public byte slot; public Vector3 direction; public float charge; }
+    public struct AttackEvent : NetworkMessage { public byte slot; public uint requestSequence; public Vector3 direction; public float charge; }
+    public struct AttackResponse : NetworkMessage { public uint sequence; public bool accepted; }
     public struct DamageEvent : NetworkMessage { public byte slot; public byte kind; }
     public struct CorpseEvent : NetworkMessage { public byte slot; public Vector3 position; public Vector3 flight; public float distance; public byte reason; }
     public struct CombatHitEvent : NetworkMessage { public byte attacker; public byte target; public float charge; }

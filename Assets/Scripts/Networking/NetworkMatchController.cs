@@ -29,6 +29,23 @@ namespace EachOneCoin.Networking
         private float predictedStamina;
         private bool predictedExhausted, predictionReady, predictionBlocked;
         private readonly uint[] lastAttackSequence = new uint[RoomState.Capacity];
+        private sealed class AttackPredictionTracker
+        {
+            private const int MaximumPending = 64;
+            private readonly HashSet<uint> pending = new HashSet<uint>();
+            private uint lastEvent;
+            public bool TryPredict(uint sequence) => sequence != 0 && pending.Count < MaximumPending && pending.Add(sequence);
+            public bool ShouldPlayEvent(uint sequence)
+            {
+                if (sequence == 0) return true;
+                if (sequence <= lastEvent) return false;
+                lastEvent = sequence;
+                return !pending.Remove(sequence);
+            }
+            public void Reject(uint sequence) => pending.Remove(sequence);
+            public void Reset() { pending.Clear(); lastEvent = 0; }
+        }
+        private readonly AttackPredictionTracker predictedAttacks = new AttackPredictionTracker();
         private readonly CombatParticipant[] replicaCombat = new CombatParticipant[RoomState.Capacity];
         private readonly double[] respawnCutoff = new double[RoomState.Capacity];
         private readonly bool[] respawnPending = new bool[RoomState.Capacity];
@@ -403,29 +420,43 @@ namespace EachOneCoin.Networking
                 aiming = false;
                 attackChargeHeld = 0f;
                 match.Characters[id].SetAttackAim(false, aimDirection, 0f, 0f);
-                if (attack && NetworkClient.isConnected) NetworkClient.Send(new AttackRequest { sequence = ++nextAttackSequence, direction = aimDirection, charge = charge });
+                if (attack && NetworkClient.isConnected)
+                {
+                    uint sequence = ++nextAttackSequence;
+                    if (!NetworkServer.active && predictedAttacks.TryPredict(sequence))
+                        match.Characters[id].PlayAttack(aimDirection, match.Combat.AttackRange, match.Combat.AttackAngle, charge);
+                    NetworkClient.Send(new AttackRequest { sequence = sequence, direction = aimDirection, charge = charge });
+                }
                 return;
             }
             match.Characters[id].SetAttackAim(true, aimDirection, match.Combat.AttackRange, match.Combat.AttackAngle,
                 CombatController.NormalizeCharge(attackChargeHeld, match.Combat.FullChargeSeconds));
         }
 
-        public void ReceiveAttack(int slot, AttackRequest request)
+        public bool ReceiveAttack(int slot, AttackRequest request)
         {
-            if (!NetworkServer.active || !started || !IsSlotActive(slot) || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || request.sequence <= lastAttackSequence[slot]) return;
+            if (!NetworkServer.active || !started || !IsSlotActive(slot) || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || request.sequence <= lastAttackSequence[slot]) return false;
             lastAttackSequence[slot] = request.sequence;
             var d = request.direction;
-            if (float.IsNaN(d.x) || float.IsInfinity(d.x) || float.IsNaN(d.y) || float.IsInfinity(d.y) || float.IsNaN(d.z) || float.IsInfinity(d.z)) return;
+            if (float.IsNaN(d.x) || float.IsInfinity(d.x) || float.IsNaN(d.y) || float.IsInfinity(d.y) || float.IsNaN(d.z) || float.IsInfinity(d.z)) return false;
             d.y = 0f;
-            if (d.sqrMagnitude < 0.000001f || d.sqrMagnitude > 4f) return;
+            if (d.sqrMagnitude < 0.000001f || d.sqrMagnitude > 4f) return false;
             // Charge only scales knockback, and an invalid value must not escalate into a damaging hit.
             float charge = float.IsNaN(request.charge) || float.IsInfinity(request.charge) ? 0f : Mathf.Clamp01(request.charge);
-            match.Combat.TrySwing(slot, d.normalized, charge);
+            return match.Combat.TryNetworkSwing(slot, d.normalized, charge, request.sequence);
         }
 
-        public void BroadcastAttack(int slot, Vector3 direction, float chargeRatio)
+        public void BroadcastAttack(int slot, Vector3 direction, float chargeRatio, uint requestSequence)
         {
-            if (NetworkServer.active) SendToReadyClients(new AttackEvent { slot = (byte)slot, direction = direction, charge = Mathf.Clamp01(chargeRatio) });
+            if (NetworkServer.active) SendToReadyClients(new AttackEvent { slot = (byte)slot, requestSequence = requestSequence, direction = direction, charge = Mathf.Clamp01(chargeRatio) });
+        }
+
+        public void ReceiveAttackResponse(AttackResponse response)
+        {
+            if (NetworkServer.active || response.sequence == 0) return;
+            // An accepted request is cleared by its broadcast event. A rejected visual finishes
+            // naturally: clearing it could cancel a newer predicted swing already in progress.
+            if (!response.accepted) predictedAttacks.Reject(response.sequence);
         }
 
         public void BroadcastDamage(int slot, bool obstacle)
@@ -443,7 +474,8 @@ namespace EachOneCoin.Networking
 
         public void ReceiveAttackEvent(AttackEvent message)
         {
-            if (NetworkServer.active || match == null || message.slot >= RoomState.Capacity) return;
+            if (NetworkServer.active || match == null || network == null || message.slot >= RoomState.Capacity) return;
+            if (message.slot == network.LocalSlot && !predictedAttacks.ShouldPlayEvent(message.requestSequence)) return;
             float charge = float.IsNaN(message.charge) || float.IsInfinity(message.charge) ? 0f : Mathf.Clamp01(message.charge);
             match.Characters[message.slot].PlayAttack(message.direction, match.Combat.AttackRange, match.Combat.AttackAngle, charge);
         }
@@ -688,6 +720,7 @@ namespace EachOneCoin.Networking
         {
             if (network == null || match == null) return;
             if (!started) return;
+            if (!NetworkServer.active && (network.ClientResuming || !NetworkClient.isConnected)) predictedAttacks.Reset();
             bool menuOpen = gameUI != null && gameUI.NetworkMenuOpen;
             if (Application.isFocused && !menuOpen) UpdateSpectator();
             if (!network.ClientResuming && CurrentMatchStatus == MatchStatus.Playing && StatusAt(network.LocalSlot) == ParticipantStatus.Active && NetworkClient.isConnected && (!NetworkServer.active || Time.unscaledTime >= nextInput))

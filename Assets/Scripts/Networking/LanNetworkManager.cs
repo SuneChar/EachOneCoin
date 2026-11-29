@@ -324,7 +324,8 @@ namespace EachOneCoin.Networking
             NetworkServer.RegisterHandler<AttackRequest>((conn, msg) =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
-                if (MovementRunning && IsGameplayReady(conn) && controller != null) controller.ReceiveAttack(ServerSlot(conn.connectionId), msg);
+                bool accepted = MovementRunning && IsGameplayReady(conn) && controller != null && controller.ReceiveAttack(ServerSlot(conn.connectionId), msg);
+                conn.Send(new AttackResponse { sequence = msg.sequence, accepted = accepted });
             });
             NetworkServer.RegisterHandler<MovementInput>((conn, msg) =>
             {
@@ -385,6 +386,11 @@ namespace EachOneCoin.Networking
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
                 if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveAttackEvent(message);
+            });
+            NetworkClient.RegisterHandler<AttackResponse>(message =>
+            {
+                var controller = FindObjectOfType<NetworkMatchController>();
+                if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveAttackResponse(message);
             });
             NetworkClient.RegisterHandler<CorpseEvent>(message =>
             {
