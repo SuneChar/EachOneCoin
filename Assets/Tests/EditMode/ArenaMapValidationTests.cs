@@ -122,6 +122,37 @@ public class ArenaMapValidationTests
     }
 
     [Test]
+    public void NetworkCatalog_RequiresUniqueKnownIdAndMatchingFingerprint()
+    {
+        var catalogType = Type.GetType("EachOneCoin.Gameplay.ArenaMapCatalog, Assembly-CSharp", true);
+        var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+        var original = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/DefaultArenaMap.asset");
+        var clone = UnityEngine.Object.Instantiate(original);
+        var catalog = ScriptableObject.CreateInstance(catalogType);
+        try
+        {
+            var data = new SerializedObject(catalog);
+            var maps = data.FindProperty("maps");
+            maps.arraySize = 1;
+            maps.GetArrayElementAtIndex(0).objectReferenceValue = original;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            string id = (string)original.GetType().GetProperty("MapId").GetValue(original);
+            string hash = (string)fingerprint.Invoke(null, new object[] { original });
+            var resolve = catalogType.GetMethod("TryResolveNetworkMap");
+            object[] args = { id, hash, null };
+            Assert.That(resolve.Invoke(catalog, args), Is.True);
+            Assert.That(args[2], Is.SameAs(original));
+            Assert.That(resolve.Invoke(catalog, new object[] { "missing", hash, null }), Is.False);
+            Assert.That(resolve.Invoke(catalog, new object[] { id, new string('0', 64), null }), Is.False);
+            maps.arraySize = 2;
+            maps.GetArrayElementAtIndex(1).objectReferenceValue = clone;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(resolve.Invoke(catalog, new object[] { id, hash, null }), Is.False);
+        }
+        finally { UnityEngine.Object.DestroyImmediate(catalog); UnityEngine.Object.DestroyImmediate(clone); }
+    }
+
+    [Test]
     public void Fingerprint_IsStableForCloneAndChangesWithTerrain()
     {
         var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");

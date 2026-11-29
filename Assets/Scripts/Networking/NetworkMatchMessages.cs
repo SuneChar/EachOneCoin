@@ -10,8 +10,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        // 7: synchronizes human attack windup and charge presentation.
-        public const ushort Version = 7;
+        // 8: synchronizes and validates the selected map before arena initialization.
+        public const ushort Version = 8;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 

@@ -54,6 +54,7 @@ public sealed class LanRoomUI : MonoBehaviour
             networkObject.SetActive(true);
         }
 
+        network.ConfigureMapCatalog(owner.MapCatalog);
         SyncLocalAppearanceToNetwork();
 
         if (wardrobeButton != null)

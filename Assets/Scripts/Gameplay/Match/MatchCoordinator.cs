@@ -202,7 +202,7 @@ namespace EachOneCoin.Gameplay
             return true;
         }
 
-        private void Start()
+        private System.Collections.IEnumerator Start()
         {
             var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
             var replay = Replay.ReplaySelection.Pending;
@@ -216,25 +216,32 @@ namespace EachOneCoin.Gameplay
             {
                 mapDefinition = ArenaMapSelection.Selected;
             }
-            if (IsNetworkMovementTest && !ArenaMapFingerprint.IsFixedProtocolCompatible(mapDefinition))
+            if (IsNetworkMovementTest)
             {
-                Debug.LogWarning("当前地图不支持联机，已取消进入对局。", this);
-                enabled = false;
-                network.RejectUnsupportedMap();
-                return;
+                // Reconnecting clients may receive Mirror's scene message before the map selection.
+                float deadline = Time.realtimeSinceStartup + 15f;
+                while (!network.HasNetworkMapSelection && Mirror.NetworkClient.active && Time.realtimeSinceStartup < deadline)
+                    yield return null;
+                if (!network.TryResolveNetworkMap(out mapDefinition))
+                {
+                    Debug.LogWarning("无法解析房主地图，或地图不支持联机。", this);
+                    enabled = false;
+                    network.RejectUnsupportedMap();
+                    yield break;
+                }
             }
             if (IsReplay) mapDefinition = replayMap;
             if (IsReplay && !Replay.ReplayStorage.MatchesMap(replay, mapDefinition, out string replayMapError))
             {
                 Debug.LogWarning("无法播放录像：" + replayMapError, this);
                 enabled = false;
-                return;
+                yield break;
             }
             if (mapDefinition != null && !ArenaMapValidator.TryValidate(mapDefinition, out var mapError))
             {
                 Debug.LogError("竞技场地图无效或尺寸尚不受支持：" + mapError, mapDefinition);
                 enabled = false;
-                return;
+                yield break;
             }
             if (mapDefinition != null)
             {
@@ -242,8 +249,9 @@ namespace EachOneCoin.Gameplay
                 {
                     Debug.LogError("地图尺寸超出当前设备小地图纹理限制。", mapDefinition);
                     enabled = false;
-                    return;
+                    yield break;
                 }
+                bool built = true;
                 try
                 {
                     ArenaMapBuilder.BuildTiles(mapDefinition, gameObject.scene);
@@ -254,8 +262,9 @@ namespace EachOneCoin.Gameplay
                 {
                     Debug.LogException(exception, mapDefinition);
                     enabled = false;
-                    return;
+                    built = false;
                 }
+                if (!built) yield break;
             }
             if (mapDefinition != null) grid.ConfigureMap(mapDefinition);
             grid.Initialize();
@@ -361,7 +370,7 @@ namespace EachOneCoin.Gameplay
                 CurrentViewSlot = network.LocalSlot;
                 RefreshOverheadHealthBarVisibility();
                 SyncOverheadHealthBars(true);
-                return;
+                yield break;
             }
             if (IsReplay)
             {
@@ -370,7 +379,7 @@ namespace EachOneCoin.Gameplay
                 gameObject.AddComponent<Replay.ReplayPlayer>().Initialize(this, replay);
                 RefreshOverheadHealthBarVisibility();
                 SyncOverheadHealthBars(true);
-                return;
+                yield break;
             }
             if (!IsNetworkMovementTest) BeginReplayRecording(false);
             if (System.Environment.GetEnvironmentVariable("EACHONECOIN_MOVEMENT_TELEMETRY") == "1" ||

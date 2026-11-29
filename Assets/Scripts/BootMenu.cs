@@ -42,6 +42,8 @@ public class BootMenu : MonoBehaviour
     [SerializeField] private EachOneCoin.Gameplay.ArenaMapDefinition replayMap;
     public EachOneCoin.Gameplay.ArenaMapDefinition ReplayMap => replayMap;
     public EachOneCoin.Gameplay.ArenaMapDefinition[] ReplayMaps => singlePlayerMaps;
+    public EachOneCoin.Gameplay.ArenaMapCatalog MapCatalog => mapCatalog;
+    public EachOneCoin.Gameplay.ArenaMapDefinition SelectedMap => singlePlayerMaps != null && selectedMap >= 0 && selectedMap < singlePlayerMaps.Length ? singlePlayerMaps[selectedMap] : null;
     private EachOneCoin.Gameplay.ArenaMapDefinition[] singlePlayerMaps => mapCatalog != null ? mapCatalog.Maps : null;
     [SerializeField] private TMP_Text mapNameText;
     [SerializeField] private Button previousMapButton;
@@ -161,7 +163,7 @@ public class BootMenu : MonoBehaviour
     }
     public void StartGame()
     {
-        var selected = singlePlayerMaps != null && selectedMap < singlePlayerMaps.Length ? singlePlayerMaps[selectedMap] : null;
+        var selected = SelectedMap;
         if (selected != null && !EachOneCoin.Gameplay.ArenaMapValidator.TryValidate(selected, out string error))
         {
             if (mapNameText != null) mapNameText.text = "地图无效";

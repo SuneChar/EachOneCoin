@@ -86,11 +86,25 @@ namespace EachOneCoin.Gameplay
             }
         }
 
-        public bool KeyboardAttackDown => InputActive && Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Attack));
+        // Unity can synthesize mouse input from the first touch. It must not start a
+        // mouse-aim windup before the touch UI receives its pointer event.
+        internal static bool AllowKeyboardAttack(KeyCode key, bool simulatedMouseTouch) =>
+            !simulatedMouseTouch || key < KeyCode.Mouse0 || key > KeyCode.Mouse6;
+        private static bool KeyboardAttackAllowed(KeyCode key) =>
+            AllowKeyboardAttack(key, Input.simulateMouseWithTouches && Input.touchCount > 0);
+
+        public bool KeyboardAttackDown
+        {
+            get
+            {
+                KeyCode key = GameplayKeyBindings.GetKey(KeyboardAction.Attack);
+                return InputActive && KeyboardAttackAllowed(key) && Input.GetKeyDown(key);
+            }
+        }
         public bool GamepadAttackDown => InputActive && GamepadActionAllowed(ref suppressGamepadAttack, GameplayGamepadBindings.GetButton(GamepadAction.Attack)) && Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Attack));
         public bool AttackHeld(bool gamepad) => InputActive && (gamepad
             ? GamepadActionAllowed(ref suppressGamepadAttack, GameplayGamepadBindings.GetButton(GamepadAction.Attack)) && Input.GetKey(GameplayGamepadBindings.GetButton(GamepadAction.Attack))
-            : Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.Attack)));
+            : KeyboardAttackAllowed(GameplayKeyBindings.GetKey(KeyboardAction.Attack)) && Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.Attack)));
         public Vector2 GamepadAim => InputActive ? new Vector2(Input.GetAxisRaw("GamepadLeftHorizontal"), Input.GetAxisRaw("GamepadLeftVertical")) : Vector2.zero;
 
         public bool TryAimDirection(bool gamepad, Vector3 origin, Camera camera, out Vector3 direction)

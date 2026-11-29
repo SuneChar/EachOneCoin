@@ -51,6 +51,44 @@ namespace EachOneCoin.Tests
             bindings.GetMethod("Reload").Invoke(null, null);
         }
 
+        [TestCase(KeyCode.Mouse0, true, false)]
+        [TestCase(KeyCode.Mouse1, true, false)]
+        [TestCase(KeyCode.Mouse0, false, true)]
+        [TestCase(KeyCode.Space, true, true)]
+        public void AttackInput_SuppressesTouchSimulatedMouseButPreservesOtherBindings(KeyCode key, bool simulatedTouch, bool expected)
+        {
+            var input = Type.GetType("EachOneCoin.Gameplay.LocalPlayerInput, Assembly-CSharp", true);
+            var allowed = input.GetMethod("AllowKeyboardAttack", BindingFlags.Static | BindingFlags.NonPublic);
+            Assert.That(allowed.Invoke(null, new object[] { key, simulatedTouch }), Is.EqualTo(expected));
+        }
+
+        [Test]
+        public void TouchAim_UsesCameraRelativeDirectionAndRejectsDeadZone()
+        {
+            var type = Type.GetType("EachOneCoin.Gameplay.LocalPlayerInput, Assembly-CSharp", true);
+            var root = new GameObject("TouchAimTest");
+            var cameraObject = new GameObject("TouchAimCamera");
+            try
+            {
+                var input = root.AddComponent(type);
+                var camera = cameraObject.AddComponent<Camera>();
+                camera.transform.rotation = Quaternion.Euler(35f, 90f, 0f);
+                var aim = type.GetProperty("TouchAim");
+                var direction = type.GetMethod("TryTouchAimDirection");
+                aim.SetValue(input, Vector2.up);
+                object[] args = { camera, Vector3.zero };
+                Assert.That(direction.Invoke(input, args), Is.True);
+                Assert.That(Vector3.Dot((Vector3)args[1], Vector3.right), Is.GreaterThan(0.999f));
+                aim.SetValue(input, Vector2.right);
+                args[1] = Vector3.zero;
+                Assert.That(direction.Invoke(input, args), Is.True);
+                Assert.That(Vector3.Dot((Vector3)args[1], Vector3.back), Is.GreaterThan(0.999f));
+                aim.SetValue(input, Vector2.one * 0.1f);
+                Assert.That(direction.Invoke(input, args), Is.False);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(cameraObject); UnityEngine.Object.DestroyImmediate(root); }
+        }
+
         [Test]
         public void Binding_PersistsAndReloads()
         {
