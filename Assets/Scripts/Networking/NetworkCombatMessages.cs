@@ -3,9 +3,11 @@ using UnityEngine;
 
 namespace EachOneCoin.Networking
 {
-    public struct AttackRequest : NetworkMessage { public uint sequence; public Vector3 direction; }
-    public struct AttackEvent : NetworkMessage { public byte slot; public Vector3 direction; }
+    public struct AttackRequest : NetworkMessage { public uint sequence; public Vector3 direction; public float charge; }
+    public struct AttackEvent : NetworkMessage { public byte slot; public Vector3 direction; public float charge; }
     public struct DamageEvent : NetworkMessage { public byte slot; public byte kind; }
+    public struct CorpseEvent : NetworkMessage { public byte slot; public Vector3 position; public Vector3 flight; public float distance; public byte reason; }
+    public struct CombatHitEvent : NetworkMessage { public byte attacker; public byte target; public float charge; }
     public struct CombatParticipant
     {
         public byte status;
@@ -16,6 +18,8 @@ namespace EachOneCoin.Networking
         public Vector3 position;
         public bool npcWindup;
         public Vector3 npcWindupDirection;
+        // 0-100 percent of the NPC windup charge, used to mirror the server's charge feedback.
+        public byte npcWindupCharge;
     }
     public struct CombatStateMessage : NetworkMessage
     {

@@ -10,7 +10,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        public const ushort Version = 2;
+        // 4: corpses and landed-swing events ship charge data for the crit number.
+        public const ushort Version = 4;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 

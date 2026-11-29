@@ -74,5 +74,7 @@ namespace EachOneCoin.Gameplay.Replay
         public string type;
         public int actor, target, value, detail;
         public Vector3 direction;
+        // Swing charge 0-1; older recordings deserialize 0 and replay as a full-force swing.
+        public float charge;
     }
 }

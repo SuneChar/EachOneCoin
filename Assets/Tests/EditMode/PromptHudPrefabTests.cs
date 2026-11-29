@@ -96,7 +96,7 @@ namespace EachOneCoin.Tests
             Assert.That(Field("minimapLabel"), Is.Not.Null);
             Assert.That(Field("keyboardM"), Is.Not.Null);
             Assert.That(Field("xboxView"), Is.Not.Null);
-            foreach (string name in new[] { "attackIcon", "aimIcon", "sprintIcon", "minimapHoldIcon", "attackLabel", "sprintLabel", "minimapHoldLabel", "keyboardSpace", "keyboardShift", "keyboardCapsLock", "xboxX", "xboxLB", "xboxRT" })
+            foreach (string name in new[] { "attackIcon", "aimIcon", "sprintIcon", "minimapHoldIcon", "attackLabel", "sprintLabel", "minimapHoldLabel", "mouseLeft", "keyboardSpace", "keyboardShift", "keyboardCapsLock", "xboxX", "xboxLB", "xboxRT" })
                 Assert.That(Field(name), Is.Not.Null, name);
 
             refresh.Invoke(view, new object[] { true, false, false, true });
@@ -117,7 +117,7 @@ namespace EachOneCoin.Tests
             Assert.That(((Component)Field("minimapIcon")).gameObject.activeSelf, Is.True);
             Assert.That(((Component)Field("minimapLabel")).gameObject.activeSelf, Is.True);
             Assert.That(Texture(Field("minimapIcon")), Is.SameAs(Field("keyboardM")));
-            Assert.That(Texture(Field("attackIcon")), Is.SameAs(Field("keyboardSpace")));
+            Assert.That(Texture(Field("attackIcon")), Is.SameAs(Field("mouseLeft")));
             Assert.That(Texture(Field("sprintIcon")), Is.SameAs(Field("keyboardShift")));
             Assert.That(Texture(Field("minimapHoldIcon")), Is.SameAs(Field("keyboardCapsLock")));
             Assert.That(Label("minimapLabel"), Is.EqualTo("切换地图"));

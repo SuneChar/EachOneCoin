@@ -319,9 +319,29 @@ namespace EachOneCoin.Tests
         {
             var method = combat.GetType().GetMethod("IsWithinAttack");
             Vector3 direction = Vector3.forward;
-            Assert.That(method.Invoke(null, new object[] { Quaternion.Euler(0, 50f, 0) * direction * 1.1f, direction, 1.1f, 100f }), Is.EqualTo(true));
-            Assert.That(method.Invoke(null, new object[] { Quaternion.Euler(0, 51f, 0) * direction, direction, 1.1f, 100f }), Is.EqualTo(false));
-            Assert.That(method.Invoke(null, new object[] { direction * 1.11f, direction, 1.1f, 100f }), Is.EqualTo(false));
+            Assert.That(method.Invoke(null, new object[] { Quaternion.Euler(0, 50f, 0) * direction * 2f, direction, 2f, 100f }), Is.EqualTo(true));
+            Assert.That(method.Invoke(null, new object[] { Quaternion.Euler(0, 51f, 0) * direction, direction, 2f, 100f }), Is.EqualTo(false));
+            Assert.That(method.Invoke(null, new object[] { direction * 2.01f, direction, 2f, 100f }), Is.EqualTo(false));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Attack_ShortChargeShovesTwoToThreeCellsWithoutDamage()
+        {
+            var attacker = Character(0);
+            var target = Character(1);
+            Call(attacker, "Teleport", CellToWorld(new GridPosition(2, 2)));
+            Call(target, "Teleport", CellToWorld(new GridPosition(3, 2)));
+            Physics.SyncTransforms();
+            var start = target.transform.position;
+            int health = model.Participants[1].Health;
+            int coins = model.Participants[1].Coins;
+            var swing = combat.GetType().GetMethod("TrySwing");
+            Assert.That((bool)swing.Invoke(combat, new object[] { 0, Vector3.right, 0.25f }), Is.True);
+            Assert.That(model.Participants[1].Health, Is.EqualTo(health), "a partial charge must not deal damage");
+            Assert.That(model.Participants[1].Coins, Is.EqualTo(coins), "a partial charge must not drop coins");
+            Call(target, "TickAttackKnockback", 1f);
+            Assert.That(target.transform.position.x - start.x, Is.EqualTo(3f).Within(0.1f));
             yield return null;
         }
 
@@ -369,6 +389,50 @@ namespace EachOneCoin.Tests
                 Assert.That(Get(target, "IsKnockedBack"), Is.EqualTo(true));
             }
             finally { UnityEngine.Object.Destroy(wall); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Attack_FullChargeKnockoutLeavesABodyAndLaunchesIt()
+        {
+            var attacker = Character(0);
+            var target = Character(1);
+            Call(attacker, "Teleport", CellToWorld(new GridPosition(2, 2)));
+            Call(target, "Teleport", CellToWorld(new GridPosition(3, 2)));
+            Physics.SyncTransforms();
+            var units = arena.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).First(t => t.name == "Units");
+            var corpses = units.Find("Corpses");
+            Assert.That(corpses, Is.Not.Null, "ArenaScene needs a Corpses container for bodies.");
+            int before = corpses.childCount;
+            // Drop the target to one health so the full swing knocks it out.
+            Assert.That(rules.TryDamage(1, model.Participants[1].MaxHealth - 1, 0, out _), Is.True);
+            var swing = combat.GetType().GetMethod("TrySwing");
+            Assert.That((bool)swing.Invoke(combat, new object[] { 0, Vector3.right, 1f }), Is.True);
+            Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Respawning));
+            Assert.That(corpses.childCount, Is.EqualTo(before + 1), "a knockout must leave a body behind.");
+            var corpse = corpses.GetChild(corpses.childCount - 1);
+            var corpseView = corpse.GetComponent(Type.GetType("EachOneCoin.Gameplay.CharacterCorpseView, Assembly-CSharp", true));
+            Assert.That(corpseView, Is.Not.Null);
+            var startPosition = corpse.position;
+            yield return null;
+            yield return null;
+            Assert.That(corpse.position.x, Is.GreaterThan(startPosition.x - 0.001f), "a charged knockout launches the body forward.");
+        }
+
+        [UnityTest]
+        public IEnumerator Attack_HazardHitWhileFlyingCostsCurrentHealthNotMaximum()
+        {
+            var target = Character(1);
+            Call(target, "Teleport", CellToWorld(new GridPosition(10, 10)));
+            Physics.SyncTransforms();
+            int maxHealth = model.Participants[1].MaxHealth;
+            int health = model.Participants[1].Health;
+            // Simulate an attack shove so the character is airborne from a swing.
+            Call(target, "StartAttackKnockback", Vector3.right * 2f, 0.5f);
+            Assert.That((bool)Get(target, "IsAttackKnockbackFlying"), Is.True);
+            Assert.That((bool)match.GetType().GetMethod("HitObstacleWhileKnockedBack").Invoke(match, new object[] { 1 }), Is.True);
+            Assert.That(model.Participants[1].MaxHealth, Is.EqualTo(maxHealth), "the flying rule must not touch the maximum health.");
+            Assert.That(model.Participants[1].Health, Is.EqualTo(health - 1));
             yield return null;
         }
 

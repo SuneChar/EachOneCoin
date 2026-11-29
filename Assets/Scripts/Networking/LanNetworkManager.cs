@@ -381,6 +381,16 @@ namespace EachOneCoin.Networking
                 var controller = FindObjectOfType<NetworkMatchController>();
                 if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveAttackEvent(message);
             });
+            NetworkClient.RegisterHandler<CorpseEvent>(message =>
+            {
+                var controller = FindObjectOfType<NetworkMatchController>();
+                if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveCorpseEvent(message);
+            });
+            NetworkClient.RegisterHandler<CombatHitEvent>(message =>
+            {
+                var controller = FindObjectOfType<NetworkMatchController>();
+                if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveCombatHitEvent(message);
+            });
             NetworkClient.RegisterHandler<DamageEvent>(message =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();

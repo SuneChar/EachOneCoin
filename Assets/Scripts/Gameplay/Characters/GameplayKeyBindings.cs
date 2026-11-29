@@ -19,10 +19,13 @@ namespace EachOneCoin.Gameplay
     public static class GameplayKeyBindings
     {
         private const string PreferencePrefix = "Input.Keyboard.v1.";
+        // Older builds defaulted attack to Space; saved values are migrated once to the new default.
+        private const string AttackMigrationPrefix = "Input.Keyboard.v1.Migration.AttackMouse1";
+        private const KeyCode LegacyAttackDefault = KeyCode.Space;
         private static readonly KeyCode[] Defaults =
         {
             KeyCode.A, KeyCode.D, KeyCode.W, KeyCode.S,
-            KeyCode.Space, KeyCode.LeftShift, KeyCode.Escape, KeyCode.M, KeyCode.CapsLock
+            KeyCode.Mouse0, KeyCode.LeftShift, KeyCode.Escape, KeyCode.M, KeyCode.CapsLock
         };
         private static readonly KeyCode[] Current = new KeyCode[Defaults.Length];
         private static bool loaded;
@@ -34,6 +37,18 @@ namespace EachOneCoin.Gameplay
         }
 
         public static KeyCode GetDefault(KeyboardAction action) => Defaults[ActionIndex(action)];
+
+        // Mouse buttons are bindable, so the raw enum name ("Mouse0") is not a usable label.
+        public static string FormatKey(KeyCode key)
+        {
+            switch (key)
+            {
+                case KeyCode.Mouse0: return "鼠标左键";
+                case KeyCode.Mouse1: return "鼠标右键";
+                case KeyCode.Mouse2: return "鼠标中键";
+                default: return key.ToString();
+            }
+        }
 
         // Preserve the original arrow-key alternatives while default movement bindings are in use.
         // A key explicitly assigned to any action must never also drive an alternative direction.
@@ -87,6 +102,7 @@ namespace EachOneCoin.Gameplay
         private static void EnsureLoaded()
         {
             if (loaded) return;
+            MigrateLegacyAttackDefault();
             bool valid = true;
             for (int i = 0; i < Current.Length; i++)
             {
@@ -101,9 +117,24 @@ namespace EachOneCoin.Gameplay
             loaded = true;
         }
 
+        // Attack is bound to a mouse button, so the three primary mouse buttons are valid bindings.
         private static bool IsKeyboardKey(KeyCode key)
         {
-            return key > KeyCode.None && key < KeyCode.Mouse0 && System.Enum.IsDefined(typeof(KeyCode), key);
+            return key > KeyCode.None && key <= KeyCode.Mouse2 && System.Enum.IsDefined(typeof(KeyCode), key);
+        }
+
+        // A player who never rebound attack still has the old Space default in PlayerPrefs; without a
+        // one-time migration that stored value would keep overriding the new left-mouse default.
+        private static void MigrateLegacyAttackDefault()
+        {
+            if (PlayerPrefs.GetInt(AttackMigrationPrefix, 0) != 0) return;
+            string key = PreferencePrefix + KeyboardAction.Attack;
+            if (!PlayerPrefs.HasKey(key) || PlayerPrefs.GetInt(key, (int)LegacyAttackDefault) == (int)LegacyAttackDefault)
+            {
+                PlayerPrefs.SetInt(key, (int)GetDefault(KeyboardAction.Attack));
+            }
+            PlayerPrefs.SetInt(AttackMigrationPrefix, 1);
+            PlayerPrefs.Save();
         }
 
         private static int ActionIndex(KeyboardAction action)

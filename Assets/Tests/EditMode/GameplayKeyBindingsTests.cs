@@ -8,11 +8,14 @@ namespace EachOneCoin.Tests
     public class GameplayKeyBindingsTests
     {
         private const string Prefix = "Input.Keyboard.v1.";
+        private const string MigrationKey = "Input.Keyboard.v1.Migration.AttackMouse1";
         private Type bindings;
         private Type actionType;
         private string[] names;
         private bool[] existed;
         private int[] original;
+        private bool migrationExisted;
+        private int originalMigration;
 
         [SetUp]
         public void SetUp()
@@ -28,6 +31,8 @@ namespace EachOneCoin.Tests
                 existed[i] = PlayerPrefs.HasKey(key);
                 original[i] = PlayerPrefs.GetInt(key, 0);
             }
+            migrationExisted = PlayerPrefs.HasKey(MigrationKey);
+            originalMigration = PlayerPrefs.GetInt(MigrationKey, 0);
             bindings.GetMethod("ResetToDefaults").Invoke(null, null);
         }
 
@@ -40,6 +45,8 @@ namespace EachOneCoin.Tests
                 if (existed[i]) PlayerPrefs.SetInt(key, original[i]);
                 else PlayerPrefs.DeleteKey(key);
             }
+            if (migrationExisted) PlayerPrefs.SetInt(MigrationKey, originalMigration);
+            else PlayerPrefs.DeleteKey(MigrationKey);
             PlayerPrefs.Save();
             bindings.GetMethod("Reload").Invoke(null, null);
         }
@@ -64,7 +71,24 @@ namespace EachOneCoin.Tests
             Assert.That(args[2].ToString(), Is.EqualTo("MoveLeft"));
             args = new object[] { attack, KeyCode.JoystickButton0, attack };
             Assert.That(bindings.GetMethod("TrySetKey").Invoke(null, args), Is.EqualTo(false));
-            Assert.That(bindings.GetMethod("GetKey").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.Space));
+            Assert.That(bindings.GetMethod("GetKey").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.Mouse0));
+        }
+
+        [Test]
+        public void Binding_AcceptsMouseButtonsAndMigratesTheOldSpaceDefault()
+        {
+            var attack = Enum.Parse(actionType, "Attack");
+            var args = new object[] { attack, KeyCode.Mouse1, attack };
+            Assert.That(bindings.GetMethod("TrySetKey").Invoke(null, args), Is.EqualTo(true));
+            bindings.GetMethod("Reload").Invoke(null, null);
+            Assert.That(bindings.GetMethod("GetKey").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.Mouse1));
+
+            // A player who still holds the previous Space default is moved to the new mouse default once.
+            PlayerPrefs.DeleteKey(MigrationKey);
+            PlayerPrefs.SetInt(Prefix + "Attack", (int)KeyCode.Space);
+            bindings.GetMethod("Reload").Invoke(null, null);
+            Assert.That(bindings.GetMethod("GetKey").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.Mouse0));
+            Assert.That(PlayerPrefs.GetInt(MigrationKey, 0), Is.EqualTo(1));
         }
 
         [Test]
@@ -89,7 +113,7 @@ namespace EachOneCoin.Tests
             PlayerPrefs.SetInt(Prefix + "Attack", (int)KeyCode.A);
             bindings.GetMethod("Reload").Invoke(null, null);
             var attack = Enum.Parse(actionType, "Attack");
-            Assert.That(bindings.GetMethod("GetKey").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.Space));
+            Assert.That(bindings.GetMethod("GetKey").Invoke(null, new[] { attack }), Is.EqualTo(KeyCode.Mouse0));
             var args = new object[] { attack, KeyCode.F, attack };
             Assert.That(bindings.GetMethod("TrySetKey").Invoke(null, args), Is.EqualTo(true));
             bindings.GetMethod("Reload").Invoke(null, null);
