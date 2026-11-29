@@ -53,6 +53,7 @@ public sealed class WardrobeUI : MonoBehaviour
 
     private BootMenu menu;
     private LanRoomUI lanRoom;
+    private WardrobePlayerNameView playerNameView;
     private bool listenersBound;
     private bool returnToLanRoom;
     private int selectedIndex;
@@ -63,6 +64,7 @@ public sealed class WardrobeUI : MonoBehaviour
     public int SelectedIndex => selectedIndex;
     public int PreviewColorIndex => previewColorIndex;
     public bool IsOpen => panel != null && panel.activeSelf;
+    public bool IsEditingName => ResolvePlayerNameView() != null && playerNameView.IsEditingName;
 
     private int OutfitCount => catalog != null && catalog.Count > 0 ? catalog.Count : FallbackIds.Length;
     private bool UsingGamepad => menu != null ? menu.UsingGamepad : (InputDeviceTracker.Instance != null && InputDeviceTracker.Instance.UsingGamepad);
@@ -107,6 +109,7 @@ public sealed class WardrobeUI : MonoBehaviour
 
         if (menu != null) menu.SetWardrobeOpen(true);
         panel.SetActive(true);
+        if (ResolvePlayerNameView() != null) playerNameView.LoadSavedName();
         RefreshPreview();
         GamepadNavigation.Configure(panel);
         FocusCurrentSelection();
@@ -114,11 +117,29 @@ public sealed class WardrobeUI : MonoBehaviour
 
     public void Close()
     {
+        CancelNameEditing();
         if (panel != null) panel.SetActive(false);
         bool backToLan = returnToLanRoom;
         returnToLanRoom = false;
         if (menu != null) menu.SetWardrobeOpen(false);
         if (backToLan && lanRoom != null) lanRoom.ReturnFromWardrobe();
+    }
+
+    public void CancelNameEditing()
+    {
+        if (ResolvePlayerNameView() != null) playerNameView.CancelEditing();
+    }
+
+    public bool SavePlayerName()
+    {
+        return ResolvePlayerNameView() != null && playerNameView.SavePlayerName();
+    }
+
+    private WardrobePlayerNameView ResolvePlayerNameView()
+    {
+        if (playerNameView == null && panel != null)
+            playerNameView = panel.GetComponentInChildren<WardrobePlayerNameView>(true);
+        return playerNameView;
     }
 
     public void SelectAppearance(int index)
@@ -235,7 +256,7 @@ public sealed class WardrobeUI : MonoBehaviour
 
     private void LateUpdate()
     {
-        if (panel != null && panel.activeInHierarchy)
+        if (panel != null && panel.activeInHierarchy && !IsEditingName)
             GamepadNavigation.EnsureFocus(panel, UsingGamepad);
     }
 
@@ -336,6 +357,7 @@ public sealed class WardrobeUI : MonoBehaviour
         if (prevButton != null) prevButton.onClick.AddListener(SelectPrevious);
         if (nextButton != null) nextButton.onClick.AddListener(SelectNext);
         if (backButton != null) backButton.onClick.AddListener(Close);
+        if (ResolvePlayerNameView() != null) playerNameView.BindListeners();
 
         if (presetButtons != null)
         {
@@ -374,6 +396,7 @@ public sealed class WardrobeUI : MonoBehaviour
         if (prevButton != null) prevButton.onClick.RemoveListener(SelectPrevious);
         if (nextButton != null) nextButton.onClick.RemoveListener(SelectNext);
         if (backButton != null) backButton.onClick.RemoveListener(Close);
+        if (playerNameView != null) playerNameView.UnbindListeners();
 
         if (presetButtons != null && presetCallbacks != null)
         {

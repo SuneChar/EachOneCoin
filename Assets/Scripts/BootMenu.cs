@@ -32,7 +32,10 @@ public class BootMenu : MonoBehaviour
     private bool lanRoomOpen;
     private bool wardrobeOpen;
     private bool replayOpen;
+    private bool singlePlayerOpen;
     [SerializeField] private EachOneCoin.Gameplay.Replay.ReplayBrowser replayBrowser;
+    [SerializeField] private SinglePlayerMenuUI singlePlayerMenu;
+    [SerializeField] private Button startButton;
     private TMP_Text joystickModeLabel;
     [SerializeField] private LanRoomUI lanRoom;
     [SerializeField] private WardrobeUI wardrobe;
@@ -43,31 +46,32 @@ public class BootMenu : MonoBehaviour
     public EachOneCoin.Gameplay.ArenaMapDefinition ReplayMap => replayMap;
     public EachOneCoin.Gameplay.ArenaMapDefinition[] ReplayMaps => singlePlayerMaps;
     private EachOneCoin.Gameplay.ArenaMapDefinition[] singlePlayerMaps => mapCatalog != null ? mapCatalog.Maps : null;
-    [SerializeField] private TMP_Text mapNameText;
-    [SerializeField] private Button previousMapButton;
-    [SerializeField] private Button nextMapButton;
-    private int selectedMap;
 
     private void Awake()
     {
         showPrompts = PlayerPrefs.GetInt("GameUI.ShowPrompts", 1) != 0;
-        promptsToggle.SetIsOnWithoutNotify(showPrompts);
+        if (promptsToggle != null) promptsToggle.SetIsOnWithoutNotify(showPrompts);
         InitializeJoystickModeOption();
         inputDevice = GetComponent<InputDeviceTracker>();
-        usingGamepad = inputDevice.UsingGamepad;
-        inputDevice.InputModeChanged += OnInputModeChanged;
+        if (inputDevice != null)
+        {
+            usingGamepad = inputDevice.UsingGamepad;
+            inputDevice.InputModeChanged += OnInputModeChanged;
+        }
+        else
+        {
+            usingGamepad = InputDeviceTracker.Instance != null && InputDeviceTracker.Instance.UsingGamepad;
+        }
         if (wardrobe == null || wardrobeButton == null)
             Debug.LogWarning("[BootMenu] 换装系统组件或入口按钮尚未绑定，请在 Unity 菜单执行 EachOneCoin/Setup/Apply All 4 Tasks Assets (1+4+2+3) 完成资产装配。");
         if (wardrobeButton != null) wardrobeButton.onClick.AddListener(OpenWardrobe);
         if (wardrobe != null) wardrobe.Initialize(this, lanRoom);
         if (lanRoom != null) lanRoom.Initialize(this);
-        if (previousMapButton != null) previousMapButton.onClick.AddListener(PreviousMap);
-        if (nextMapButton != null) nextMapButton.onClick.AddListener(NextMap);
+        if (singlePlayerMenu != null) singlePlayerMenu.Initialize(this, mapCatalog);
         if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.AddListener(OpenKeyboardBindings);
         if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed += OnKeyboardBindingsClosed;
         if (touchLayoutButton != null) { touchLayoutButton.gameObject.SetActive(TouchSettings.TouchControlsAvailable); touchLayoutButton.onClick.AddListener(OpenTouchLayout); }
         if (touchLayoutPanel != null) touchLayoutPanel.Closed += OnTouchLayoutClosed;
-        RefreshMap();
         Refresh();
         if (replayBrowser != null) replayBrowser.Initialize(this);
     }
@@ -76,8 +80,6 @@ public class BootMenu : MonoBehaviour
     {
         if (inputDevice != null) inputDevice.InputModeChanged -= OnInputModeChanged;
         if (wardrobeButton != null) wardrobeButton.onClick.RemoveListener(OpenWardrobe);
-        if (previousMapButton != null) previousMapButton.onClick.RemoveListener(PreviousMap);
-        if (nextMapButton != null) nextMapButton.onClick.RemoveListener(NextMap);
         if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.RemoveListener(OpenKeyboardBindings);
         if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed -= OnKeyboardBindingsClosed;
         if (touchLayoutButton != null) touchLayoutButton.onClick.RemoveListener(OpenTouchLayout);
@@ -108,23 +110,34 @@ public class BootMenu : MonoBehaviour
     private void OnInputModeChanged(InputDeviceKind device) { usingGamepad = device == InputDeviceKind.Gamepad; Refresh(); }
     private void Refresh()
     {
-        startPanel.SetActive(!settingsOpen && !quitOpen && !lanRoomOpen && !wardrobeOpen && !replayOpen);
-        settingsPanel.SetActive(settingsOpen && !keyboardBindingsOpen && !touchLayoutOpen);
-        quitConfirmPanel.SetActive(quitOpen);
+        if (startPanel != null) startPanel.SetActive(!settingsOpen && !quitOpen && !lanRoomOpen && !wardrobeOpen && !replayOpen && !singlePlayerOpen);
+        if (settingsPanel != null) settingsPanel.SetActive(settingsOpen && !keyboardBindingsOpen && !touchLayoutOpen);
+        if (quitConfirmPanel != null) quitConfirmPanel.SetActive(quitOpen);
         if (EventSystem.current != null)
         {
             EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused;
             EventSystem.current.SetSelectedGameObject(null);
-            var active = touchLayoutOpen && touchLayoutPanel != null ? touchLayoutPanel.gameObject : keyboardBindingsOpen && keyboardBindingsPanel != null ? keyboardBindingsPanel.gameObject : replayOpen && replayBrowser != null ? replayBrowser.Panel : (lanRoomOpen || wardrobeOpen) ? null : quitOpen ? quitConfirmPanel : settingsOpen ? settingsPanel : startPanel;
+            var active = GetActiveNavigationPanel();
             GamepadNavigation.Configure(active);
             GamepadNavigation.EnsureFocus(active, usingGamepad);
         }
-        if (promptImages != null) promptImages.Refresh(showPrompts && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, false, settingsOpen || quitOpen || wardrobeOpen);
+        if (promptImages != null) promptImages.Refresh(showPrompts && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, false, settingsOpen || quitOpen || wardrobeOpen || singlePlayerOpen);
+    }
+    private GameObject GetActiveNavigationPanel()
+    {
+        if (touchLayoutOpen && touchLayoutPanel != null) return touchLayoutPanel.gameObject;
+        if (keyboardBindingsOpen && keyboardBindingsPanel != null) return keyboardBindingsPanel.gameObject;
+        if (replayOpen && replayBrowser != null) return replayBrowser.Panel;
+        if (singlePlayerOpen && singlePlayerMenu != null) return singlePlayerMenu.Panel;
+        if (lanRoomOpen || wardrobeOpen) return null;
+        if (quitOpen) return quitConfirmPanel;
+        if (settingsOpen) return settingsPanel;
+        return startPanel;
     }
     private void LateUpdate()
     {
         if (lanRoomOpen || wardrobeOpen) return;
-        GamepadNavigation.EnsureFocus(touchLayoutOpen && touchLayoutPanel != null ? touchLayoutPanel.gameObject : keyboardBindingsOpen && keyboardBindingsPanel != null ? keyboardBindingsPanel.gameObject : replayOpen && replayBrowser != null ? replayBrowser.Panel : quitOpen ? quitConfirmPanel : settingsOpen ? settingsPanel : startPanel, usingGamepad);
+        GamepadNavigation.EnsureFocus(GetActiveNavigationPanel(), usingGamepad);
     }
     private void Update()
     {
@@ -139,7 +152,15 @@ public class BootMenu : MonoBehaviour
                     keyboardBindingsPanel.Back();
             }
             else if (replayOpen && replayBrowser != null) replayBrowser.Close();
-            else if (wardrobeOpen) { if (wardrobe != null) wardrobe.Close(); }
+            else if (singlePlayerOpen && singlePlayerMenu != null) singlePlayerMenu.Close();
+            else if (wardrobeOpen)
+            {
+                if (wardrobe != null)
+                {
+                    if (wardrobe.IsEditingName) wardrobe.CancelNameEditing();
+                    else wardrobe.Close();
+                }
+            }
             else if (lanRoomOpen) { if (lanRoom != null) lanRoom.Close(); }
             else if (quitOpen) CancelQuit();
             else if (settingsOpen) CloseSettings();
@@ -147,53 +168,59 @@ public class BootMenu : MonoBehaviour
     }
     public void SetReplayOpen(bool open) { replayOpen = open; Refresh(); }
     public void SetLanRoomOpen(bool open) { lanRoomOpen = open; Refresh(); }
+    public void OpenSinglePlayerMenu()
+    {
+        if (settingsOpen || quitOpen || lanRoomOpen || wardrobeOpen || replayOpen || singlePlayerOpen || singlePlayerMenu == null) return;
+        singlePlayerMenu.Open();
+    }
+    public void SetSinglePlayerOpen(bool open)
+    {
+        singlePlayerOpen = open;
+        Refresh();
+        if (!open && !lanRoomOpen && !settingsOpen && !quitOpen && !wardrobeOpen && !replayOpen && usingGamepad && startButton != null && EventSystem.current != null)
+            EventSystem.current.SetSelectedGameObject(startButton.gameObject);
+    }
     public void OpenWardrobe()
     {
-        if (settingsOpen || quitOpen || lanRoomOpen || replayOpen || wardrobe == null) return;
+        if (settingsOpen || quitOpen || lanRoomOpen || replayOpen || singlePlayerOpen || wardrobe == null) return;
         wardrobe.Open(false);
     }
     public void SetWardrobeOpen(bool open)
     {
         wardrobeOpen = open;
         Refresh();
-        if (!open && !lanRoomOpen && !settingsOpen && !quitOpen && !replayOpen && usingGamepad && wardrobeButton != null && EventSystem.current != null)
+        if (!open && !lanRoomOpen && !settingsOpen && !quitOpen && !replayOpen && !singlePlayerOpen && usingGamepad && wardrobeButton != null && EventSystem.current != null)
             EventSystem.current.SetSelectedGameObject(wardrobeButton.gameObject);
     }
     public void StartGame()
     {
-        var selected = singlePlayerMaps != null && selectedMap < singlePlayerMaps.Length ? singlePlayerMaps[selectedMap] : null;
-        if (selected != null && !EachOneCoin.Gameplay.ArenaMapValidator.TryValidate(selected, out string error))
+        if (singlePlayerMenu != null)
         {
-            if (mapNameText != null) mapNameText.text = "地图无效";
+            OpenSinglePlayerMenu();
+            return;
+        }
+        if (settingsOpen || quitOpen || lanRoomOpen || wardrobeOpen || replayOpen) return;
+        var selected = singlePlayerMaps != null && singlePlayerMaps.Length > 0 ? singlePlayerMaps[0] : null;
+        LaunchSinglePlayerMatch(selected, NpcController.Difficulty.Normal);
+    }
+    public void LaunchSinglePlayerMatch(ArenaMapDefinition selected, NpcController.Difficulty difficulty)
+    {
+        if (selected != null && !ArenaMapValidator.TryValidate(selected, out string error))
+        {
             Debug.LogWarning("无法开始：" + error, selected);
             return;
         }
-        EachOneCoin.Gameplay.ArenaMapSelection.Selected = selected;
+        ArenaMapSelection.Selected = selected;
+        NpcDifficultySelection.Selected = NpcController.SanitizeDifficulty((byte)difficulty);
         SceneManager.LoadScene("ArenaScene");
-    }
-    public void PreviousMap() { ChangeMap(-1); }
-    public void NextMap() { ChangeMap(1); }
-    private void ChangeMap(int step)
-    {
-        if (singlePlayerMaps == null || singlePlayerMaps.Length == 0) return;
-        selectedMap = (selectedMap + step + singlePlayerMaps.Length) % singlePlayerMaps.Length;
-        RefreshMap();
-    }
-    private void RefreshMap()
-    {
-        int count = singlePlayerMaps != null ? singlePlayerMaps.Length : 0;
-        if (selectedMap >= count) selectedMap = 0;
-        var selected = count > 0 ? singlePlayerMaps[selectedMap] : null;
-        if (mapNameText != null) mapNameText.text = selected != null ? selected.DisplayName : "默认竞技场";
-        if (previousMapButton != null) previousMapButton.interactable = count > 1;
-        if (nextMapButton != null) nextMapButton.interactable = count > 1;
     }
     public void OpenSettings()
     {
-        if (quitOpen || wardrobeOpen || lanRoomOpen || replayOpen) return;
+        if (quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen) return;
         settingsOpen = true;
-        volumeSlider.SetValueWithoutNotify(gameAudio.Volume);
-        UpdateVolumeLabel(gameAudio.Volume);
+        float volume = gameAudio != null ? gameAudio.Volume : 0.7f;
+        if (volumeSlider != null) volumeSlider.SetValueWithoutNotify(volume);
+        UpdateVolumeLabel(volume);
         Refresh();
     }
     public void OpenKeyboardBindings()
@@ -213,8 +240,15 @@ public class BootMenu : MonoBehaviour
     }
     private void OnTouchLayoutClosed(bool saved) { touchLayoutOpen = false; Refresh(); }
     public void CloseSettings() { settingsOpen = false; Refresh(); }
-    public void SetVolume(float value) { gameAudio.SetVolume(value); UpdateVolumeLabel(gameAudio.Volume); }
-    private void UpdateVolumeLabel(float value) { volumeValueText.text = $"{Mathf.RoundToInt(value * 100f)}%"; }
+    public void SetVolume(float value)
+    {
+        if (gameAudio != null) gameAudio.SetVolume(value);
+        UpdateVolumeLabel(gameAudio != null ? gameAudio.Volume : value);
+    }
+    private void UpdateVolumeLabel(float value)
+    {
+        if (volumeValueText != null) volumeValueText.text = $"{Mathf.RoundToInt(value * 100f)}%";
+    }
     public void SetPromptsVisible(bool visible)
     {
         showPrompts = visible;
@@ -222,7 +256,7 @@ public class BootMenu : MonoBehaviour
         PlayerPrefs.Save();
         Refresh();
     }
-    public void OpenQuitConfirmation() { if (!settingsOpen && !wardrobeOpen && !lanRoomOpen && !replayOpen) { quitOpen = true; Refresh(); } }
+    public void OpenQuitConfirmation() { if (!settingsOpen && !wardrobeOpen && !lanRoomOpen && !replayOpen && !singlePlayerOpen) { quitOpen = true; Refresh(); } }
     public void CancelQuit()
     {
         quitOpen = false;

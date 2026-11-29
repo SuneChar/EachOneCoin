@@ -137,6 +137,7 @@ MonoBehaviour:
   showPlayers: 1
   backgroundColor: {r: 0.102, g: 0.125, b: 0.157, a: 0.85}
   staticObstacleColor: {r: 0.361, g: 0.384, b: 0.431, a: 0.95}
+  holeColor: {r: 0.025, g: 0.03, b: 0.045, a: 1}
   connectedBrightness: 0.88
   disconnectedBrightness: 0.4
   mineIdleColor: {r: 0.804, g: 0.549, b: 0.125, a: 1}

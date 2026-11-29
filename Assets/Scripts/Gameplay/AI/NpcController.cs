@@ -33,7 +33,35 @@ namespace EachOneCoin.Gameplay
         private const float BlockedTimeout = 0.75f;
         private static readonly int[] Dx = { 1, -1, 0, 0 };
         private static readonly int[] Dy = { 0, 0, 1, -1 };
+        private static readonly Difficulty[] DifficultyOrder = { Difficulty.Easy, Difficulty.Normal, Difficulty.Hard };
         private MatchCoordinator match;
+
+        public Difficulty CurrentDifficulty => difficulty;
+        public void SetDifficulty(Difficulty value) => difficulty = System.Enum.IsDefined(typeof(Difficulty), value) ? value : Difficulty.Normal;
+        public static Difficulty SanitizeDifficulty(byte code)
+        {
+            switch (code)
+            {
+                case 1: return Difficulty.Easy;
+                case 2: return Difficulty.Hard;
+                default: return Difficulty.Normal;
+            }
+        }
+        public static string DifficultyName(Difficulty value)
+        {
+            switch (value)
+            {
+                case Difficulty.Easy: return "简单";
+                case Difficulty.Hard: return "困难";
+                default: return "普通";
+            }
+        }
+        public static Difficulty CycleDifficulty(Difficulty current, int step)
+        {
+            int index = current == Difficulty.Easy ? 0 : current == Difficulty.Hard ? 2 : 1;
+            int next = (index + (step % DifficultyOrder.Length) + DifficultyOrder.Length) % DifficultyOrder.Length;
+            return DifficultyOrder[next];
+        }
 
         public void Initialize(MatchCoordinator coordinator) { match = coordinator; }
         public void AssignPersonalities(byte npcMask)
