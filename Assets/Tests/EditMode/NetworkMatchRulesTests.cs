@@ -36,15 +36,15 @@ namespace EachOneCoin.Tests
             return value;
         }
 
-        [TestCase(2, 10, 60f, true)]
-        [TestCase(2, 6, 120f, true)]
+        [TestCase(3, 10, 60f, true)]
+        [TestCase(3, 6, 120f, true)]
         [TestCase(0, 10, 60f, false)]
         [TestCase(1, 10, 60f, false)]
-        [TestCase(3, 10, 60f, false)]
-        [TestCase(2, 0, 60f, false)]
-        [TestCase(2, 10001, 60f, false)]
-        [TestCase(2, 10, 0f, false)]
-        [TestCase(2, 10, 86401f, false)]
+        [TestCase(2, 10, 60f, false)]
+        [TestCase(3, 0, 60f, false)]
+        [TestCase(3, 10001, 60f, false)]
+        [TestCase(3, 10, 0f, false)]
+        [TestCase(3, 10, 86401f, false)]
         public void Protocol_ValidatesVersionAndBounds(int version, int coins, float duration, bool expected)
         {
             var rules = Message(rulesType, (ushort)version, coins, duration);
@@ -56,17 +56,60 @@ namespace EachOneCoin.Tests
         {
             var isValid = protocolType.GetMethod("IsValid");
             foreach (float value in new[] { float.NaN, float.PositiveInfinity, float.NegativeInfinity })
-                Assert.That(isValid.Invoke(null, new[] { Message(rulesType, 2, 10, value) }), Is.EqualTo(false));
-            var rules = Message(rulesType, 2, 6, 120f);
+                Assert.That(isValid.Invoke(null, new[] { Message(rulesType, 3, 10, value) }), Is.EqualTo(false));
+            var rules = Message(rulesType, 3, 6, 120f);
             var matches = protocolType.GetMethod("Matches");
-            Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 2, 6, 120f) }), Is.EqualTo(true));
-            Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 2, 7, 120f) }), Is.EqualTo(false));
-            Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 2, 6, 60f) }), Is.EqualTo(false));
+            Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 3, 6, 120f) }), Is.EqualTo(true));
+            Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 3, 7, 120f) }), Is.EqualTo(false));
+            Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 3, 6, 60f) }), Is.EqualTo(false));
             Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 1, 6, 120f) }), Is.EqualTo(false));
-            Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 3, 6, 120f) }), Is.EqualTo(false));
-            var otherMap = Message(acknowledgementType, 2, 6, 120f);
+            Assert.That(matches.Invoke(null, new[] { rules, Message(acknowledgementType, 2, 6, 120f) }), Is.EqualTo(false));
+            var otherMap = Message(acknowledgementType, 3, 6, 120f);
             acknowledgementType.GetField("mapFingerprint").SetValue(otherMap, new string('b', 64));
             Assert.That(matches.Invoke(null, new[] { rules, otherMap }), Is.EqualTo(false));
+        }
+
+        [Test]
+        public void MovementInput_RejectsInvalidAndDuplicateCommands_AndBoundsQueue()
+        {
+            var root = new GameObject("movement-input-test");
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var inputType = Type.GetType("EachOneCoin.Networking.MovementInput, Assembly-CSharp", true);
+                var controller = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                controllerType.GetField("network", flags).SetValue(controller, manager);
+                controllerType.GetField("started", flags).SetValue(controller, true);
+                controllerType.GetField("humans", flags).SetValue(controller, (byte)2);
+                controllerType.GetField("connectedHumans", flags).SetValue(controller, (byte)2);
+                var receive = controllerType.GetMethod("ReceiveInput");
+                object Input(uint sequence, float dt, Vector2 direction)
+                {
+                    var value = Activator.CreateInstance(inputType);
+                    inputType.GetField("sequence").SetValue(value, sequence);
+                    inputType.GetField("deltaTime").SetValue(value, dt);
+                    inputType.GetField("direction").SetValue(value, direction);
+                    return value;
+                }
+                receive.Invoke(controller, new[] { (object)1, Input(1, float.NaN, Vector2.right) });
+                receive.Invoke(controller, new[] { (object)1, Input(1, 0.1f, Vector2.right) });
+                receive.Invoke(controller, new[] { (object)1, Input(1, 0.02f, new Vector2(float.NaN, 0f)) });
+                receive.Invoke(controller, new[] { (object)1, Input(1, 0.02f, Vector2.right) });
+                receive.Invoke(controller, new[] { (object)1, Input(1, 0.02f, Vector2.left) });
+                var queues = (Array)controllerType.GetField("serverInputQueues", flags).GetValue(controller);
+                var queue = (System.Collections.ICollection)queues.GetValue(1);
+                Assert.That(queue.Count, Is.EqualTo(1));
+                for (uint i = 2; i <= 128; i++) Assert.That(receive.Invoke(controller, new[] { (object)1, Input(i, 0.02f, Vector2.right) }), Is.EqualTo(true));
+                Assert.That(receive.Invoke(controller, new[] { (object)1, Input(129, 0.02f, Vector2.right) }), Is.EqualTo(false));
+                Assert.That(queue.Count, Is.EqualTo(128));
+                var received = (uint[])controllerType.GetField("receivedInputSequence", flags).GetValue(controller);
+                Assert.That(received[1], Is.EqualTo(128u));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
         }
 
         [TestCase(-1)]
@@ -78,8 +121,8 @@ namespace EachOneCoin.Tests
         {
             var type = Type.GetType("EachOneCoin.Networking.MatchRulesHandshake, Assembly-CSharp", true);
             var handshake = Activator.CreateInstance(type);
-            var rules = Message(rulesType, 2, 6, 120f);
-            var acknowledgement = Message(acknowledgementType, 2, 6, 120f);
+            var rules = Message(rulesType, 3, 6, 120f);
+            var acknowledgement = Message(acknowledgementType, 3, 6, 120f);
             Assert.That(type.GetMethod("Offer").Invoke(handshake, new[] { (object)connectionId, rules }), Is.EqualTo(true));
             Assert.That(type.GetMethod("IsPending").Invoke(handshake, new object[] { connectionId }), Is.EqualTo(true));
             Assert.That(type.GetMethod("Confirm").Invoke(handshake, new[] { (object)connectionId, acknowledgement }), Is.EqualTo(true));
@@ -94,13 +137,13 @@ namespace EachOneCoin.Tests
             var offer = type.GetMethod("Offer");
             var confirm = type.GetMethod("Confirm");
             var pending = type.GetMethod("IsPending");
-            var rules = Message(rulesType, 2, 6, 120f);
-            var acknowledgement = Message(acknowledgementType, 2, 6, 120f);
+            var rules = Message(rulesType, 3, 6, 120f);
+            var acknowledgement = Message(acknowledgementType, 3, 6, 120f);
             Assert.That(confirm.Invoke(handshake, new[] { (object)7, acknowledgement }), Is.EqualTo(false));
             Assert.That(offer.Invoke(handshake, new[] { (object)7, Message(rulesType, 1, 6, 120f) }), Is.EqualTo(false));
-            Assert.That(offer.Invoke(handshake, new[] { (object)7, Message(rulesType, 3, 6, 120f) }), Is.EqualTo(false));
+            Assert.That(offer.Invoke(handshake, new[] { (object)7, Message(rulesType, 2, 6, 120f) }), Is.EqualTo(false));
             Assert.That(offer.Invoke(handshake, new[] { (object)7, rules }), Is.EqualTo(true));
-            Assert.That(confirm.Invoke(handshake, new[] { (object)7, Message(acknowledgementType, 2, 7, 120f) }), Is.EqualTo(false));
+            Assert.That(confirm.Invoke(handshake, new[] { (object)7, Message(acknowledgementType, 3, 7, 120f) }), Is.EqualTo(false));
             Assert.That(pending.Invoke(handshake, new object[] { 7 }), Is.EqualTo(true));
             Assert.That(confirm.Invoke(handshake, new[] { (object)7, acknowledgement }), Is.EqualTo(true));
             Assert.That(confirm.Invoke(handshake, new[] { (object)7, acknowledgement }), Is.EqualTo(false));
@@ -153,14 +196,14 @@ namespace EachOneCoin.Tests
 
                 var receiveRules = controllerType.GetMethod("ReceiveAuthoritativeRules");
                 Assert.That(receiveRules.Invoke(controller, new[] { Message(rulesType, 1, 6, 120f) }), Is.EqualTo(false));
-                Assert.That(receiveRules.Invoke(controller, new[] { Message(rulesType, 3, 6, 120f) }), Is.EqualTo(false));
-                var wrongMapRules = Message(rulesType, 2, 6, 120f);
+                Assert.That(receiveRules.Invoke(controller, new[] { Message(rulesType, 2, 6, 120f) }), Is.EqualTo(false));
+                var wrongMapRules = Message(rulesType, 3, 6, 120f);
                 rulesType.GetField("mapFingerprint").SetValue(wrongMapRules, new string('b', 64));
                 Assert.That(receiveRules.Invoke(controller, new[] { wrongMapRules }), Is.EqualTo(false));
-                var rules = Message(rulesType, 2, 6, 120f);
+                var rules = Message(rulesType, 3, 6, 120f);
                 Assert.That(receiveRules.Invoke(controller, new[] { rules }), Is.EqualTo(true));
                 Assert.That(receiveRules.Invoke(controller, new[] { rules }), Is.EqualTo(true));
-                Assert.That(receiveRules.Invoke(controller, new[] { Message(rulesType, 2, 7, 120f) }), Is.EqualTo(false));
+                Assert.That(receiveRules.Invoke(controller, new[] { Message(rulesType, 3, 7, 120f) }), Is.EqualTo(false));
                 Assert.That(model.CoinsToWin, Is.EqualTo(6));
                 Assert.That(model.RemainingTime, Is.EqualTo(120f));
                 Assert.That((double)coinsType.GetField("duration", privateInstance).GetValue(coins), Is.EqualTo(120d));
@@ -281,11 +324,12 @@ namespace EachOneCoin.Tests
                 coordinatorType.GetField("matchSystem", privateInstance).SetValue(coordinator, system);
                 coordinatorType.GetField("coins", privateInstance).SetValue(coordinator, coins);
                 coordinatorType.GetField("appearanceCatalog", privateInstance).SetValue(coordinator, catalog);
+                coordinatorType.GetField("mapDefinition", privateInstance).SetValue(coordinator, AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/DefaultArenaMap.asset"));
                 coinsType.GetField("match", privateInstance).SetValue(coins, coordinator);
                 controllerType.GetField("match", privateInstance).SetValue(controller, coordinator);
 
                 Assert.That(controllerType.GetProperty("AppearanceCatalogCount").GetValue(controller), Is.EqualTo(5));
-                Assert.That(controllerType.GetMethod("ReceiveAuthoritativeRules").Invoke(controller, new[] { Message(rulesType, 2, 10, 60f) }), Is.EqualTo(true));
+                Assert.That(controllerType.GetMethod("ReceiveAuthoritativeRules").Invoke(controller, new[] { Message(rulesType, 3, 10, 60f) }), Is.EqualTo(true));
 
                 var changedSlots = new System.Collections.Generic.List<int>();
                 Action<int> onChanged = slot => changedSlots.Add(slot);

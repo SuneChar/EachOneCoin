@@ -51,7 +51,6 @@ namespace EachOneCoin.Gameplay
             get
             {
                 if (match == null || match.Model == null || match.Grid == null) return 1f;
-                if (match.IsNetworkMovementTest && !Mirror.NetworkServer.active) return 1f;
                 var cell = match.Grid.WorldToCell(transform.position);
                 var owner = match.Model.Grid.OwnerAt(cell);
                 float region = !owner.HasValue ? 1f : owner.Value == Id ? match.OwnRegionSpeedMultiplier : match.EnemyRegionSpeedMultiplier;
@@ -270,6 +269,41 @@ namespace EachOneCoin.Gameplay
             desiredVelocity = PlanarVelocity.Cardinal(desiredVelocity, Vector3.zero) * RegionSpeedMultiplier;
             movementVelocity = PlanarVelocity.AdvanceCardinal(movementVelocity, desiredVelocity, match.MovementAcceleration, match.MovementDeceleration, deltaTime);
             Move(movementVelocity * Mathf.Max(0f, deltaTime));
+        }
+
+        // Prediction never paints cells, collects coins or applies damage. Replays suppress presentation.
+        public void PredictNetworkMovement(Vector3 desiredVelocity, float deltaTime, bool replay)
+        {
+            if (controller == null || !controller.enabled || match == null || deltaTime <= 0f) return;
+            desiredVelocity = PlanarVelocity.Cardinal(desiredVelocity, Vector3.zero) * RegionSpeedMultiplier;
+            movementVelocity = PlanarVelocity.AdvanceCardinal(movementVelocity, desiredVelocity, match.MovementAcceleration, match.MovementDeceleration, deltaTime);
+            Vector3 delta = PlanarVelocity.Cardinal(movementVelocity * deltaTime, Vector3.zero);
+            int steps = Mathf.Max(1, Mathf.CeilToInt(delta.magnitude / 0.2f));
+            Vector3 before = transform.position;
+            for (int i = 0; i < steps; i++) MoveOnPlane(delta / steps);
+            if (replay) return;
+            if (delta.sqrMagnitude > 0.000001f)
+            {
+                FacingDirection = delta.normalized;
+                if (arrow != null) arrow.localRotation = Quaternion.LookRotation(FacingDirection, Vector3.up);
+                if (delta.x != 0f) desiredFacing = delta.x < 0f ? -1 : 1;
+                UpdateFacing(deltaTime);
+            }
+            if ((transform.position - before).sqrMagnitude > 0.000001f)
+            {
+                footstepTimer -= deltaTime;
+                if (footstepTimer <= 0f) { match.PlayFootstep(); footstepTimer = 0.35f; }
+            }
+            else footstepTimer = 0f;
+        }
+
+        public void RestoreNetworkMovement(Vector3 position, Vector3 velocity)
+        {
+            bool wasEnabled = controller != null && controller.enabled;
+            if (wasEnabled) controller.enabled = false;
+            transform.position = position;
+            if (wasEnabled) controller.enabled = true;
+            movementVelocity = velocity;
         }
 
         public void Move(Vector3 delta)

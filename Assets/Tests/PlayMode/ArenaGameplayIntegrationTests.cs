@@ -657,6 +657,85 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator PredictedMovement_ReplayMatchesMovementWithoutPainting()
+        {
+            var character = Character(0);
+            var cell = new GridPosition(4, 2);
+            var controller = character.GetComponent<CharacterController>();
+            controller.enabled = false;
+            Vector3 start = CellToWorld(cell);
+            start.y = character.transform.position.y;
+            character.transform.position = start;
+            controller.enabled = true;
+            Call(character, "StopNetworkInput");
+            Physics.SyncTransforms();
+            Assert.That(model.Grid.OwnerAt(cell), Is.Null);
+            Call(character, "PredictNetworkMovement", Vector3.right * 2f, 0.05f, true);
+            Vector3 predicted = character.transform.position;
+            Vector3 velocity = (Vector3)Get(character, "MovementVelocity");
+            Assert.That(predicted.x, Is.GreaterThan(start.x));
+            Assert.That(model.Grid.OwnerAt(cell), Is.Null, "Prediction must not paint cells.");
+            Call(character, "RestoreNetworkMovement", start, Vector3.zero);
+            Physics.SyncTransforms();
+            Call(character, "MoveWithVelocity", Vector3.right * 2f, 0.05f);
+            Assert.That(character.transform.position.x, Is.EqualTo(predicted.x).Within(0.001f));
+            Assert.That(((Vector3)Get(character, "MovementVelocity")).x, Is.EqualTo(velocity.x).Within(0.001f));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Reconcile_ReplaysOnlyInputsAfterAcknowledgement()
+        {
+            var root = new GameObject("prediction-reconcile-test");
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var snapshotType = Type.GetType("EachOneCoin.Networking.MovementSnapshot, Assembly-CSharp", true);
+                var authorityType = Type.GetType("EachOneCoin.Networking.MovementAuthority, Assembly-CSharp", true);
+                var predictedType = controllerType.GetNestedType("PredictedInput", BindingFlags.NonPublic);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("predictionReady", Private).SetValue(net, true);
+                controllerType.GetField("nextMovementSequence", Private).SetValue(net, 2u);
+                var pending = (IList)controllerType.GetField("pendingInputs", Private).GetValue(net);
+                for (uint sequence = 1; sequence <= 2; sequence++)
+                {
+                    var input = Activator.CreateInstance(predictedType);
+                    predictedType.GetField("sequence").SetValue(input, sequence);
+                    predictedType.GetField("direction").SetValue(input, Vector3.right);
+                    predictedType.GetField("deltaTime").SetValue(input, 0.05f);
+                    pending.Add(input);
+                }
+                var character = Character(0);
+                var cc = character.GetComponent<CharacterController>();
+                cc.enabled = false;
+                var start = CellToWorld(new GridPosition(4, 2));
+                start.y = character.transform.position.y;
+                character.transform.position = start;
+                cc.enabled = true;
+                Physics.SyncTransforms();
+                var authority = Activator.CreateInstance(authorityType);
+                authorityType.GetField("processedInput").SetValue(authority, 1u);
+                authorityType.GetField("stamina").SetValue(authority, ((StaminaModel)Get(match, "Stamina")).Maximum);
+                var snapshot = Activator.CreateInstance(snapshotType);
+                snapshotType.GetField("visible").SetValue(snapshot, (byte)1);
+                snapshotType.GetField("p0").SetValue(snapshot, start);
+                snapshotType.GetField("a0").SetValue(snapshot, authority);
+                controllerType.GetMethod("ReconcileLocalMovement", Private).Invoke(net, new[] { snapshot });
+                Assert.That(pending.Count, Is.EqualTo(1));
+                Assert.That((uint)predictedType.GetField("sequence").GetValue(pending[0]), Is.EqualTo(2u));
+                Assert.That(character.transform.position.x, Is.GreaterThan(start.x));
+                Assert.That(model.Grid.OwnerAt(new GridPosition(4, 2)), Is.Null);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator RegionSpeed_TracksCurrentOwnershipAndMultipliesSprint()
         {
             var character = Character(0);

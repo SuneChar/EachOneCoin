@@ -19,6 +19,15 @@ namespace EachOneCoin.Networking
         private readonly Vector3[] inputs = new Vector3[RoomState.Capacity];
         private readonly float[] inputTimes = new float[RoomState.Capacity];
         private readonly bool[] sprintInputs = new bool[RoomState.Capacity];
+        private readonly uint[] receivedInputSequence = new uint[RoomState.Capacity];
+        private readonly uint[] processedInputSequence = new uint[RoomState.Capacity];
+        private readonly Queue<MovementInput>[] serverInputQueues = { new Queue<MovementInput>(), new Queue<MovementInput>(), new Queue<MovementInput>(), new Queue<MovementInput>() };
+        private readonly float[] serverInputBudget = new float[RoomState.Capacity];
+        private struct PredictedInput { public uint sequence; public Vector3 direction; public bool sprint; public float deltaTime; }
+        private readonly List<PredictedInput> pendingInputs = new List<PredictedInput>(128);
+        private uint nextMovementSequence;
+        private float predictedStamina;
+        private bool predictedExhausted, predictionReady, predictionBlocked;
         private readonly uint[] lastAttackSequence = new uint[RoomState.Capacity];
         private readonly CombatParticipant[] replicaCombat = new CombatParticipant[RoomState.Capacity];
         private readonly double[] respawnCutoff = new double[RoomState.Capacity];
@@ -52,6 +61,14 @@ namespace EachOneCoin.Networking
         public float RemainingTime => NetworkServer.active ? match.Model.RemainingTime : hasMatchState ? replicaMatchState.remaining : AuthoritativeDurationSeconds;
         public bool IsParticipant(int slot) => slot >= 0 && slot < RoomState.Capacity && (NetworkServer.active ? match.Model.Participants[slot].IsParticipating : hasMatchState && (replicaMatchState.participantMask & (1 << slot)) != 0);
         private const double InterpolationDelay = 0.10;
+        [SerializeField, Tooltip("开发诊断：每 10 秒输出客户端移动延迟和快照统计。")]
+        private bool movementDiagnostics;
+        private readonly float[] diagnosticResponses = new float[128];
+        private int diagnosticResponseCount, diagnosticResponseNext, diagnosticSnapshotCount;
+        private float diagnosticStartedAt = -1f, diagnosticNextReport, diagnosticSnapshotIntervalSum, diagnosticSnapshotIntervalMax;
+        private float diagnosticLastSnapshotAt = -1f;
+        private Vector3 diagnosticStartPosition, diagnosticDirection, diagnosticPreviousInput;
+        private bool diagnosticWaiting;
         private const double MaximumBacklog = 0.5;
         private const int MaximumSnapshots = 64;
         private readonly List<MovementSnapshot> snapshots = new List<MovementSnapshot>(MaximumSnapshots);
@@ -491,6 +508,7 @@ namespace EachOneCoin.Networking
                 if (!started) continue;
                 if (respawned)
                 {
+                    if (i == network.LocalSlot) { pendingInputs.Clear(); predictionReady = false; }
                     respawnCutoff[i] = message.serverTime;
                     respawnPending[i] = true;
                     match.Characters[i].ApplyNetworkPosition(p.position);
@@ -506,13 +524,20 @@ namespace EachOneCoin.Networking
             hasCombatState = true; lastCombatSequence = message.sequence;
         }
 
-        public void ReceiveInput(int slot, Vector2 direction, bool sprint)
+        public bool ReceiveInput(int slot, MovementInput input)
         {
-            if (!started || slot < 0 || slot >= RoomState.Capacity || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0) return;
-            if (float.IsNaN(direction.x) || float.IsInfinity(direction.x) || float.IsNaN(direction.y) || float.IsInfinity(direction.y)) return;
+            if (!started || slot < 0 || slot >= RoomState.Capacity || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || input.sequence == 0 || input.sequence <= receivedInputSequence[slot]) return true;
+            Vector2 direction = input.direction;
+            if (float.IsNaN(direction.x) || float.IsInfinity(direction.x) || float.IsNaN(direction.y) || float.IsInfinity(direction.y) ||
+                !Finite(input.deltaTime) || input.deltaTime <= 0f || input.deltaTime > 0.05f) return true;
+            // Do not acknowledge a later input after silently dropping an earlier command.
+            if (slot != network.LocalSlot && serverInputQueues[slot].Count >= 128) return false;
+            receivedInputSequence[slot] = input.sequence;
             inputs[slot] = Vector3.ClampMagnitude(new Vector3(direction.x, 0f, direction.y), 1f);
-            sprintInputs[slot] = sprint;
+            sprintInputs[slot] = input.sprint;
             inputTimes[slot] = Time.unscaledTime;
+            if (slot != network.LocalSlot) serverInputQueues[slot].Enqueue(input);
+            return true;
         }
 
         public void SuspendPlayer(int slot)
@@ -520,6 +545,7 @@ namespace EachOneCoin.Networking
             if (slot < 0 || slot >= RoomState.Capacity || !started || (humans & (1 << slot)) == 0) return;
             connectedHumans = (byte)(connectedHumans & ~(1 << slot));
             inputs[slot] = Vector3.zero; sprintInputs[slot] = false; inputTimes[slot] = float.NegativeInfinity;
+            serverInputQueues[slot].Clear(); serverInputBudget[slot] = 0f;
             match.Characters[slot].StopNetworkInput();
         }
 
@@ -529,6 +555,8 @@ namespace EachOneCoin.Networking
             connectedHumans |= (byte)(1 << slot);
             inputs[slot] = Vector3.zero; sprintInputs[slot] = false; inputTimes[slot] = float.NegativeInfinity;
             lastAttackSequence[slot] = 0;
+            receivedInputSequence[slot] = 0; processedInputSequence[slot] = 0;
+            serverInputQueues[slot].Clear(); serverInputBudget[slot] = 0f;
         }
 
         public void RemovePlayer(int slot)
@@ -557,6 +585,18 @@ namespace EachOneCoin.Networking
         {
             if (!started || NetworkServer.active) return;
             if (snapshots.Count > 0 && snapshot.serverTime <= snapshots[snapshots.Count - 1].serverTime) return;
+            if (movementDiagnostics)
+            {
+                float now = Time.unscaledTime;
+                if (diagnosticLastSnapshotAt >= 0f)
+                {
+                    float interval = now - diagnosticLastSnapshotAt;
+                    diagnosticSnapshotIntervalSum += interval;
+                    diagnosticSnapshotIntervalMax = Mathf.Max(diagnosticSnapshotIntervalMax, interval);
+                    diagnosticSnapshotCount++;
+                }
+                diagnosticLastSnapshotAt = now;
+            }
             if (snapshots.Count == MaximumSnapshots) snapshots.RemoveAt(0);
             snapshots.Add(snapshot);
             if (!hasSnapshot)
@@ -564,6 +604,7 @@ namespace EachOneCoin.Networking
                 ApplySnapshot(snapshot, snapshot, 0f);
                 hasSnapshot = true;
             }
+            ReconcileLocalMovement(snapshot);
         }
 
         private int spectateSlot = -1;
@@ -597,11 +638,25 @@ namespace EachOneCoin.Networking
             if (!started) return;
             bool menuOpen = gameUI != null && gameUI.NetworkMenuOpen;
             if (Application.isFocused && !menuOpen) UpdateSpectator();
-            if (!network.ClientResuming && CurrentMatchStatus == MatchStatus.Playing && StatusAt(network.LocalSlot) == ParticipantStatus.Active && NetworkClient.isConnected && Time.unscaledTime >= nextInput)
+            if (!network.ClientResuming && CurrentMatchStatus == MatchStatus.Playing && StatusAt(network.LocalSlot) == ParticipantStatus.Active && NetworkClient.isConnected && (!NetworkServer.active || Time.unscaledTime >= nextInput))
             {
                 nextInput = Time.unscaledTime + 0.01f;
                 Vector3 direction = menuOpen || !Application.isFocused ? Vector3.zero : localInput.Movement;
-                NetworkClient.Send(new MovementInput { direction = new Vector2(direction.x, direction.z), sprint = !menuOpen && localInput.SprintHeld });
+                bool sprint = !menuOpen && Application.isFocused && localInput.SprintHeld;
+                if (movementDiagnostics) ObserveDiagnosticInput(direction);
+                uint sequence = ++nextMovementSequence;
+                float inputDelta = Mathf.Clamp(Time.deltaTime, 0.0001f, 0.05f);
+                NetworkClient.Send(new MovementInput { sequence = sequence, direction = new Vector2(direction.x, direction.z), sprint = sprint, deltaTime = inputDelta });
+                if (!NetworkServer.active && predictionReady && !predictionBlocked)
+                {
+                    var input = new PredictedInput { sequence = sequence, direction = direction, sprint = sprint, deltaTime = inputDelta };
+                    if (pendingInputs.Count >= 256) { pendingInputs.Clear(); predictionReady = false; }
+                    else { pendingInputs.Add(input); SimulatePredictedInput(input, false); }
+                }
+            }
+            else if (!NetworkServer.active && (network.ClientResuming || !NetworkClient.isConnected || CurrentMatchStatus != MatchStatus.Playing || StatusAt(network.LocalSlot) != ParticipantStatus.Active))
+            {
+                pendingInputs.Clear(); predictionReady = false;
             }
             if (!NetworkServer.active && CurrentMatchStatus == MatchStatus.Finished) { if (hasSnapshot) UpdatePlayback(); return; }
             if (Application.isFocused && !network.ClientResuming && !menuOpen) UpdateLocalAim();
@@ -624,13 +679,14 @@ namespace EachOneCoin.Networking
                     bool active = match.Model.Participants[i].Status == ParticipantStatus.Active;
                     if (human)
                     {
-                        bool inputFresh = Time.unscaledTime - inputTimes[i] <= 0.3f;
-                        Vector3 direction = inputFresh ? inputs[i] : Vector3.zero;
-                        match.Rules.TickStamina(i, dt, active && !match.Characters[i].IsKnockedBack,
-                            direction.sqrMagnitude > 0f, inputFresh && sprintInputs[i],
-                            match.SprintStaminaPerSecond, match.StaminaRecoveryPerSecond);
-                        float speed = match.MoveSpeed * (match.StaminaAt(i).IsSprinting ? match.SprintSpeedMultiplier : 1f);
-                        match.Characters[i].MoveWithVelocity(direction * speed, dt);
+                        if (i == network.LocalSlot)
+                        {
+                            bool inputFresh = Time.unscaledTime - inputTimes[i] <= 0.3f;
+                            Vector3 direction = inputFresh ? inputs[i] : Vector3.zero;
+                            TickServerMovement(i, direction, inputFresh && sprintInputs[i], active, dt);
+                            if (inputFresh) processedInputSequence[i] = receivedInputSequence[i];
+                        }
+                        else TickServerInputQueue(i, active, dt);
                     }
                     else
                     {
@@ -665,6 +721,131 @@ namespace EachOneCoin.Networking
                 }
             }
             else if (hasSnapshot) UpdatePlayback();
+            if (movementDiagnostics) UpdateMovementDiagnostics();
+        }
+
+        private void ObserveDiagnosticInput(Vector3 direction)
+        {
+            int slot = network.LocalSlot;
+            if (slot < 0 || slot >= RoomState.Capacity) return;
+            if (diagnosticPreviousInput.sqrMagnitude < 0.001f && direction.sqrMagnitude >= 0.001f)
+            {
+                diagnosticStartedAt = Time.unscaledTime;
+                diagnosticStartPosition = match.Characters[slot].transform.position;
+                diagnosticDirection = direction.normalized;
+                diagnosticWaiting = true;
+            }
+            if (direction.sqrMagnitude < 0.001f) diagnosticWaiting = false;
+            diagnosticPreviousInput = direction;
+        }
+
+        private void UpdateMovementDiagnostics()
+        {
+            int slot = network.LocalSlot;
+            if (slot < 0 || slot >= RoomState.Capacity) return;
+            float now = Time.unscaledTime;
+            if (diagnosticWaiting)
+            {
+                Vector3 delta = match.Characters[slot].transform.position - diagnosticStartPosition;
+                if (Vector3.Dot(delta, diagnosticDirection) >= 0.01f)
+                {
+                    diagnosticResponses[diagnosticResponseNext] = (now - diagnosticStartedAt) * 1000f;
+                    diagnosticResponseNext = (diagnosticResponseNext + 1) % diagnosticResponses.Length;
+                    diagnosticResponseCount = Mathf.Min(diagnosticResponseCount + 1, diagnosticResponses.Length);
+                    diagnosticWaiting = false;
+                }
+                else if (now - diagnosticStartedAt > 2f) diagnosticWaiting = false;
+            }
+            if (now < diagnosticNextReport) return;
+            diagnosticNextReport = now + 10f;
+            float p50 = 0f, p95 = 0f;
+            if (diagnosticResponseCount > 0)
+            {
+                var sorted = new float[diagnosticResponseCount];
+                System.Array.Copy(diagnosticResponses, sorted, diagnosticResponseCount);
+                System.Array.Sort(sorted);
+                p50 = sorted[Mathf.CeilToInt(diagnosticResponseCount * 0.50f) - 1];
+                p95 = sorted[Mathf.CeilToInt(diagnosticResponseCount * 0.95f) - 1];
+            }
+            double backlog = playbackStarted && snapshots.Count > 0 ? snapshots[snapshots.Count - 1].serverTime - playbackTime : 0d;
+            float meanInterval = diagnosticSnapshotCount > 0 ? diagnosticSnapshotIntervalSum / diagnosticSnapshotCount * 1000f : 0f;
+            Debug.Log($"[LAN Movement Diagnostics] role={(NetworkServer.active ? "host" : "client")}; input-to-visible samples={diagnosticResponseCount} p50={p50:F1}ms p95={p95:F1}ms; RTT={NetworkTime.rtt * 1000d:F1}ms; snapshot interval mean={meanInterval:F1}ms max={diagnosticSnapshotIntervalMax * 1000f:F1}ms count={diagnosticSnapshotCount}; playback backlog={backlog * 1000d:F1}ms; frame={Time.unscaledDeltaTime * 1000f:F1}ms", this);
+            diagnosticSnapshotIntervalSum = 0f; diagnosticSnapshotIntervalMax = 0f; diagnosticSnapshotCount = 0;
+        }
+
+        private void TickServerMovement(int slot, Vector3 direction, bool sprint, bool active, float deltaTime)
+        {
+            match.Rules.TickStamina(slot, deltaTime, active && !match.Characters[slot].IsKnockedBack,
+                direction.sqrMagnitude > 0f, sprint, match.SprintStaminaPerSecond, match.StaminaRecoveryPerSecond);
+            float speed = match.MoveSpeed * (match.StaminaAt(slot).IsSprinting ? match.SprintSpeedMultiplier : 1f);
+            match.Characters[slot].MoveWithVelocity(direction * speed, deltaTime);
+        }
+
+        private void TickServerInputQueue(int slot, bool active, float deltaTime)
+        {
+            var queue = serverInputQueues[slot];
+            if (Time.unscaledTime - inputTimes[slot] > 0.3f)
+            {
+                queue.Clear(); serverInputBudget[slot] = 0f;
+                TickServerMovement(slot, Vector3.zero, false, active, deltaTime);
+                return;
+            }
+            serverInputBudget[slot] = Mathf.Min(0.1f, serverInputBudget[slot] + deltaTime);
+            while (queue.Count > 0 && queue.Peek().deltaTime <= serverInputBudget[slot] + 0.000001f)
+            {
+                var input = queue.Dequeue();
+                serverInputBudget[slot] = Mathf.Max(0f, serverInputBudget[slot] - input.deltaTime);
+                Vector3 direction = Vector3.ClampMagnitude(new Vector3(input.direction.x, 0f, input.direction.y), 1f);
+                TickServerMovement(slot, direction, input.sprint, active, input.deltaTime);
+                processedInputSequence[slot] = input.sequence;
+            }
+        }
+
+        private MovementAuthority CaptureMovementAuthority(int slot)
+        {
+            var stamina = match.StaminaAt(slot);
+            return new MovementAuthority { processedInput = processedInputSequence[slot], velocity = match.Characters[slot].MovementVelocity,
+                stamina = stamina.Current, exhausted = stamina.IsExhausted, knockedBack = match.Characters[slot].IsKnockedBack };
+        }
+
+        private void SimulatePredictedInput(PredictedInput input, bool replay)
+        {
+            int slot = network.LocalSlot;
+            if (!input.sprint) predictedExhausted = false;
+            bool sprinting = input.direction.sqrMagnitude > 0f && input.sprint && !predictedExhausted && predictedStamina > 0f;
+            if (sprinting)
+            {
+                predictedStamina = Mathf.Max(0f, predictedStamina - match.SprintStaminaPerSecond * input.deltaTime);
+                if (predictedStamina <= 0f) { sprinting = false; predictedExhausted = true; }
+            }
+            else predictedStamina = Mathf.Min(match.StaminaAt(slot).Maximum, predictedStamina + match.StaminaRecoveryPerSecond * input.deltaTime);
+            float speed = match.MoveSpeed * (sprinting ? match.SprintSpeedMultiplier : 1f);
+            match.Characters[slot].PredictNetworkMovement(input.direction * speed, input.deltaTime, replay);
+        }
+
+        private void ReconcileLocalMovement(MovementSnapshot snapshot)
+        {
+            int slot = network.LocalSlot;
+            if (slot < 0 || slot >= RoomState.Capacity || network.ClientResuming || (snapshot.visible & (1 << slot)) == 0 ||
+                StatusAt(slot) != ParticipantStatus.Active || (respawnPending[slot] && snapshot.serverTime < respawnCutoff[slot])) return;
+            MovementAuthority state = snapshot.Authority(slot);
+            Vector3 position = snapshot.Position(slot);
+            if (!Finite(position.x) || !Finite(position.y) || !Finite(position.z) ||
+                !Finite(state.velocity.x) || !Finite(state.velocity.y) || !Finite(state.velocity.z) ||
+                !Finite(state.stamina) || state.stamina < 0f || state.stamina > match.StaminaAt(slot).Maximum || state.processedInput > nextMovementSequence) return;
+            int acknowledged = 0;
+            while (acknowledged < pendingInputs.Count && pendingInputs[acknowledged].sequence <= state.processedInput) acknowledged++;
+            if (acknowledged > 0) pendingInputs.RemoveRange(0, acknowledged);
+            if (!predictionReady || state.knockedBack || predictionBlocked) pendingInputs.Clear();
+            predictedStamina = state.stamina;
+            predictedExhausted = state.exhausted;
+            predictionBlocked = state.knockedBack;
+            predictionReady = true;
+            respawnPending[slot] = false;
+            var character = match.Characters[slot];
+            character.RestoreNetworkMovement(position, state.velocity);
+            if (!predictionBlocked)
+                for (int i = 0; i < pendingInputs.Count; i++) SimulatePredictedInput(pendingInputs[i], true);
         }
 
         public void SendMovementState(NetworkConnectionToClient connection = null)
@@ -672,7 +853,8 @@ namespace EachOneCoin.Networking
             if (!NetworkServer.active || !started) return;
             var message = new MovementSnapshot { visible = visible, serverTime = NetworkTime.localTime,
                 p0 = match.Characters[0].transform.position, p1 = match.Characters[1].transform.position,
-                p2 = match.Characters[2].transform.position, p3 = match.Characters[3].transform.position };
+                p2 = match.Characters[2].transform.position, p3 = match.Characters[3].transform.position,
+                a0 = CaptureMovementAuthority(0), a1 = CaptureMovementAuthority(1), a2 = CaptureMovementAuthority(2), a3 = CaptureMovementAuthority(3) };
             if (connection == null) SendToReadyClients(message); else connection.Send(message);
         }
 
@@ -706,6 +888,7 @@ namespace EachOneCoin.Networking
                 bool active = (mask & (1 << i)) != 0 && StatusAt(i) == ParticipantStatus.Active;
                 match.Characters[i].SetActiveState(active);
                 if (!active) continue;
+                if (i == network.LocalSlot && predictionReady && !network.ClientResuming) continue;
                 if (respawnPending[i])
                 {
                     if (from.serverTime < respawnCutoff[i])

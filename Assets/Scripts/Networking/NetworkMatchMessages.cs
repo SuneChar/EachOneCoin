@@ -10,7 +10,7 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        public const ushort Version = 2;
+        public const ushort Version = 3;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 
@@ -45,12 +45,21 @@ namespace EachOneCoin.Networking
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte AppearanceAt(int slot) => slot == 0 ? appearance0 : slot == 1 ? appearance1 : slot == 2 ? appearance2 : appearance3;
     }
-    public struct MovementInput : NetworkMessage { public Vector2 direction; public bool sprint; }
+    public struct MovementInput : NetworkMessage { public uint sequence; public Vector2 direction; public bool sprint; public float deltaTime; }
+    public struct MovementAuthority
+    {
+        public uint processedInput;
+        public Vector3 velocity;
+        public float stamina;
+        public bool exhausted, knockedBack;
+    }
     public struct MovementSnapshot : NetworkMessage
     {
         public byte visible;
         public double serverTime;
         public Vector3 p0, p1, p2, p3;
+        public MovementAuthority a0, a1, a2, a3;
+        public MovementAuthority Authority(int i) { return i == 0 ? a0 : i == 1 ? a1 : i == 2 ? a2 : a3; }
         public Vector3 Position(int i) { return i == 0 ? p0 : i == 1 ? p1 : i == 2 ? p2 : p3; }
     }
 }

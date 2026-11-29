@@ -329,7 +329,11 @@ namespace EachOneCoin.Networking
             NetworkServer.RegisterHandler<MovementInput>((conn, msg) =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
-                if (MovementRunning && IsGameplayReady(conn) && controller != null) controller.ReceiveInput(ServerSlot(conn.connectionId), msg.direction, msg.sprint);
+                if (MovementRunning && IsGameplayReady(conn) && controller != null && !controller.ReceiveInput(ServerSlot(conn.connectionId), msg))
+                {
+                    Debug.LogWarning("[LAN] 玩家移动输入积压过多，断开连接以避免错误确认。");
+                    conn.Disconnect();
+                }
             });
         }
 
