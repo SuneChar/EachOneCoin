@@ -46,7 +46,9 @@ public class BootMenu : MonoBehaviour
     public EachOneCoin.Gameplay.ArenaMapDefinition ReplayMap => replayMap;
     public EachOneCoin.Gameplay.ArenaMapDefinition[] ReplayMaps => singlePlayerMaps;
     public EachOneCoin.Gameplay.ArenaMapCatalog MapCatalog => mapCatalog;
-    public EachOneCoin.Gameplay.ArenaMapDefinition SelectedMap => singlePlayerMaps != null && selectedMap >= 0 && selectedMap < singlePlayerMaps.Length ? singlePlayerMaps[selectedMap] : null;
+    // [设计边界] BootMenu 仅负责主菜单调度与只读 ArenaMapCatalog 分发，不持有也不代理任何“当前选中地图”。
+    // 单机选图归 SinglePlayerMenuUI 独立管理；联机选图归联机房间（RoomState / LanNetworkManager / LanRoomUI）独立管理并实时同步。
+    // 向 main 分支合并时请保持三者解耦，勿在 BootMenu 恢复 SelectedMap 或让联机层回查 BootMenu。
     private EachOneCoin.Gameplay.ArenaMapDefinition[] singlePlayerMaps => mapCatalog != null ? mapCatalog.Maps : null;
 
     private void Awake()

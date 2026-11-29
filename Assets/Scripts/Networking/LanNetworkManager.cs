@@ -14,6 +14,7 @@ namespace EachOneCoin.Networking
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte npcDifficulty;
         public string name0, name1, name2, name3;
+        public string selectedMapId;
         public byte AppearanceAt(int slot) => slot == 0 ? appearance0 : slot == 1 ? appearance1 : slot == 2 ? appearance2 : appearance3;
         public string NameAt(int slot) => slot == 0 ? name0 : slot == 1 ? name1 : slot == 2 ? name2 : name3;
     }
@@ -82,6 +83,7 @@ namespace EachOneCoin.Networking
         public bool IsSeatConnected(int slot) => room != null && room.IsConnected(slot);
         public bool CurrentFillNpcs => room != null && room.FillEmptyWithNpcs;
         public byte CurrentNpcDifficulty => room != null ? room.NpcDifficulty : (byte)0;
+        public string CurrentSelectedMapId => room != null ? room.SelectedMapId : string.Empty;
         public byte HumanSeatMask
         {
             get { if (MatchStarted && MovementRunning) return MatchOccupied; byte mask = 0; if (room != null) for (int i = 0; i < RoomState.Capacity; i++) if (room.IsOccupied(i)) mask |= (byte)(1 << i); return mask; }
@@ -201,7 +203,7 @@ namespace EachOneCoin.Networking
 
         public void OnAuthenticationAccepted(byte slot, string token, bool resumed, byte occupied, bool fillNpcs, float secondsRemaining,
             byte appearance0, byte appearance1, byte appearance2, byte appearance3, byte npcDifficulty = 0,
-            string name0 = null, string name1 = null, string name2 = null, string name3 = null)
+            string name0 = null, string name1 = null, string name2 = null, string name3 = null, string selectedMapId = null)
         {
             Snapshot = new RoomSnapshot
             {
@@ -216,7 +218,8 @@ namespace EachOneCoin.Networking
                 name0 = name0 ?? string.Empty,
                 name1 = name1 ?? string.Empty,
                 name2 = name2 ?? string.Empty,
-                name3 = name3 ?? string.Empty
+                name3 = name3 ?? string.Empty,
+                selectedMapId = selectedMapId ?? string.Empty
             };
             HasSnapshot = true; ClientResuming = resumed;
             oldConnectionRetryDeadline = 0f;
@@ -318,6 +321,39 @@ namespace EachOneCoin.Networking
             BroadcastSnapshot();
         }
 
+        public bool SetSelectedMap(string mapId)
+        {
+            if (!NetworkServer.active || room == null || MatchStarted) return false;
+            var resolved = ResolveCompatibleMap(mapId);
+            if (resolved == null) return false;
+            room.SetSelectedMapId(resolved.MapId);
+            BroadcastSnapshot();
+            return true;
+        }
+
+        private ArenaMapDefinition ResolveCompatibleMap(string mapId)
+        {
+            if (mapCatalog == null || mapCatalog.Maps == null || string.IsNullOrWhiteSpace(mapId)) return null;
+            for (int i = 0; i < mapCatalog.Maps.Length; i++)
+            {
+                var map = mapCatalog.Maps[i];
+                if (map == null || !ArenaMapFingerprint.IsFixedProtocolCompatible(map)) continue;
+                if (string.Equals(map.MapId, mapId.Trim(), System.StringComparison.Ordinal)) return map;
+            }
+            return null;
+        }
+
+        private ArenaMapDefinition ResolveFirstCompatibleMap()
+        {
+            if (mapCatalog == null || mapCatalog.Maps == null) return null;
+            for (int i = 0; i < mapCatalog.Maps.Length; i++)
+            {
+                var map = mapCatalog.Maps[i];
+                if (map != null && ArenaMapFingerprint.IsFixedProtocolCompatible(map)) return map;
+            }
+            return null;
+        }
+
         private System.Collections.IEnumerator CheckTimeout()
         {
             while (NetworkClient.active && !NetworkClient.isConnected && !NetworkServer.active && Time.realtimeSinceStartup < connectDeadline)
@@ -334,6 +370,8 @@ namespace EachOneCoin.Networking
         {
             room = new RoomState();
             room.ConfigureAppearances(AppearanceCatalogCount, true);
+            var defaultMap = ResolveFirstCompatibleMap();
+            if (defaultMap != null) room.SetSelectedMapId(defaultMap.MapId);
             StartCoroutine(ExpireReservations());
             NetworkServer.RegisterHandler<SelectAppearanceRequest>((conn, msg) =>
             {
@@ -631,8 +669,9 @@ namespace EachOneCoin.Networking
             if (!NetworkServer.active || room == null || MatchStarted) return;
             foreach (var conn in NetworkServer.connections.Values)
                 if (!conn.isAuthenticated) { Status = "有连接正在验证，请稍后开始"; return; }
-            var menu = FindObjectOfType<BootMenu>();
-            var selected = menu != null ? menu.SelectedMap : null;
+            // [设计边界] 联机开局地图直接从联机房间自身权威状态（room.SelectedMapId）解析，
+            // 与 BootMenu 和单机第二菜单（SinglePlayerMenuUI）完全解耦，不通过 FindObjectOfType<BootMenu>() 回查。
+            var selected = ResolveCompatibleMap(room.SelectedMapId) ?? ResolveFirstCompatibleMap();
             if (!ArenaMapFingerprint.IsFixedProtocolCompatible(selected))
             {
                 Status = "所选地图不支持联机（需 21×21 且地形受限）";
@@ -922,7 +961,8 @@ namespace EachOneCoin.Networking
                 name0 = room.NameAt(0),
                 name1 = room.NameAt(1),
                 name2 = room.NameAt(2),
-                name3 = room.NameAt(3)
+                name3 = room.NameAt(3),
+                selectedMapId = room.SelectedMapId
             });
         }
     }

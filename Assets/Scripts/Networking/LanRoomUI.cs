@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text;
 using EachOneCoin.Gameplay;
 using EachOneCoin.Networking;
@@ -16,6 +17,8 @@ public sealed class LanRoomUI : MonoBehaviour
 
     private BootMenu menu;
     private LanNetworkManager network;
+    private LanRoomMapSelectView mapSelectView;
+    private ArenaMapDefinition[] compatibleMaps = Array.Empty<ArenaMapDefinition>();
     private int lastNavigationMask = -1;
     private readonly StringBuilder seatsBuilder = new StringBuilder(192);
     private string lastSeatsText;
@@ -57,6 +60,7 @@ public sealed class LanRoomUI : MonoBehaviour
         }
 
         network.ConfigureMapCatalog(owner.MapCatalog);
+        compatibleMaps = CollectCompatibleMaps(owner.MapCatalog);
         SyncLocalAppearanceToNetwork();
 
         if (wardrobeButton != null)
@@ -68,6 +72,11 @@ public sealed class LanRoomUI : MonoBehaviour
         {
             npcDifficultyButton.onClick.RemoveListener(CycleNpcDifficulty);
             npcDifficultyButton.onClick.AddListener(CycleNpcDifficulty);
+        }
+        if (ResolveMapSelectView() != null && mapSelectView.Button != null)
+        {
+            mapSelectView.Button.onClick.RemoveListener(CycleSelectedMap);
+            mapSelectView.Button.onClick.AddListener(CycleSelectedMap);
         }
         if (qrUI != null) qrUI.Initialize(network);
 
@@ -81,6 +90,8 @@ public sealed class LanRoomUI : MonoBehaviour
             wardrobeButton.onClick.RemoveListener(OpenWardrobe);
         if (npcDifficultyButton != null)
             npcDifficultyButton.onClick.RemoveListener(CycleNpcDifficulty);
+        if (mapSelectView != null && mapSelectView.Button != null)
+            mapSelectView.Button.onClick.RemoveListener(CycleSelectedMap);
     }
 
     public void Host() => network.HostRoom();
@@ -92,6 +103,52 @@ public sealed class LanRoomUI : MonoBehaviour
         NpcController.Difficulty current = NpcController.SanitizeDifficulty(network.Snapshot.npcDifficulty);
         NpcController.Difficulty next = NpcController.CycleDifficulty(current, 1);
         network.SetNpcDifficulty((byte)next);
+    }
+    public void CycleSelectedMap()
+    {
+        if (network == null || !NetworkServer.active || !network.HasSnapshot || network.MatchStarted) return;
+        if (compatibleMaps == null || compatibleMaps.Length == 0) return;
+        string currentId = network.Snapshot.selectedMapId;
+        int currentIndex = FindCompatibleMapIndex(currentId);
+        int nextIndex = currentIndex >= 0 ? (currentIndex + 1) % compatibleMaps.Length : 0;
+        network.SetSelectedMap(compatibleMaps[nextIndex].MapId);
+    }
+    public static ArenaMapDefinition[] CollectCompatibleMaps(ArenaMapCatalog catalog)
+    {
+        if (catalog == null || catalog.Maps == null) return Array.Empty<ArenaMapDefinition>();
+        var list = new List<ArenaMapDefinition>(catalog.Maps.Length);
+        for (int i = 0; i < catalog.Maps.Length; i++)
+        {
+            var map = catalog.Maps[i];
+            if (map != null && ArenaMapFingerprint.IsFixedProtocolCompatible(map)) list.Add(map);
+        }
+        return list.ToArray();
+    }
+    private LanRoomMapSelectView ResolveMapSelectView()
+    {
+        if (mapSelectView == null && panel != null)
+            mapSelectView = panel.GetComponentInChildren<LanRoomMapSelectView>(true);
+        return mapSelectView;
+    }
+    private int FindCompatibleMapIndex(string mapId)
+    {
+        if (compatibleMaps == null || string.IsNullOrWhiteSpace(mapId)) return -1;
+        for (int i = 0; i < compatibleMaps.Length; i++)
+            if (string.Equals(compatibleMaps[i].MapId, mapId, StringComparison.Ordinal)) return i;
+        return -1;
+    }
+    private string ResolveSelectedMapDisplayName()
+    {
+        string mapId = network != null && network.HasSnapshot ? network.Snapshot.selectedMapId : null;
+        int index = FindCompatibleMapIndex(mapId);
+        if (index >= 0) return FormatMapLabel(compatibleMaps[index]);
+        if (compatibleMaps != null && compatibleMaps.Length > 0) return FormatMapLabel(compatibleMaps[0]);
+        return "无可用地图";
+    }
+    private static string FormatMapLabel(ArenaMapDefinition map)
+    {
+        if (map == null) return "默认竞技场";
+        return !string.IsNullOrWhiteSpace(map.DisplayName) ? map.DisplayName : map.name;
     }
     public void StartMatch() => network.StartMovementTest();
     public void Reconnect() => network.Reconnect();
@@ -148,11 +205,15 @@ public sealed class LanRoomUI : MonoBehaviour
         if (wardrobeButton != null) wardrobeButton.interactable = wardrobe != null && !network.MatchStarted;
         if (npcDifficultyButton != null)
             npcDifficultyButton.interactable = NetworkServer.active && network.HasSnapshot && !network.MatchStarted && network.Snapshot.fillNpcs;
+        var mapView = ResolveMapSelectView();
+        if (mapView != null && mapView.Button != null)
+            mapView.Button.interactable = NetworkServer.active && network.HasSnapshot && !network.MatchStarted && compatibleMaps != null && compatibleMaps.Length > 1;
 
         int navigationMask = (hostButton.interactable ? 1 : 0) | (joinButton.interactable ? 2 : 0) | (fillButton.interactable ? 4 : 0) |
             (startButton.interactable ? 8 : 0) | (reconnectButton.interactable ? 16 : 0) |
             (wardrobeButton != null && wardrobeButton.interactable ? 32 : 0) |
-            (npcDifficultyButton != null && npcDifficultyButton.interactable ? 64 : 0);
+            (npcDifficultyButton != null && npcDifficultyButton.interactable ? 64 : 0) |
+            (mapView != null && mapView.Button != null && mapView.Button.interactable ? 128 : 0);
         if (lastNavigationMask != navigationMask) { lastNavigationMask = navigationMask; GamepadNavigation.Configure(panel); }
 
         fillLabel.text = network.HasSnapshot && network.Snapshot.fillNpcs ? "空位补 NPC：开" : "空位补 NPC：关";
@@ -164,6 +225,8 @@ public sealed class LanRoomUI : MonoBehaviour
             npcDifficultyLabel.text = "AI 难度：" + NpcController.DifficultyName(diff) +
                 (network.HasSnapshot && !network.Snapshot.fillNpcs ? "（补位关）" : "");
         }
+        if (mapView != null && mapView.Label != null)
+            mapView.Label.text = "地图：" + ResolveSelectedMapDisplayName();
         if (!network.HasSnapshot)
         {
             SetSeatsText("尚未进入房间");
