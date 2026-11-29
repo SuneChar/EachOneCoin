@@ -875,6 +875,98 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator MovementQueue_ProcessesWithinBudgetAndAcknowledgesOnlyProcessedCommands()
+        {
+            var root = new GameObject("movement-budget-test");
+            Call(Character(1), "Teleport", CellToWorld(new GridPosition(4, 2)));
+            Physics.SyncTransforms();
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var inputType = Type.GetType("EachOneCoin.Networking.MovementInput, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("humans", Private).SetValue(net, (byte)2);
+                controllerType.GetField("connectedHumans", Private).SetValue(net, (byte)2);
+                object Input(uint seq, Vector2 direction)
+                {
+                    var value = Activator.CreateInstance(inputType);
+                    inputType.GetField("sequence").SetValue(value, seq);
+                    inputType.GetField("direction").SetValue(value, direction);
+                    inputType.GetField("deltaTime").SetValue(value, 0.02f);
+                    return value;
+                }
+                var receive = controllerType.GetMethod("ReceiveInput");
+                receive.Invoke(net, new[] { (object)1, Input(1u, Vector2.right) });
+                receive.Invoke(net, new[] { (object)1, Input(2u, Vector2.zero) });
+                var tick = controllerType.GetMethod("TickServerInputQueue", Private);
+                var processed = (uint[])controllerType.GetField("processedInputSequence", Private).GetValue(net);
+                tick.Invoke(net, new object[] { 1, true, 0.01f });
+                Assert.That(processed[1], Is.Zero, "Incomplete time budget must not acknowledge an input.");
+                tick.Invoke(net, new object[] { 1, true, 0.01f });
+                Assert.That(processed[1], Is.EqualTo(1u));
+                float movingSpeed = ((Vector3)Get(Character(1), "MovementVelocity")).magnitude;
+                Assert.That(movingSpeed, Is.GreaterThan(0f));
+                tick.Invoke(net, new object[] { 1, true, 0.02f });
+                Assert.That(processed[1], Is.EqualTo(2u));
+                Assert.That(((Vector3)Get(Character(1), "MovementVelocity")).magnitude, Is.LessThan(movingSpeed), "Release should decelerate, not necessarily stop instantly.");
+                for (uint seq = 3; seq <= 8; seq++)
+                {
+                    receive.Invoke(net, new[] { (object)1, Input(seq, Vector2.zero) });
+                    tick.Invoke(net, new object[] { 1, true, 0.02f });
+                }
+                Assert.That(((Vector3)Get(Character(1), "MovementVelocity")).magnitude, Is.LessThan(0.001f), "Sustained release must eventually stop the character.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator MovementQueue_InputTimeoutClearsPendingAndStopsMovement()
+        {
+            var root = new GameObject("movement-timeout-test");
+            Call(Character(1), "Teleport", CellToWorld(new GridPosition(4, 2)));
+            Physics.SyncTransforms();
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var inputType = Type.GetType("EachOneCoin.Networking.MovementInput, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("humans", Private).SetValue(net, (byte)2);
+                controllerType.GetField("connectedHumans", Private).SetValue(net, (byte)2);
+                var input = Activator.CreateInstance(inputType);
+                inputType.GetField("sequence").SetValue(input, 1u);
+                inputType.GetField("direction").SetValue(input, Vector2.right);
+                inputType.GetField("deltaTime").SetValue(input, 0.05f);
+                controllerType.GetMethod("ReceiveInput").Invoke(net, new[] { (object)1, input });
+                var tick = controllerType.GetMethod("TickServerInputQueue", Private);
+                tick.Invoke(net, new object[] { 1, true, 0.05f });
+                Assert.That(((Vector3)Get(Character(1), "MovementVelocity")).magnitude, Is.GreaterThan(0f));
+                inputType.GetField("sequence").SetValue(input, 2u);
+                controllerType.GetMethod("ReceiveInput").Invoke(net, new[] { (object)1, input });
+                ((float[])controllerType.GetField("inputTimes", Private).GetValue(net))[1] = Time.unscaledTime - 1f;
+                tick.Invoke(net, new object[] { 1, true, 0.1f });
+                var queues = (Array)controllerType.GetField("serverInputQueues", Private).GetValue(net);
+                Assert.That(((ICollection)queues.GetValue(1)).Count, Is.Zero);
+                Assert.That(((Vector3)Get(Character(1), "MovementVelocity")).magnitude, Is.LessThan(0.001f));
+                Assert.That(((uint[])controllerType.GetField("processedInputSequence", Private).GetValue(net))[1], Is.EqualTo(1u));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PredictedMovement_ReplayMatchesMovementWithoutPainting()
         {
             var character = Character(0);
