@@ -113,6 +113,8 @@ namespace EachOneCoin.Tests
             var rules = (MatchSystem)matchType.GetProperty("Rules").GetValue(match);
             var recorder = match.GetComponent(recorderType);
             Assert.That(recorder, Is.Not.Null);
+            var reasonType = Type.GetType("EachOneCoin.Gameplay.KnockoutReason, Assembly-CSharp", true);
+            matchType.GetMethod("SpawnCorpse").Invoke(match, new object[] { 0, new GridPosition(10, 10), Vector3.right, 2f, Enum.Parse(reasonType, "Swing") });
             rules.AdvanceTime(model.RemainingTime);
             yield return null;
             generatedPath = (string)recorderType.GetProperty("SavedPath").GetValue(recorder);
@@ -132,6 +134,10 @@ namespace EachOneCoin.Tests
             var player = match.GetComponent(playerType);
             Assert.That(player, Is.Not.Null);
             Assert.That((bool)playerType.GetField("failed", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player), Is.False);
+            yield return new WaitForSecondsRealtime(0.2f);
+            var corpseType = Type.GetType("EachOneCoin.Gameplay.CharacterCorpseView, Assembly-CSharp", true);
+            Assert.That(arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(corpseType, true)).Any(), Is.True,
+                "录像应还原尸体事件");
             playerType.GetMethod("TogglePause").Invoke(player, null);
             Assert.That(Time.timeScale, Is.EqualTo(0f));
             playerType.GetMethod("TogglePause").Invoke(player, null);

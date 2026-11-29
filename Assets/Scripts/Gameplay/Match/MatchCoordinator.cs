@@ -858,14 +858,24 @@ namespace EachOneCoin.Gameplay
         {
             if (IsReplay || characterCorpsePrefab == null || Characters == null || id < 0 || id >= Characters.Length || Characters[id] == null) return;
             Vector3 position = Grid != null ? Grid.CellToWorld(cell) : Characters[id].transform.position;
-            var corpse = Instantiate(characterCorpsePrefab, corpseRoot != null ? corpseRoot : transform.parent);
-            Color color = Grid != null ? Grid.PlayerColor(id) : Color.white;
-            corpse.Initialize(this, Color.Lerp(color, Color.black, 0.25f), position, direction, distance, corpseLifespan,
-                () => OnCorpseHitObstacle(id, reason));
-            if (id < knockoutCorpseTargets.Length) knockoutCorpseTargets[id] = corpse.transform;
+            CreateCorpse(id, position, direction, distance, () => OnCorpseHitObstacle(id, reason));
             if (IsNetworkMovementTest && Mirror.NetworkServer.active && NetworkController != null)
                 NetworkController.BroadcastCorpse(id, position, direction, distance, (byte)reason);
             if (Recorder != null) Recorder.RecordCorpse(id, position, direction, distance);
+        }
+
+        internal void SpawnReplayCorpse(int id, Vector3 position, Vector3 direction, float distance)
+        {
+            if (!IsReplay || characterCorpsePrefab == null || Characters == null || id < 0 || id >= Characters.Length || Characters[id] == null) return;
+            CreateCorpse(id, position, direction, distance, null);
+        }
+
+        private void CreateCorpse(int id, Vector3 position, Vector3 direction, float distance, System.Action onHitObstacle)
+        {
+            var corpse = Instantiate(characterCorpsePrefab, corpseRoot != null ? corpseRoot : transform.parent);
+            Color color = Grid != null ? Grid.PlayerColor(id) : Color.white;
+            corpse.Initialize(this, Color.Lerp(color, Color.black, 0.25f), position, direction, distance, corpseLifespan, onHitObstacle);
+            if (id < knockoutCorpseTargets.Length) knockoutCorpseTargets[id] = corpse.transform;
         }
 
         // A body stopped by a wall reads as a wall death, so the message follows the real cause.

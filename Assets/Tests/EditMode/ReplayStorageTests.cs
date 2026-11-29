@@ -190,6 +190,43 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Validate_CorpseEvent_AcceptsValidDataAndRejectsInvalidData()
+        {
+            object data = ValidData();
+            object evt = Activator.CreateInstance(eventType);
+            eventType.GetField("type").SetValue(evt, "corpse");
+            eventType.GetField("actor").SetValue(evt, 1);
+            eventType.GetField("charge").SetValue(evt, 2f);
+            Array events = Array.CreateInstance(eventType, 1);
+            events.SetValue(evt, 0);
+            dataType.GetField("events").SetValue(data, events);
+            Assert.That(Validate(data, Application.version), Is.True);
+            eventType.GetField("charge").SetValue(evt, float.NaN);
+            events.SetValue(evt, 0);
+            Assert.That(Validate(data, Application.version), Is.False);
+            eventType.GetField("charge").SetValue(evt, 2f);
+            eventType.GetField("actor").SetValue(evt, 4);
+            events.SetValue(evt, 0);
+            Assert.That(Validate(data, Application.version), Is.False);
+        }
+
+        [Test]
+        public void Validate_UnknownOrOutOfOrderEvent_Rejects()
+        {
+            object data = ValidData();
+            object evt = Activator.CreateInstance(eventType);
+            eventType.GetField("type").SetValue(evt, "unknown");
+            Array events = Array.CreateInstance(eventType, 1);
+            events.SetValue(evt, 0);
+            dataType.GetField("events").SetValue(data, events);
+            Assert.That(Validate(data, Application.version), Is.False);
+            eventType.GetField("type").SetValue(evt, "corpse");
+            eventType.GetField("time").SetValue(evt, 1f);
+            events.SetValue(evt, 0);
+            Assert.That(Validate(data, Application.version), Is.False);
+        }
+
+        [Test]
         public void Validate_NonFiniteFrameTime_Rejects()
         {
             object data = ValidData();

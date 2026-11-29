@@ -58,8 +58,11 @@ namespace EachOneCoin.Gameplay.Replay
                 int sequence = -1;
                 foreach (var item in data.events)
                 {
-                    if (!Finite(item.time) || item.time < 0f || item.time < eventTime || item.time > previous || item.sequence <= sequence || !Finite(item.direction) || (item.type != "attack" && item.type != "feed"))
+                    if (!Finite(item.time) || item.time < 0f || item.time < eventTime || item.time > previous || item.sequence <= sequence)
                     { error = "录像事件顺序无效"; break; }
+                    if (!Finite(item.direction) || (item.type != "attack" && item.type != "feed" && item.type != "corpse") ||
+                        (item.type == "corpse" && (item.actor < 0 || item.actor >= 4 || !Finite(item.charge) || item.charge < 0f)))
+                    { error = "录像事件数据无效"; break; }
                     eventTime = item.time;
                     sequence = item.sequence;
                 }
