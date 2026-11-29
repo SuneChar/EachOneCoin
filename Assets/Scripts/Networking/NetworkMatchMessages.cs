@@ -10,8 +10,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        // 6: correlates predicted swings with authoritative attack events and responses.
-        public const ushort Version = 6;
+        // 7: synchronizes human attack windup and charge presentation.
+        public const ushort Version = 7;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 

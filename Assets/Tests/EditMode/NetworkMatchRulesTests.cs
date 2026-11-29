@@ -114,6 +114,64 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void LanQr_JoinedClientHidesScannerButHostRetainsInvitation()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/LanRoomPanel.prefab");
+            Assert.That(prefab, Is.Not.Null);
+            var instance = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            instance.SetActive(false);
+            try
+            {
+                var type = Type.GetType("LanQrUI, Assembly-CSharp", true);
+                var ui = instance.GetComponent(type);
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                var image = (Component)type.GetField("image", flags).GetValue(ui);
+                var message = (Component)type.GetField("message", flags).GetValue(ui);
+                var scan = (Component)type.GetField("scanButton", flags).GetValue(ui);
+                var address = (Component)type.GetField("addressButton", flags).GetValue(ui);
+                var apply = type.GetMethod("ApplyState", flags);
+                image.gameObject.SetActive(true);
+                message.GetType().GetProperty("text").SetValue(message, "连接中");
+                apply.Invoke(ui, new object[] { false, false, true });
+                Assert.That(scan.gameObject.activeSelf, Is.False);
+                Assert.That(image.gameObject.activeSelf, Is.False);
+                Assert.That(message.GetType().GetProperty("text").GetValue(message), Is.EqualTo(string.Empty));
+                apply.Invoke(ui, new object[] { false, true, false });
+                Assert.That(scan.gameObject.activeSelf, Is.True, "Leaving the room restores scanning.");
+                type.GetField("displayingHost", flags).SetValue(ui, true);
+                image.gameObject.SetActive(true);
+                apply.Invoke(ui, new object[] { true, false, false });
+                Assert.That(image.gameObject.activeSelf, Is.True, "Host invitation remains visible.");
+                Assert.That(address.gameObject.activeSelf, Is.True);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(instance); }
+        }
+
+        [Test]
+        public void HumanAim_RejectsInvalidSequenceChargeAndDirection()
+        {
+            var controller = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+            var inputType = Type.GetType("EachOneCoin.Networking.HumanAimInput, Assembly-CSharp", true);
+            var validate = controller.GetMethod("IsValidHumanAim");
+            object Input(uint sequence, bool aiming, Vector3 direction, byte charge)
+            {
+                var value = Activator.CreateInstance(inputType);
+                inputType.GetField("sequence").SetValue(value, sequence);
+                inputType.GetField("aiming").SetValue(value, aiming);
+                inputType.GetField("direction").SetValue(value, direction);
+                inputType.GetField("charge").SetValue(value, charge);
+                return value;
+            }
+            Assert.That(validate.Invoke(null, new[] { Input(1, true, Vector3.right, 50) }), Is.EqualTo(true));
+            Assert.That(validate.Invoke(null, new[] { Input(2, false, Vector3.zero, 0) }), Is.EqualTo(true));
+            Assert.That(validate.Invoke(null, new[] { Input(0, true, Vector3.right, 50) }), Is.EqualTo(false));
+            Assert.That(validate.Invoke(null, new[] { Input(1, true, Vector3.zero, 50) }), Is.EqualTo(false));
+            Assert.That(validate.Invoke(null, new[] { Input(1, true, Vector3.right * 3f, 50) }), Is.EqualTo(false));
+            Assert.That(validate.Invoke(null, new[] { Input(1, true, new Vector3(float.NaN, 0f, 1f), 50) }), Is.EqualTo(false));
+            Assert.That(validate.Invoke(null, new[] { Input(1, true, Vector3.right, 101) }), Is.EqualTo(false));
+        }
+
+        [Test]
         public void MovementInput_RejectsInvalidAndDuplicateCommands_AndBoundsQueue()
         {
             var root = new GameObject("movement-input-test");

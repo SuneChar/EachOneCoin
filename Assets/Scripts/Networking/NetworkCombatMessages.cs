@@ -4,6 +4,8 @@ using UnityEngine;
 namespace EachOneCoin.Networking
 {
     public struct AttackRequest : NetworkMessage { public uint sequence; public Vector3 direction; public float charge; }
+    // Presentation only. The server identifies the player from the connection.
+    public struct HumanAimInput : NetworkMessage { public uint sequence; public bool aiming; public Vector3 direction; public byte charge; }
     public struct AttackEvent : NetworkMessage { public byte slot; public uint requestSequence; public Vector3 direction; public float charge; }
     public struct AttackResponse : NetworkMessage { public uint sequence; public bool accepted; }
     public struct DamageEvent : NetworkMessage { public byte slot; public byte kind; }
@@ -21,6 +23,9 @@ namespace EachOneCoin.Networking
         public Vector3 npcWindupDirection;
         // 0-100 percent of the NPC windup charge, used to mirror the server's charge feedback.
         public byte npcWindupCharge;
+        public bool humanAiming;
+        public Vector3 humanAimDirection;
+        public byte humanAimCharge;
     }
     public struct CombatStateMessage : NetworkMessage
     {
