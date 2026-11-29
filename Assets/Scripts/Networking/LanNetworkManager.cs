@@ -349,8 +349,9 @@ namespace EachOneCoin.Networking
             NetworkClient.RegisterHandler<RoomSnapshot>(message => { Snapshot = message; HasSnapshot = true; });
             NetworkClient.RegisterHandler<MatchRulesMessage>(message =>
             {
+                Debug.Log("[LAN] 客户端收到对局规则，开始校验。");
                 var controller = FindObjectOfType<NetworkMatchController>();
-                if (controller == null || !controller.ReceiveAuthoritativeRules(message)) { RejectLocalRules(); return; }
+                if (controller == null || !controller.ReceiveAuthoritativeRules(message)) { Debug.LogWarning("[LAN] 客户端规则校验失败：控制器缺失或规则、地图不匹配。"); RejectLocalRules(); return; }
                 NetworkClient.Send(new MatchRulesAcknowledged { protocolVersion = message.protocolVersion, coinsToWin = message.coinsToWin, durationSeconds = message.durationSeconds, mapFingerprint = message.mapFingerprint });
             });
             NetworkClient.RegisterHandler<MatchRulesRejected>(_ => RejectLocalRules());
@@ -439,6 +440,7 @@ namespace EachOneCoin.Networking
         public override void OnServerDisconnect(NetworkConnectionToClient conn)
         {
             int slot = ServerSlot(conn.connectionId);
+            Debug.LogWarning($"[LAN] 服务端连接断开：席位={slot}，对局已开始={MatchStarted}，玩法已启动={MovementRunning}。");
             bool voluntary = voluntaryLeaving.Remove(conn.connectionId);
             returnedConnections.Remove(conn.connectionId);
             movementReady.Remove(conn.connectionId); pendingRules.Remove(conn.connectionId); reconnecting.Remove(conn.connectionId);
@@ -471,11 +473,12 @@ namespace EachOneCoin.Networking
 
         public override void OnClientDisconnect()
         {
+            Debug.LogWarning($"[LAN] 客户端断开：场景={SceneManager.GetActiveScene().name}，主动离开={leaving}，状态={Status}。");
             if (replayTransfer != null) replayTransfer.ResetReceive();
             HasSnapshot = false;
             if (!leaving)
             {
-                if (!Status.StartsWith("重连已失效") && !Status.StartsWith("房间已满") && !Status.StartsWith("房主已结束") && !Status.StartsWith("旧连接尚未释放"))
+                if (!Status.StartsWith("连接失败") && !Status.StartsWith("联机规则") && !Status.StartsWith("重连已失效") && !Status.StartsWith("房间已满") && !Status.StartsWith("房主已结束") && !Status.StartsWith("旧连接尚未释放"))
                     Status = HasRecoverySession ? "连接已断开，可尝试重连" : "连接已断开，房间可能已关闭或已满";
                 if (SceneManager.GetActiveScene().name == "ArenaScene") StartCoroutine(ReturnToMenu());
             }
@@ -483,6 +486,7 @@ namespace EachOneCoin.Networking
 
         public override void OnClientError(TransportError error, string reason)
         {
+            Debug.LogWarning($"[LAN] 客户端传输错误：{error}，场景={SceneManager.GetActiveScene().name}，主动离开={leaving}。");
             if (!leaving) Status = "连接失败：" + error + "（请检查地址及防火墙）";
         }
 
@@ -538,6 +542,7 @@ namespace EachOneCoin.Networking
             if (!NetworkServer.active || room == null || MatchStarted) return;
             foreach (var conn in NetworkServer.connections.Values)
                 if (!conn.isAuthenticated) { Status = "有连接正在验证，请稍后开始"; return; }
+            Debug.Log("[LAN] 房主开始切换竞技场场景。");
             MatchStarted = true;
             MovementRunning = false;
             movementReady.Clear();
@@ -549,6 +554,7 @@ namespace EachOneCoin.Networking
         public override void OnClientSceneChanged()
         {
             base.OnClientSceneChanged();
+            Debug.Log($"[LAN] 客户端场景切换完成：{SceneManager.GetActiveScene().name}，已连接={NetworkClient.isConnected}，房间快照={HasSnapshot}。");
             if (SceneManager.GetActiveScene().name == "ArenaScene") StartCoroutine(SendReadyWhenInitialized());
             else if (SceneManager.GetActiveScene().name == "BootScene")
             {
@@ -563,10 +569,12 @@ namespace EachOneCoin.Networking
             while (FindObjectOfType<NetworkMatchController>() == null && Time.realtimeSinceStartup < deadline) yield return null;
             if (!NetworkClient.isConnected || FindObjectOfType<NetworkMatchController>() == null)
             {
+                Debug.LogWarning($"[LAN] 客户端等待竞技场初始化失败：已连接={NetworkClient.isConnected}，控制器存在={FindObjectOfType<NetworkMatchController>() != null}。");
                 if (NetworkClient.active) ExitMovementTest();
                 yield break;
             }
 
+            Debug.Log("[LAN] 客户端竞技场初始化完成，发送 MovementReady。");
             NetworkClient.Send(new MovementReady { protocolVersion = MatchRulesProtocol.Version });
             deadline = Time.realtimeSinceStartup + 15f;
             while (NetworkClient.isConnected && Time.realtimeSinceStartup < deadline)
@@ -613,6 +621,7 @@ namespace EachOneCoin.Networking
         {
             int slot = ServerSlot(conn.connectionId);
             if (!MatchStarted || slot < 0 || (MovementRunning && !reconnecting.Contains(conn.connectionId))) return;
+            Debug.Log($"[LAN] 服务端收到准备消息：席位={slot}，协议匹配={message.protocolVersion == MatchRulesProtocol.Version}。");
             if (message.protocolVersion != MatchRulesProtocol.Version) { RejectRules(conn); return; }
             if (reconnecting.Contains(conn.connectionId) && room.IsReclaimExpired(slot, Time.realtimeSinceStartupAsDouble))
             {
@@ -634,6 +643,7 @@ namespace EachOneCoin.Networking
         private void OnMatchRulesAcknowledged(NetworkConnectionToClient conn, MatchRulesAcknowledged message)
         {
             if (!MatchStarted || !pendingRules.IsPending(conn.connectionId)) return;
+            Debug.Log($"[LAN] 服务端收到规则确认：席位={ServerSlot(conn.connectionId)}。");
             if (!pendingRules.Confirm(conn.connectionId, message)) { RejectRules(conn); return; }
             CompleteMovementReady(conn);
         }
@@ -686,6 +696,7 @@ namespace EachOneCoin.Networking
             byte mask = 0;
             for (int i = 0; i < RoomState.Capacity; i++) if (room.IsOccupied(i)) mask |= (byte)(1 << i);
             MatchOccupied = mask; MatchFillNpcs = room.FillEmptyWithNpcs; MovementRunning = true;
+            Debug.Log($"[LAN] 所有已连接玩家就绪，开始对局：席位掩码={mask}。");
             var controller = FindObjectOfType<NetworkMatchController>();
             if (controller != null)
             {

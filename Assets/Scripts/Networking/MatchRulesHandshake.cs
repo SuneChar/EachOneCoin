@@ -8,7 +8,8 @@ namespace EachOneCoin.Networking
 
         public bool Offer(int connectionId, MatchRulesMessage rules)
         {
-            if (connectionId < 0 || !MatchRulesProtocol.IsValid(rules)) return false;
+            // Transport connection IDs are opaque signed integers (KCP hashes endpoints).
+            if (!MatchRulesProtocol.IsValid(rules)) return false;
             pending[connectionId] = rules;
             return true;
         }

@@ -196,6 +196,7 @@ namespace EachOneCoin.Gameplay
             Replay.ReplaySelection.PendingMap = null;
             IsReplay = replay != null;
             IsNetworkMovementTest = !IsReplay && network != null && Mirror.NetworkClient.active && network.HasSnapshot;
+            Debug.Log($"[LAN] 竞技场初始化：录像={IsReplay}，客户端活动={Mirror.NetworkClient.active}，房间快照={(network != null && network.HasSnapshot)}，联机对局={IsNetworkMovementTest}。");
             if (!IsReplay && !IsNetworkMovementTest && ArenaMapSelection.Selected != null)
             {
                 mapDefinition = ArenaMapSelection.Selected;

@@ -69,6 +69,23 @@ namespace EachOneCoin.Tests
             Assert.That(matches.Invoke(null, new[] { rules, otherMap }), Is.EqualTo(false));
         }
 
+        [TestCase(-1)]
+        [TestCase(-391144544)]
+        [TestCase(int.MinValue)]
+        [TestCase(0)]
+        [TestCase(7)]
+        public void Handshake_AcceptsOpaqueSignedConnectionIds(int connectionId)
+        {
+            var type = Type.GetType("EachOneCoin.Networking.MatchRulesHandshake, Assembly-CSharp", true);
+            var handshake = Activator.CreateInstance(type);
+            var rules = Message(rulesType, 2, 6, 120f);
+            var acknowledgement = Message(acknowledgementType, 2, 6, 120f);
+            Assert.That(type.GetMethod("Offer").Invoke(handshake, new[] { (object)connectionId, rules }), Is.EqualTo(true));
+            Assert.That(type.GetMethod("IsPending").Invoke(handshake, new object[] { connectionId }), Is.EqualTo(true));
+            Assert.That(type.GetMethod("Confirm").Invoke(handshake, new[] { (object)connectionId, acknowledgement }), Is.EqualTo(true));
+            Assert.That(type.GetMethod("IsPending").Invoke(handshake, new object[] { connectionId }), Is.EqualTo(false));
+        }
+
         [Test]
         public void Handshake_RequiresMatchingOfferAndFreshConfirmationForReconnect()
         {

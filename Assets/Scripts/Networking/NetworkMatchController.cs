@@ -122,12 +122,15 @@ namespace EachOneCoin.Networking
 
         public bool ReceiveAuthoritativeRules(MatchRulesMessage rules)
         {
-            if (!MatchRulesProtocol.IsValid(rules) || match == null || match.MapDefinition == null ||
-                !string.Equals(rules.mapFingerprint, ArenaMapFingerprint.Compute(match.MapDefinition), System.StringComparison.Ordinal)) return false;
+            if (!MatchRulesProtocol.IsValid(rules)) { Debug.LogWarning("[LAN] 房主规则或协议版本无效。"); return false; }
+            if (match == null || match.MapDefinition == null) { Debug.LogWarning("[LAN] 客户端对局或地图未初始化。"); return false; }
+            if (!string.Equals(rules.mapFingerprint, ArenaMapFingerprint.Compute(match.MapDefinition), System.StringComparison.Ordinal))
+            { Debug.LogWarning("[LAN] 房主与客户端地图指纹不一致。"); return false; }
             if (hasAuthoritativeRules)
                 return authoritativeRules.protocolVersion == rules.protocolVersion && authoritativeRules.coinsToWin == rules.coinsToWin &&
                     authoritativeRules.durationSeconds == rules.durationSeconds && authoritativeRules.mapFingerprint == rules.mapFingerprint;
-            if (NetworkServer.active || started || !match.ApplyAuthoritativeRulesBeforeStart(rules.coinsToWin, rules.durationSeconds)) return false;
+            if (NetworkServer.active || started || !match.ApplyAuthoritativeRulesBeforeStart(rules.coinsToWin, rules.durationSeconds))
+            { Debug.LogWarning($"[LAN] 客户端无法应用规则：服务端活动={NetworkServer.active}，对局已启动={started}。"); return false; }
             authoritativeRules = rules;
             hasAuthoritativeRules = true;
             return true;
