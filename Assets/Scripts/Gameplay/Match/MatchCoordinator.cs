@@ -32,7 +32,6 @@ namespace EachOneCoin.Gameplay
         [SerializeField, Min(0f)] private float obstacleKnockbackDistance = 0.6f;
         [SerializeField, Min(0.01f)] private float obstacleKnockbackSeconds = 0.18f;
         [SerializeField] private bool hideHealthBarOnViewTarget = false;
-        private bool isCustomSinglePlayerMap;
         private readonly Collider[] overlap = new Collider[64];
         public MatchModel Model { get; private set; }
         public ArenaGridView Grid => grid;
@@ -112,9 +111,9 @@ namespace EachOneCoin.Gameplay
         public void BeginReplayRecording(bool network, System.Action<string> onSaved = null)
         {
             if (Recorder != null) return;
-            if (isCustomSinglePlayerMap || !ArenaMapFingerprint.IsFixedProtocolCompatible(mapDefinition))
+            if (!Replay.ReplayStorage.IsMapSupported(mapDefinition, out string mapError))
             {
-                Debug.LogWarning("自定义地图暂不支持录像，已跳过录像录制。", this);
+                Debug.LogWarning("当前地图无法录制：" + mapError, this);
                 return;
             }
             Recorder = gameObject.AddComponent<Replay.ReplayRecorder>();
@@ -192,12 +191,13 @@ namespace EachOneCoin.Gameplay
         {
             var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
             var replay = Replay.ReplaySelection.Pending;
+            var replayMap = Replay.ReplaySelection.PendingMap;
             Replay.ReplaySelection.Pending = null;
+            Replay.ReplaySelection.PendingMap = null;
             IsReplay = replay != null;
             IsNetworkMovementTest = !IsReplay && network != null && Mirror.NetworkClient.active && network.HasSnapshot;
             if (!IsReplay && !IsNetworkMovementTest && ArenaMapSelection.Selected != null)
             {
-                isCustomSinglePlayerMap = ArenaMapSelection.Selected != mapDefinition;
                 mapDefinition = ArenaMapSelection.Selected;
             }
             if (IsNetworkMovementTest && !ArenaMapFingerprint.IsFixedProtocolCompatible(mapDefinition))
@@ -207,6 +207,7 @@ namespace EachOneCoin.Gameplay
                 network.RejectUnsupportedMap();
                 return;
             }
+            if (IsReplay) mapDefinition = replayMap;
             if (IsReplay && !Replay.ReplayStorage.MatchesMap(replay, mapDefinition, out string replayMapError))
             {
                 Debug.LogWarning("无法播放录像：" + replayMapError, this);

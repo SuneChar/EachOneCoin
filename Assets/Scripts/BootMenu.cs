@@ -41,6 +41,7 @@ public class BootMenu : MonoBehaviour
     [SerializeField] private EachOneCoin.Gameplay.ArenaMapCatalog mapCatalog;
     [SerializeField] private EachOneCoin.Gameplay.ArenaMapDefinition replayMap;
     public EachOneCoin.Gameplay.ArenaMapDefinition ReplayMap => replayMap;
+    public EachOneCoin.Gameplay.ArenaMapDefinition[] ReplayMaps => singlePlayerMaps;
     private EachOneCoin.Gameplay.ArenaMapDefinition[] singlePlayerMaps => mapCatalog != null ? mapCatalog.Maps : null;
     [SerializeField] private TMP_Text mapNameText;
     [SerializeField] private Button previousMapButton;

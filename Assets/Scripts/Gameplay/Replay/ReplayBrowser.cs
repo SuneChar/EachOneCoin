@@ -73,11 +73,12 @@ namespace EachOneCoin.Gameplay.Replay
                 rows[i].gameObject.SetActive(exists);
                 if (!exists) continue;
                 bool valid = ReplayStorage.TryLoad(paths[index], out var data, out var error);
-                if (valid) valid = ReplayStorage.MatchesMap(data, menu.ReplayMap, out error);
+                ArenaMapDefinition map = null;
+                if (valid) valid = ReplayStorage.TryResolveMap(data, menu.ReplayMaps, out map, out error);
                 rows[i].interactable = valid;
                 string recorded = valid && DateTime.TryParse(data.recordedUtc, out var time) ? time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "";
                 rows[i].GetComponentInChildren<TMP_Text>().text = valid
-                    ? $"{recorded}   {(data.networkMatch ? "局域网" : "单机")}"
+                    ? $"{recorded}   {(data.networkMatch ? "局域网" : "单机")}   {map.DisplayName}"
                     : Path.GetFileName(paths[index]) + "  " + error;
             }
             GamepadNavigation.Configure(panel);
@@ -86,8 +87,9 @@ namespace EachOneCoin.Gameplay.Replay
         private void Select(int row)
         {
             int index = page * PageSize + row;
-            if (index < 0 || index >= paths.Length || !ReplayStorage.TryLoad(paths[index], out var data, out _) || !ReplayStorage.MatchesMap(data, menu.ReplayMap, out _)) return;
+            if (index < 0 || index >= paths.Length || !ReplayStorage.TryLoad(paths[index], out var data, out _) || !ReplayStorage.TryResolveMap(data, menu.ReplayMaps, out var map, out _)) return;
             ReplaySelection.Pending = data;
+            ReplaySelection.PendingMap = map;
             SceneManager.LoadScene("ArenaScene");
         }
     }

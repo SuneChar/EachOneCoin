@@ -129,6 +129,67 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void ResolveMap_FindsFingerprintAndRejectsMissingOrAmbiguousMaps()
+        {
+            var mapType = Type.GetType("EachOneCoin.Gameplay.ArenaMapDefinition, Assembly-CSharp", true);
+            var original = AssetDatabase.LoadAssetAtPath("Assets/Data/Maps/DefaultArenaMap.asset", mapType);
+            var copy = UnityEngine.Object.Instantiate(original);
+            try
+            {
+                var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+                object data = ValidData();
+                dataType.GetField("mapFingerprint").SetValue(data, fingerprint.Invoke(null, new object[] { original }));
+                var resolve = storageType.GetMethod("TryResolveMap");
+                var maps = Array.CreateInstance(mapType, 1);
+                maps.SetValue(original, 0);
+                object[] args = { data, maps, null, null };
+                Assert.That(resolve.Invoke(null, args), Is.EqualTo(true), args[3] as string);
+                Assert.That(args[2], Is.EqualTo(original));
+                args = new object[] { data, Array.CreateInstance(mapType, 0), null, null };
+                Assert.That(resolve.Invoke(null, args), Is.EqualTo(false));
+                maps = Array.CreateInstance(mapType, 2);
+                maps.SetValue(original, 0); maps.SetValue(copy, 1);
+                args = new object[] { data, maps, null, null };
+                Assert.That(resolve.Invoke(null, args), Is.EqualTo(false));
+                Assert.That((string)args[3], Does.Contain("多个"));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(copy); }
+        }
+
+        [Test]
+        public void MatchesMap_ValidNonFlatMap_IsSupportedForReplay()
+        {
+            var mapType = Type.GetType("EachOneCoin.Gameplay.ArenaMapDefinition, Assembly-CSharp", true);
+            var original = AssetDatabase.LoadAssetAtPath("Assets/Data/Maps/DefaultArenaMap.asset", mapType);
+            var map = UnityEngine.Object.Instantiate(original);
+            try
+            {
+                var so = new SerializedObject(map);
+                var cells = so.FindProperty("cells");
+                bool changed = false;
+                var validator = Type.GetType("EachOneCoin.Gameplay.ArenaMapValidator, Assembly-CSharp", true).GetMethod("TryValidate");
+                for (int i = 0; i < cells.arraySize; i++)
+                {
+                    var terrain = cells.GetArrayElementAtIndex(i).FindPropertyRelative("terrain");
+                    int previous = terrain.enumValueIndex;
+                    terrain.enumValueIndex = 1; // Hole
+                    so.ApplyModifiedPropertiesWithoutUndo();
+                    object[] validation = { map, null };
+                    if ((bool)validator.Invoke(null, validation)) { changed = true; break; }
+                    so.Update(); terrain = cells.GetArrayElementAtIndex(i).FindPropertyRelative("terrain"); terrain.enumValueIndex = previous;
+                    so.ApplyModifiedPropertiesWithoutUndo(); so.Update();
+                }
+                Assert.That(changed, Is.True);
+                object data = ValidData();
+                var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+                dataType.GetField("mapFingerprint").SetValue(data, fingerprint.Invoke(null, new object[] { map }));
+                object[] args = { data, map, null };
+                Assert.That(storageType.GetMethod("MatchesMap").Invoke(null, args), Is.EqualTo(true), args[2] as string);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(map); }
+        }
+
+        [Test]
         public void Validate_NonFiniteFrameTime_Rejects()
         {
             object data = ValidData();

@@ -67,16 +67,47 @@ namespace EachOneCoin.Gameplay.Replay
             return error == null;
         }
 
+        public static bool IsMapSupported(ArenaMapDefinition map, out string error)
+        {
+            if (!ArenaMapValidator.TryValidate(map, out error)) return false;
+            if (map.Width != ArenaGridView.Size || map.Height != ArenaGridView.Size)
+            { error = "录像目前只支持 21×21 地图"; return false; }
+            int patrols = 0, spikes = 0;
+            foreach (var item in map.Objects)
+            {
+                patrols += item.prefab.GetComponentsInChildren<LinearPatrolObstacle>(true).Length;
+                spikes += item.prefab.GetComponentsInChildren<TimedSpikeTrap>(true).Length;
+            }
+            if (patrols > 256 || spikes > 256) { error = "地图动态障碍过多，无法录制"; return false; }
+            return true;
+        }
+
+        public static bool TryResolveMap(ReplayData data, ArenaMapDefinition[] maps, out ArenaMapDefinition map, out string error)
+        {
+            map = null;
+            if (data == null || data.formatVersion != ReplayData.CurrentFormat || !ValidFingerprint(data.mapFingerprint))
+            { error = "录像缺少有效地图校验信息"; return false; }
+            if (maps != null) foreach (var candidate in maps)
+            {
+                if (candidate == null || !IsMapSupported(candidate, out _) ||
+                    !string.Equals(data.mapFingerprint, ArenaMapFingerprint.Compute(candidate), StringComparison.Ordinal)) continue;
+                if (map != null && map != candidate)
+                { map = null; error = "录像地图匹配到多个资源"; return false; }
+                map = candidate;
+            }
+            if (map == null) { error = "录像地图缺失、已更改或不受支持"; return false; }
+            error = null;
+            return true;
+        }
+
         public static bool MatchesMap(ReplayData data, ArenaMapDefinition map, out string error)
         {
             error = null;
             if (data == null || data.formatVersion != ReplayData.CurrentFormat || !ValidFingerprint(data.mapFingerprint))
             { error = "录像缺少有效地图校验信息"; return false; }
-            if (map == null) { error = "默认地图未配置"; return false; }
-            if (!ArenaMapValidator.TryValidate(map, out error)) return false;
-            if (!ArenaMapFingerprint.IsFixedProtocolCompatible(map)) { error = "当前地图不受录像格式支持"; return false; }
+            if (!IsMapSupported(map, out error)) return false;
             if (!string.Equals(data.mapFingerprint, ArenaMapFingerprint.Compute(map), StringComparison.Ordinal))
-            { error = "录像地图与当前默认地图不一致"; return false; }
+            { error = "录像地图与所选地图不一致"; return false; }
             return true;
         }
 
