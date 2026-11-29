@@ -793,7 +793,7 @@ namespace EachOneCoin.Gameplay
         {
             if (collider == null) return false;
             var spike = collider.GetComponentInParent<TimedSpikeTrap>();
-            if (spike != null && !spike.IsActive) return false;
+            if (spike != null && !spike.DangerActive) return false;
             return collider.GetComponentInParent<LethalContact>() != null || collider.GetComponentInParent<LethalObstacle>() != null || spike != null;
         }
 

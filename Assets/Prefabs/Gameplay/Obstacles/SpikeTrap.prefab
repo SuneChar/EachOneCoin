@@ -283,9 +283,14 @@ MonoBehaviour:
   hiddenDuration: 2
   initiallyVisible: 1
   spikes: {fileID: 4461529325969560570}
-  transitionDuration: 0.25
-  raisedOffset: 0.15
-  retractedOffset: 0.02
+  transitionDuration: 0.3
+  raisedOffset: 0.085
+  retractedOffset: -0.06
+  raisedLengthScale: 1.765
+  retractedLengthScale: 1
+  extendedTint: {r: 1, g: 0.23, b: 0.19, a: 1}
+  retractedTint: {r: 1, g: 1, b: 1, a: 1}
+  dangerExtensionFraction: 0.6
 --- !u!1 &6978272800113456694
 GameObject:
   m_ObjectHideFlags: 0
@@ -441,8 +446,9 @@ MonoBehaviour:
   progress: {fileID: 3811014698572812382}
   size: {x: 0.9, y: 0.9}
   cornerRadius: 0.12
-  activeColor: {r: 1, g: 0.3, b: 0.15, a: 1}
-  inactiveColor: {r: 1, g: 0.8, b: 0.15, a: 1}
+  activeColor: {r: 1, g: 0.23, b: 0.19, a: 1}
+  inactiveColor: {r: 0.341, g: 0.78, b: 0.757, a: 1}
+  activeProgressColor: {r: 1, g: 0.55, b: 0.42, a: 1}
 --- !u!1001 &1457948126732934703
 PrefabInstance:
   m_ObjectHideFlags: 0
