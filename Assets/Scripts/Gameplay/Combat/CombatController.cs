@@ -110,6 +110,16 @@ namespace EachOneCoin.Gameplay
 
         public bool CanAttack(int attacker) => match != null && attacker >= 0 && attacker < cooldowns.Length && match.Model.Status == MatchStatus.Playing && match.Model.Participants[attacker].Status == ParticipantStatus.Active && cooldowns[attacker] <= 0f && (!match.IsNetworkMovementTest || (Mirror.NetworkServer.active && match.NetworkController.IsSlotActive(attacker)));
 
+        public string AttackUnavailableReason(int attacker)
+        {
+            if (match == null || match.Model == null || match.Model.Status != MatchStatus.Playing) return "match_not_playing";
+            if (attacker < 0 || attacker >= match.Characters.Length) return "invalid_attacker";
+            if (match.Model.Participants[attacker].Status != ParticipantStatus.Active) return "participant_inactive";
+            if (cooldowns[attacker] > 0f) return "cooldown";
+            if (match.IsNetworkMovementTest && !match.NetworkController.IsSlotActive(attacker)) return "slot_inactive";
+            return "invalid_aim_or_state";
+        }
+
         public void Attack(int attacker, Vector3 aimDirection) => TrySwing(attacker, aimDirection, 1f);
 
         // Callers that do not track charge (legacy replays, other scripts) keep the old full-force swing.
@@ -141,16 +151,30 @@ namespace EachOneCoin.Gameplay
             float knockback = KnockbackDistanceFor(charge);
             for (int target = 0; target < match.Characters.Length; target++)
             {
-                if (target == attacker || match.Model.Participants[target].Status != ParticipantStatus.Active || (match.IsNetworkMovementTest && !match.NetworkController.IsSlotActive(target))) continue;
+                if (target == attacker) continue;
+                if (match.Model.Participants[target].Status != ParticipantStatus.Active || (match.IsNetworkMovementTest && !match.NetworkController.IsSlotActive(target)))
+                {
+                    if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
+                        match.NetworkController.LogServerAttackTarget(attacker, requestSequence, target, origin, aimDirection, match.Characters[target].transform.position, "inactive");
+                    continue;
+                }
                 Vector3 direction = match.Characters[target].transform.position - origin;
                 direction.y = 0f;
-                if (!IsWithinAttack(direction, aimDirection, AttackRange, AttackAngle)) continue;
+                if (!IsWithinAttack(direction, aimDirection, AttackRange, AttackAngle))
+                {
+                    if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
+                        match.NetworkController.LogServerAttackTarget(attacker, requestSequence, target, origin, aimDirection, match.Characters[target].transform.position,
+                            direction.sqrMagnitude > AttackRange * AttackRange + 0.000001f ? "out_of_range" : "outside_angle");
+                    continue;
+                }
                 if (direction.sqrMagnitude < 0.000001f) direction = aimDirection;
                 // Any connect rewards the attacker with a burst of speed that scales with the charge.
                 if (hitSpeedBonusSeconds > 0f) attackerCharacter.ApplySpeedModifier(HitSpeedBonusFor(charge), hitSpeedBonusSeconds);
                 // Only a fully charged swing damages; a lighter swing just shoves the target away.
                 if (!fullCharge)
                 {
+                    if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
+                        match.NetworkController.LogServerAttackTarget(attacker, requestSequence, target, origin, aimDirection, match.Characters[target].transform.position, "light_hit_no_damage");
                     match.Characters[target].StartAttackKnockback(direction.normalized * knockback, Mathf.Max(0.01f, attackKnockbackSeconds));
                     match.Npcs.ResetPath(target);
                     match.NotifyAttackHit(target);
@@ -158,7 +182,14 @@ namespace EachOneCoin.Gameplay
                     attackerCharacter.PlaySwingImpact(charge);
                     continue;
                 }
-                if (!match.Rules.TryDamage(target, Mathf.Max(1, damage), Mathf.Max(0, droppedCoins), out int dropped)) continue;
+                if (!match.Rules.TryDamage(target, Mathf.Max(1, damage), Mathf.Max(0, droppedCoins), out int dropped))
+                {
+                    if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
+                        match.NetworkController.LogServerAttackTarget(attacker, requestSequence, target, origin, aimDirection, match.Characters[target].transform.position, "damage_rejected");
+                    continue;
+                }
+                if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
+                    match.NetworkController.LogServerAttackTarget(attacker, requestSequence, target, origin, aimDirection, match.Characters[target].transform.position, "full_hit_damage");
                 bool knockedOut = match.Model.Participants[target].Status == ParticipantStatus.Respawning;
                 match.NotifyAttackHit(attacker, target, dropped, knockedOut);
                 attackerCharacter.PlaySwingImpact(charge);

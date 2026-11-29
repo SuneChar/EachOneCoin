@@ -71,6 +71,7 @@ namespace EachOneCoin.Gameplay
         private bool lastUpcomingWarning;
         private int lastUpcomingMine = int.MaxValue;
         private bool networkMenuOpen;
+        private float nextNetworkLatencyUpdate;
         private bool heartsInitialized;
         private bool staminaBarInitialized;
         private bool minimapInitialized;
@@ -663,7 +664,11 @@ namespace EachOneCoin.Gameplay
         {
             var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
             var state = match.NetworkController;
-            if (network == null || state == null || network.LocalSlot < 0 || network.LocalSlot >= 4) return;
+            if (network == null || state == null || network.LocalSlot < 0 || network.LocalSlot >= 4)
+            {
+                if (clockAndMineView != null) clockAndMineView.SetNetworkLatency(false, false, false, 0d);
+                return;
+            }
             if (Application.isFocused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause)) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.Escape)) || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.JoystickButton1))))
             {
                 if (settingsOpen) CloseSettings();
@@ -681,6 +686,11 @@ namespace EachOneCoin.Gameplay
                 RefreshPanels();
             }
             EnsureHudViews(true);
+            if (clockAndMineView != null && Time.unscaledTime >= nextNetworkLatencyUpdate)
+            {
+                nextNetworkLatencyUpdate = Time.unscaledTime + 0.5f;
+                clockAndMineView.SetNetworkLatency(Mirror.NetworkServer.active, Mirror.NetworkClient.isConnected, network.ClientResuming, Mirror.NetworkTime.rtt);
+            }
             HandleMinimapToggleInput();
 
             int focusSlot = ResolveObservedHudSlot(slot, state.IsSpectating, state.SpectateSlot);

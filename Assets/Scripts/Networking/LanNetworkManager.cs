@@ -324,7 +324,10 @@ namespace EachOneCoin.Networking
             NetworkServer.RegisterHandler<AttackRequest>((conn, msg) =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
-                bool accepted = MovementRunning && IsGameplayReady(conn) && controller != null && controller.ReceiveAttack(ServerSlot(conn.connectionId), msg);
+                bool ready = MovementRunning && IsGameplayReady(conn) && controller != null;
+                bool accepted = ready && controller.ReceiveAttack(ServerSlot(conn.connectionId), msg);
+                if (!ready && controller != null && controller.AttackDiagnosticsEnabled)
+                    Debug.Log($"[LAN Attack] side=server phase=request slot={ServerSlot(conn.connectionId)} seq={msg.sequence} accepted=false reason=not_ready", controller);
                 conn.Send(new AttackResponse { sequence = msg.sequence, accepted = accepted });
             });
             NetworkServer.RegisterHandler<MovementInput>((conn, msg) =>

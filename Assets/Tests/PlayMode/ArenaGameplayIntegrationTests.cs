@@ -346,6 +346,37 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator AttackDiagnostics_RecordsCorrelatedClientAndServerTargetOnlyWhenEnabled()
+        {
+            var root = new GameObject("attack-diagnostics-test");
+            root.SetActive(false);
+            var captured = new System.Collections.Generic.List<string>();
+            Application.LogCallback callback = (condition, trace, type) => { if (condition.StartsWith("[LAN Attack]")) captured.Add(condition); };
+            Application.logMessageReceived += callback;
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                var serverLog = controllerType.GetMethod("LogServerAttackTarget");
+                object[] serverArgs = { 0, 7u, 1, Vector3.zero, Vector3.right, Vector3.right, "light_hit_no_damage" };
+                serverLog.Invoke(net, serverArgs);
+                Assert.That(captured, Is.Empty);
+                controllerType.GetField("attackDiagnostics", Private).SetValue(net, true);
+                controllerType.GetMethod("LogClientAttack", Private).Invoke(net, new object[] { 0, 7u, Vector3.right, 0.5f });
+                serverLog.Invoke(net, serverArgs);
+                Assert.That(captured.Exists(s => s.Contains("side=client phase=release") && s.Contains("seq=7")), Is.True);
+                Assert.That(captured.Exists(s => s.Contains("side=client phase=target") && s.Contains("target=1")), Is.True);
+                Assert.That(captured.Exists(s => s.Contains("side=server phase=target") && s.Contains("seq=7") && s.Contains("outcome=light_hit_no_damage")), Is.True);
+            }
+            finally { Application.logMessageReceived -= callback; UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator NetworkSwing_CooldownRejectsSecondRequestWithoutApplyingMoreDamage()
         {
             Call(Character(0), "Teleport", CellToWorld(new GridPosition(10, 2)));
@@ -355,6 +386,7 @@ namespace EachOneCoin.Tests
             Assert.That(swing.Invoke(combat, new object[] { 0, Vector3.right, 1f, 1u }), Is.EqualTo(true));
             int healthAfterFirst = model.Participants[1].Health;
             Assert.That(swing.Invoke(combat, new object[] { 0, Vector3.right, 1f, 2u }), Is.EqualTo(false));
+            Assert.That(Call(combat, "AttackUnavailableReason", 0), Is.EqualTo("cooldown"));
             Assert.That(model.Participants[1].Health, Is.EqualTo(healthAfterFirst));
             yield return null;
         }

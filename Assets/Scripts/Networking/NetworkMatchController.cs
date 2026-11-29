@@ -81,6 +81,9 @@ namespace EachOneCoin.Networking
         private const double InterpolationDelay = 0.10;
         [SerializeField, Tooltip("开发诊断：每 10 秒输出客户端移动延迟和快照统计。")]
         private bool movementDiagnostics;
+        [SerializeField, Tooltip("记录客户端出手画面和服务器命中判定；也可通过环境变量 EACHONECOIN_ATTACK_DIAGNOSTICS=1 启用。")]
+        private bool attackDiagnostics;
+        public bool AttackDiagnosticsEnabled => attackDiagnostics;
         private readonly float[] diagnosticResponses = new float[128];
         private readonly float[] diagnosticCorrections = new float[256];
         private int diagnosticCorrectionCount, diagnosticCorrectionsTotal, diagnosticCorrectionSnaps;
@@ -134,6 +137,8 @@ namespace EachOneCoin.Networking
         public void Initialize(MatchCoordinator coordinator, LanNetworkManager manager, LocalPlayerInput input)
         {
             match = coordinator; network = manager; localInput = input;
+            attackDiagnostics |= System.Environment.GetEnvironmentVariable("EACHONECOIN_ATTACK_DIAGNOSTICS") == "1" ||
+                System.Array.Exists(System.Environment.GetCommandLineArgs(), arg => arg == "--attack-diagnostics");
             if (NetworkServer.active && coordinator.NetworkRulesValid)
             {
                 var rules = new MatchRulesMessage { protocolVersion = MatchRulesProtocol.Version, coinsToWin = coordinator.Model.CoinsToWin,
@@ -423,6 +428,7 @@ namespace EachOneCoin.Networking
                 if (attack && NetworkClient.isConnected)
                 {
                     uint sequence = ++nextAttackSequence;
+                    if (attackDiagnostics) LogClientAttack(id, sequence, aimDirection, charge);
                     if (!NetworkServer.active && predictedAttacks.TryPredict(sequence))
                         match.Characters[id].PlayAttack(aimDirection, match.Combat.AttackRange, match.Combat.AttackAngle, charge);
                     NetworkClient.Send(new AttackRequest { sequence = sequence, direction = aimDirection, charge = charge });
@@ -433,17 +439,60 @@ namespace EachOneCoin.Networking
                 CombatController.NormalizeCharge(attackChargeHeld, match.Combat.FullChargeSeconds));
         }
 
+        private void LogClientAttack(int slot, uint sequence, Vector3 direction, float charge)
+        {
+            var attacker = match.Characters[slot];
+            Vector3 origin = attacker.transform.position + attacker.NetworkPresentationOffset;
+            Debug.Log($"[LAN Attack] side=client phase=release slot={slot} seq={sequence} localTime={NetworkTime.localTime:F3} rttMs={NetworkTime.rtt * 1000d:F1} originView={origin.ToString("F3")} originSimulation={attacker.transform.position.ToString("F3")} aim={direction.ToString("F3")} charge={charge:F3} range={match.Combat.AttackRange:F3} angle={match.Combat.AttackAngle:F1}", this);
+            for (int i = 0; i < RoomState.Capacity; i++)
+            {
+                if (i == slot) continue;
+                var target = match.Characters[i];
+                Vector3 shown = target.transform.position + target.NetworkPresentationOffset;
+                Vector3 relative = shown - origin; relative.y = 0f;
+                bool within = CombatController.IsWithinAttack(relative, direction, match.Combat.AttackRange, match.Combat.AttackAngle);
+                Debug.Log($"[LAN Attack] side=client phase=target slot={slot} seq={sequence} target={i} active={IsSlotActive(i)} status={StatusAt(i)} targetView={shown.ToString("F3")} distance={relative.magnitude:F3} angle={Vector3.Angle(direction, relative):F1} visibleWithin={within}", this);
+            }
+        }
+
+        public void LogServerAttackTarget(int attacker, uint sequence, int target, Vector3 origin, Vector3 aim, Vector3 targetPosition, string outcome)
+        {
+            if (!attackDiagnostics || sequence == 0) return;
+            Vector3 relative = targetPosition - origin; relative.y = 0f;
+            Debug.Log($"[LAN Attack] side=server phase=target slot={attacker} seq={sequence} target={target} origin={origin.ToString("F3")} targetPosition={targetPosition.ToString("F3")} distance={relative.magnitude:F3} angle={Vector3.Angle(aim, relative):F1} range={match.Combat.AttackRange:F3} limitAngle={match.Combat.AttackAngle:F1} outcome={outcome}", this);
+        }
+
         public bool ReceiveAttack(int slot, AttackRequest request)
         {
-            if (!NetworkServer.active || !started || !IsSlotActive(slot) || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || request.sequence <= lastAttackSequence[slot]) return false;
+            if (!NetworkServer.active || !started || !IsSlotActive(slot) || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || request.sequence <= lastAttackSequence[slot])
+            {
+                if (attackDiagnostics)
+                {
+                    string reason = !NetworkServer.active ? "not_server" : !started ? "match_not_started" :
+                        slot < 0 || slot >= RoomState.Capacity ? "invalid_slot" : !IsSlotActive(slot) ? "slot_inactive" :
+                        (humans & (1 << slot)) == 0 ? "not_human" : (connectedHumans & (1 << slot)) == 0 ? "disconnected" : "stale_sequence";
+                    Debug.Log($"[LAN Attack] side=server phase=request slot={slot} seq={request.sequence} accepted=false reason={reason}", this);
+                }
+                return false;
+            }
             lastAttackSequence[slot] = request.sequence;
             var d = request.direction;
-            if (float.IsNaN(d.x) || float.IsInfinity(d.x) || float.IsNaN(d.y) || float.IsInfinity(d.y) || float.IsNaN(d.z) || float.IsInfinity(d.z)) return false;
+            if (!Finite(d.x) || !Finite(d.y) || !Finite(d.z))
+            {
+                if (attackDiagnostics) Debug.Log($"[LAN Attack] side=server phase=request slot={slot} seq={request.sequence} accepted=false reason=invalid_direction", this);
+                return false;
+            }
             d.y = 0f;
-            if (d.sqrMagnitude < 0.000001f || d.sqrMagnitude > 4f) return false;
+            if (d.sqrMagnitude < 0.000001f || d.sqrMagnitude > 4f)
+            {
+                if (attackDiagnostics) Debug.Log($"[LAN Attack] side=server phase=request slot={slot} seq={request.sequence} accepted=false reason=invalid_direction", this);
+                return false;
+            }
             // Charge only scales knockback, and an invalid value must not escalate into a damaging hit.
             float charge = float.IsNaN(request.charge) || float.IsInfinity(request.charge) ? 0f : Mathf.Clamp01(request.charge);
-            return match.Combat.TryNetworkSwing(slot, d.normalized, charge, request.sequence);
+            bool accepted = match.Combat.TryNetworkSwing(slot, d.normalized, charge, request.sequence);
+            if (attackDiagnostics) Debug.Log($"[LAN Attack] side=server phase=request slot={slot} seq={request.sequence} localTime={NetworkTime.localTime:F3} accepted={accepted} reason={(accepted ? "accepted" : match.Combat.AttackUnavailableReason(slot))} charge={charge:F3}", this);
+            return accepted;
         }
 
         public void BroadcastAttack(int slot, Vector3 direction, float chargeRatio, uint requestSequence)
@@ -454,6 +503,7 @@ namespace EachOneCoin.Networking
         public void ReceiveAttackResponse(AttackResponse response)
         {
             if (NetworkServer.active || response.sequence == 0) return;
+            if (attackDiagnostics) Debug.Log($"[LAN Attack] side=client phase=response slot={network.LocalSlot} seq={response.sequence} accepted={response.accepted}", this);
             // An accepted request is cleared by its broadcast event. A rejected visual finishes
             // naturally: clearing it could cancel a newer predicted swing already in progress.
             if (!response.accepted) predictedAttacks.Reject(response.sequence);
