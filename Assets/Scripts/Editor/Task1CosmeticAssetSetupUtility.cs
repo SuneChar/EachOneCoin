@@ -418,14 +418,13 @@ namespace EachOneCoin.Editor
 
             WireWardrobeUiReferences(wardrobeUi, wardrobeInstance, catalog);
 
-            // Wire BootMenu
+            // Wire BootMenu (主界面改版后更衣室改由左上红角折页进入，StartPanel/WardrobeButton 允许为空)
             Transform startPanel = bootCanvas.Find("StartPanel");
             Button startWardrobeButton = startPanel != null ? FindComponent<Button>(startPanel, "WardrobeButton") : null;
-            if (startWardrobeButton == null)
-                throw new InvalidOperationException("StartPanel/WardrobeButton not found in " + BootScenePath);
             var bootSerialized = new SerializedObject(bootMenu);
             AssignObjectProperty(bootSerialized, "wardrobe", wardrobeUi);
-            AssignObjectProperty(bootSerialized, "wardrobeButton", startWardrobeButton);
+            if (startWardrobeButton != null)
+                AssignObjectProperty(bootSerialized, "wardrobeButton", startWardrobeButton);
             bootSerialized.ApplyModifiedPropertiesWithoutUndo();
             EditorUtility.SetDirty(bootMenu);
 

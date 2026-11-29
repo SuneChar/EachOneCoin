@@ -1,0 +1,82 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f4661f1fbd7246b42a64db22045af231, type: 3}
+  m_Name: AchievementCatalog
+  m_EditorClassIdentifier: 
+  achievements:
+  - id: first_match
+    title: "\u521D\u6B21\u767B\u53F0"
+    description: "\u5B8C\u6210 1 \u573A\u4EFB\u610F\u5BF9\u5C40\uFF08\u4E0D\u542B\u56DE\u653E\uFF09\u3002"
+    metric: 0
+    target: 1
+    hidden: 0
+  - id: first_win
+    title: "\u5C0F\u8BD5\u725B\u5200"
+    description: "\u8D62\u5F97 1 \u573A\u4EFB\u610F\u5BF9\u5C40\u80DC\u5229\u3002"
+    metric: 1
+    target: 1
+    hidden: 0
+  - id: long_coin_chain
+    title: "\u957F\u4E00\u4E32\u91D1\u5E01"
+    description: "\u5728 5 \u79D2\u5185\u8FDE\u7EED\u6536\u96C6\u5230 5 \u679A\u91D1\u5E01\u3002"
+    metric: 16
+    target: 1
+    hidden: 0
+  - id: solo_champion
+    title: "\u72EC\u884C\u8D62\u5BB6"
+    description: "\u5728\u5355\u4EBA\u5BF9\u5C40\u4E2D\u7D2F\u8BA1\u83B7\u80DC 3
+      \u573A\u3002"
+    metric: 2
+    target: 3
+    hidden: 0
+  - id: lan_victor
+    title: "\u5C40\u57DF\u7F51\u9738\u4E3B"
+    description: "\u5728\u8054\u673A\u5BF9\u5C40\u4E2D\u8D62\u5F97 1 \u573A\u80DC\u5229\u3002"
+    metric: 3
+    target: 1
+    hidden: 0
+  - id: coin_hoarder
+    title: "\u91D1\u5E01\u5927\u4EA8"
+    description: "\u7D2F\u8BA1\u6536\u96C6 50 \u679A\u91D1\u5E01\u3002"
+    metric: 4
+    target: 50
+    hidden: 0
+  - id: coin_thief
+    title: "\u987A\u624B\u7275\u5E01"
+    description: "\u7D2F\u8BA1\u4ECE\u5BF9\u624B\u8EAB\u4E0A\u62A2\u593A 10 \u679A\u91D1\u5E01\u3002"
+    metric: 6
+    target: 10
+    hidden: 0
+  - id: flawless_run
+    title: "\u6EF4\u6C34\u4E0D\u6F0F"
+    description: "\u5B8C\u6210 1 \u573A\u65E0\u4F24\u80DC\u5229\u3002"
+    metric: 9
+    target: 1
+    hidden: 0
+  - id: wardrobe_stylist
+    title: "\u767E\u53D8\u7EB8\u5076"
+    description: "\u5728\u66F4\u8863\u5BA4\u66F4\u6362 3 \u6B21\u88C5\u626E\u3002"
+    metric: 13
+    target: 3
+    hidden: 0
+  - id: replay_analyst
+    title: "\u590D\u76D8\u8FBE\u4EBA"
+    description: "\u89C2\u770B 1 \u6B21\u5BF9\u5C40\u56DE\u653E\u3002"
+    metric: 14
+    target: 1
+    hidden: 0
+  - id: codex_scholar
+    title: "\u56FE\u9274\u6536\u85CF\u5BB6"
+    description: "\u67E5\u9605 5 \u6761\u56FE\u9274\u6761\u76EE\u3002"
+    metric: 15
+    target: 5
+    hidden: 0

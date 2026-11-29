@@ -1,7 +1,10 @@
 using System;
+using EachOneCoin;
 using EachOneCoin.Gameplay;
+using EachOneCoin.Gameplay.Boot;
 using EachOneCoin.Networking;
 using Mirror;
+using QFramework;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -53,6 +56,12 @@ public sealed class WardrobeUI : MonoBehaviour
 
     private BootMenu menu;
     private LanRoomUI lanRoom;
+    private BootMenuThemeConfig themeConfig;
+    private BootMenuNavigator navigator;
+    private Image halftoneBackground;
+    private BootCornerFoldView returnCornerFold;
+    private Color currentHalftoneColor;
+    private bool halftoneInitialized;
     private WardrobePlayerNameView playerNameView;
     private bool listenersBound;
     private bool returnToLanRoom;
@@ -63,6 +72,7 @@ public sealed class WardrobeUI : MonoBehaviour
 
     public int SelectedIndex => selectedIndex;
     public int PreviewColorIndex => previewColorIndex;
+    public Color CurrentFactionBackgroundColor => ResolveTargetFactionColor();
     public bool IsOpen => panel != null && panel.activeSelf;
     public bool IsEditingName => ResolvePlayerNameView() != null && playerNameView.IsEditingName;
 
@@ -115,9 +125,80 @@ public sealed class WardrobeUI : MonoBehaviour
         FocusCurrentSelection();
     }
 
+    public void ConfigureVisualTheme(BootMenuThemeConfig theme, BootMenuNavigator nav)
+    {
+        themeConfig = theme;
+        navigator = nav;
+        ResolvePaperCraftVisuals();
+        ApplyHalftoneColorImmediate();
+    }
+
+    private void ResolvePaperCraftVisuals()
+    {
+        if (panel == null) return;
+        if (halftoneBackground == null)
+        {
+            Transform bg = panel.transform.Find("HalftoneBackdrop");
+            if (bg != null) halftoneBackground = bg.GetComponent<Image>();
+        }
+        if (returnCornerFold == null)
+        {
+            returnCornerFold = panel.GetComponentInChildren<BootCornerFoldView>(true);
+            if (returnCornerFold != null)
+            {
+                returnCornerFold.Clicked -= Close;
+                returnCornerFold.Clicked += Close;
+            }
+        }
+        if (halftoneBackground != null && themeConfig != null && themeConfig.halftoneWardrobeMaterial != null)
+        {
+            halftoneBackground.material = themeConfig.halftoneWardrobeMaterial;
+        }
+    }
+
+    private Color ResolveTargetFactionColor()
+    {
+        if (themeConfig != null) return themeConfig.GetFactionColor(previewColorIndex);
+        return FactionPreviewColors[Mathf.Clamp(previewColorIndex, 0, FactionPreviewColors.Length - 1)];
+    }
+
+    private Color ResolveTargetInkColor()
+    {
+        if (themeConfig != null) return themeConfig.GetInkForFaction(previewColorIndex);
+        return previewColorIndex == 3 ? new Color(0.122f, 0.133f, 0.157f, 1f) : new Color(0.980f, 0.973f, 0.949f, 1f);
+    }
+
+    private void ApplyHalftoneColorImmediate()
+    {
+        currentHalftoneColor = ResolveTargetFactionColor();
+        halftoneInitialized = true;
+        if (halftoneBackground != null) halftoneBackground.color = currentHalftoneColor;
+        ApplyInkContrast();
+    }
+
+    private void ApplyInkContrast()
+    {
+        if (halftoneBackground == null) return;
+        Color ink = ResolveTargetInkColor();
+        if (titleText != null) titleText.color = ink;
+        if (outfitNameText != null) outfitNameText.color = ink;
+        if (indexIndicatorText != null) indexIndicatorText.color = ink;
+    }
+
     public void Close()
     {
         CancelNameEditing();
+        bool backToLan = returnToLanRoom;
+        if (!backToLan && navigator != null)
+        {
+            navigator.RequestCloseWardrobe(CloseImmediate);
+            return;
+        }
+        CloseImmediate();
+    }
+
+    private void CloseImmediate()
+    {
         if (panel != null) panel.SetActive(false);
         bool backToLan = returnToLanRoom;
         returnToLanRoom = false;
@@ -159,6 +240,9 @@ public sealed class WardrobeUI : MonoBehaviour
             network.ConfigureAppearanceCatalog(count);
             network.SetLocalPreferredAppearance((byte)normalized);
         }
+
+        var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
+        if (progression != null) progression.RecordWardrobeChange();
 
         RefreshPreview();
     }
@@ -252,6 +336,23 @@ public sealed class WardrobeUI : MonoBehaviour
                     colorPreviewRings[i].enabled = i == previewColorIndex;
             }
         }
+        ApplyInkContrast();
+    }
+
+    private void Update()
+    {
+        if (panel == null || !panel.activeInHierarchy || halftoneBackground == null) return;
+        Color target = ResolveTargetFactionColor();
+        if (!halftoneInitialized)
+        {
+            currentHalftoneColor = target;
+            halftoneInitialized = true;
+            halftoneBackground.color = target;
+            return;
+        }
+        float speed = themeConfig != null ? themeConfig.colorLerpSpeed : 8f;
+        currentHalftoneColor = Color.Lerp(currentHalftoneColor, target, 1f - Mathf.Exp(-speed * Time.unscaledDeltaTime));
+        halftoneBackground.color = currentHalftoneColor;
     }
 
     private void LateUpdate()
@@ -396,6 +497,7 @@ public sealed class WardrobeUI : MonoBehaviour
         if (prevButton != null) prevButton.onClick.RemoveListener(SelectPrevious);
         if (nextButton != null) nextButton.onClick.RemoveListener(SelectNext);
         if (backButton != null) backButton.onClick.RemoveListener(Close);
+        if (returnCornerFold != null) returnCornerFold.Clicked -= Close;
         if (playerNameView != null) playerNameView.UnbindListeners();
 
         if (presetButtons != null && presetCallbacks != null)

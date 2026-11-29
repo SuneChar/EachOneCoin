@@ -80,8 +80,8 @@ namespace EachOneCoin.Gameplay.Boot
         private static readonly Color32 BurstGold = new Color32(232, 166, 34, 255);
 
         [SerializeField] private float _gridStep = 32f;
-        [SerializeField] private float _gridLineWidth = 1.0f;
-        [SerializeField] private float _gridMaxAlpha = 0.082f;
+        [SerializeField] private float _gridLineWidth = 1.25f;
+        [SerializeField] private float _gridMaxAlpha = 0.135f;
 
         private readonly GridCell[] _cells = new GridCell[MaxCols * MaxRows];
         private readonly RunnerState[] _runners = new RunnerState[FactionCount];
@@ -107,6 +107,21 @@ namespace EachOneCoin.Gameplay.Boot
         private float _originY;
         private float _cachedWidth;
         private float _cachedHeight;
+        private Vector2 _parallaxOffset;
+        private Vector2 _baseAnchoredPos;
+        private bool _basePosCaptured;
+
+        public void SetParallaxOffset(Vector2 offset)
+        {
+            if (!_basePosCaptured)
+            {
+                _baseAnchoredPos = rectTransform.anchoredPosition;
+                _basePosCaptured = true;
+            }
+            if ((_parallaxOffset - offset).sqrMagnitude < 0.0004f) return;
+            _parallaxOffset = offset;
+            rectTransform.anchoredPosition = _baseAnchoredPos + _parallaxOffset;
+        }
 
         protected override void Reset()
         {

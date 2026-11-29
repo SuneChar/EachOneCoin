@@ -43,6 +43,10 @@ namespace EachOneCoin.Gameplay.Boot
         private readonly Vector2[] _ringOuterScratch = new Vector2[PulseSegments];
         private readonly Vector2[] _ringInnerScratch = new Vector2[PulseSegments];
 
+        private static readonly float[] DefaultNodeRadii = { 98f, 130f, 130f, 162f };
+        private static readonly float[] DefaultNodeAnglesRad = { 0.45f, 2.15f, 5.20f, 3.72f };
+        private static readonly float[] NodeDiamondSizes = { 7.35f, 7.05f, 7.35f, 6.90f };
+
         private float _orbitScale = 1f;
         private float _speedMult = 1f;
         private float _lanAlpha;
@@ -51,6 +55,10 @@ namespace EachOneCoin.Gameplay.Boot
         private float _replayTicksAlpha;
         private float _settingsDialAngle;
         private float _exitFade;
+        private float _soloBadgeAlpha = 1f;
+        private float _pulseTime;
+        private Vector2 _parallaxMid;
+        private Vector2 _parallaxOut;
         private int _nodeCount;
 
         private float _rotInner = 14f;
@@ -108,12 +116,21 @@ namespace EachOneCoin.Gameplay.Boot
             SetVerticesDirty();
         }
 
+        public void SetDisplayContext(float soloBadgeAlpha, float pulseTime, Vector2 parallaxMid, Vector2 parallaxOut)
+        {
+            _soloBadgeAlpha = Mathf.Clamp01(soloBadgeAlpha);
+            _pulseTime = pulseTime;
+            _parallaxMid = parallaxMid;
+            _parallaxOut = parallaxOut;
+            SetVerticesDirty();
+        }
+
         public void SpawnRadarPulse()
         {
             _pulses[_pulseCursor] = new PulseRing
             {
                 Active = true,
-                Radius = 48f,
+                Radius = 62f,
                 MaxRadius = 236f,
                 Speed = 265f,
                 StartAlpha = 0.88f,
@@ -129,8 +146,8 @@ namespace EachOneCoin.Gameplay.Boot
             _pulses[_pulseCursor] = new PulseRing
             {
                 Active = true,
-                Radius = 52f,
-                MaxRadius = 208f,
+                Radius = 64f,
+                MaxRadius = 212f,
                 Speed = 215f,
                 StartAlpha = 0.86f,
                 Width = 1.25f,
@@ -196,61 +213,104 @@ namespace EachOneCoin.Gameplay.Boot
             }
 
             Vector2 center = rectTransform.rect.center;
+            Vector2 midCenter = center + _parallaxMid;
+            Vector2 outCenter = center + _parallaxOut;
 
-            DrawConcentricOrbitsAndLeaders(vh, center, globalDim);
-            DrawOuterMechanicalScale(vh, center, globalDim);
-            DrawReplayTimelineTicks(vh, center, globalDim);
-            DrawStyleSwatchArc(vh, center, globalDim);
-            DrawLanTopology(vh, center, globalDim);
-            DrawPulses(vh, center, globalDim);
+            if (_nodeCount <= 0)
+            {
+                _nodeCount = MaxNodes;
+                for (int i = 0; i < MaxNodes; i++)
+                {
+                    float r = DefaultNodeRadii[i] * _orbitScale;
+                    float a = DefaultNodeAnglesRad[i];
+                    _nodePositions[i] = new Vector2(Mathf.Cos(a) * r, Mathf.Sin(a) * r);
+                }
+            }
+
+            DrawConcentricOrbitsAndLeaders(vh, midCenter, outCenter, globalDim);
+            DrawOuterMechanicalScale(vh, outCenter, globalDim);
+            DrawReplayTimelineTicks(vh, outCenter, globalDim);
+            DrawStyleSwatchArc(vh, midCenter, globalDim);
+            DrawLanTopology(vh, midCenter, globalDim);
+            DrawOrbitFactionDiamonds(vh, midCenter, outCenter, globalDim);
+            DrawPulses(vh, midCenter, globalDim);
         }
 
-        private void DrawConcentricOrbitsAndLeaders(VertexHelper vh, Vector2 center, float globalDim)
+        private void DrawOrbitFactionDiamonds(VertexHelper vh, Vector2 midCenter, Vector2 outCenter, float globalDim)
         {
-            float r1 = 92f * _orbitScale;
-            float r2 = 132f * _orbitScale;
-            float r3 = 172f * _orbitScale;
+            int count = Mathf.Min(_nodeCount, MaxNodes);
+            float pulse = 0.5f + 0.5f * Mathf.Sin(_pulseTime * 3.4f);
 
-            Color32 inkStrong = WithAlpha(InkColor, 0.24f * globalDim);
-            Color32 inkMid = WithAlpha(InkColor, 0.20f * globalDim);
-            Color32 inkSoft = WithAlpha(InkColor, 0.13f * globalDim);
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 origin = (i == 3) ? outCenter : midCenter;
+                Vector2 pos = origin + _nodePositions[i];
+                Color32 col = SwatchPalette[i & 3];
+                float size = NodeDiamondSizes[i & 3];
 
-            // 内轨 r=92：实弧 + 虚弧
-            AddArcStroke(vh, center, r1, _rotInner, _rotInner + 212f, 1.05f, 34, inkStrong);
-            AddDashedArc(vh, center, r1, _rotInner + 226f, _rotInner + 345f, 3.2f, 5.2f, 0.85f, inkSoft);
+                // 单机模式下槽 0 红菱形获得专属双层呼吸光环
+                if (i == 0 && _soloBadgeAlpha > 0.04f)
+                {
+                    float outerAlpha = (0.34f + pulse * 0.30f) * _soloBadgeAlpha * globalDim;
+                    AddFullRing(vh, pos, Mathf.Max(1f, size + 8.5f + pulse * 3.8f), 1.3f, SmallCircleSegments + 4, WithAlpha(col, outerAlpha));
+                }
 
-            // 中轨 r=132：双段非对称实弧
-            AddArcStroke(vh, center, r2, _rotMid, _rotMid + 166f, 1.0f, 30, inkMid);
-            AddArcStroke(vh, center, r2, _rotMid + 202f, _rotMid + 310f, 0.9f, 20, inkSoft);
+                // 4 枚菱形常驻细外光环
+                float ringAlpha = (_lanBoost > 0.1f ? 0.56f : 0.32f) * globalDim;
+                AddFullRing(vh, pos, Mathf.Max(1f, size + 5.2f + _lanBoost * 2.4f), 0.95f, SmallCircleSegments + 2, WithAlpha(col, ringAlpha));
 
-            // 外轨 r=172：主机械刻度弧 + 反向虚线弧
+                // 4 枚阵营实心菱形本体
+                AddDiamond(vh, pos, size, WithAlpha(col, 0.96f * globalDim));
+            }
+        }
+
+        private void DrawConcentricOrbitsAndLeaders(VertexHelper vh, Vector2 midCenter, Vector2 outCenter, float globalDim)
+        {
+            // 四个同心圆环等距 32px：金币外缘 ~66 -> 内轨 98 -> 中轨 130 -> 外轨 162
+            float r1 = 98f * _orbitScale;
+            float r2 = 130f * _orbitScale;
+            float r3 = 162f * _orbitScale;
+
+            Color32 inkStrong = WithAlpha(InkColor, 0.42f * globalDim);
+            Color32 inkMid = WithAlpha(InkColor, 0.36f * globalDim);
+            Color32 inkSoft = WithAlpha(InkColor, 0.26f * globalDim);
+
+            // 内轨 r=98：实弧 + 虚弧（加深加粗）
+            AddArcStroke(vh, midCenter, r1, _rotInner, _rotInner + 212f, 1.55f, 34, inkStrong);
+            AddDashedArc(vh, midCenter, r1, _rotInner + 226f, _rotInner + 345f, 3.6f, 5.0f, 1.25f, inkSoft);
+
+            // 中轨 r=130：双段非对称实弧
+            AddArcStroke(vh, midCenter, r2, _rotMid, _rotMid + 166f, 1.45f, 30, inkMid);
+            AddArcStroke(vh, midCenter, r2, _rotMid + 202f, _rotMid + 310f, 1.30f, 20, inkSoft);
+
+            // 外轨 r=162：主机械刻度弧 + 反向虚线弧
             float dialDeg = _settingsDialAngle;
-            AddArcStroke(vh, center, r3, dialDeg - 37f, dialDeg + 130f, 1.0f, 36, inkMid);
-            AddDashedArc(vh, center, r3, dialDeg + 162f, dialDeg + 292f, 3.6f, 6.2f, 0.85f, inkSoft);
+            AddArcStroke(vh, outCenter, r3, dialDeg - 37f, dialDeg + 130f, 1.45f, 36, inkMid);
+            AddDashedArc(vh, outCenter, r3, dialDeg + 162f, dialDeg + 292f, 4.0f, 6.0f, 1.25f, inkSoft);
 
-            // 两条轨道切线引出标（呼应预览设计：左下菱形端 + 左上空心环端）
-            DrawTangentLeader(vh, center, r3, -136f, 28f, 30f, -1f, false, inkMid, WithAlpha(InkColor, 0.45f * globalDim));
-            DrawTangentLeader(vh, center, r2, 146f, 26f, 28f, 1f, true, inkMid, inkMid);
+            // 两条轨道切线引出标（左下菱形端 + 左上空心环端）
+            DrawTangentLeader(vh, outCenter, r3, -136f, 28f, 30f, -1f, false, inkMid, WithAlpha(InkColor, 0.62f * globalDim));
+            DrawTangentLeader(vh, midCenter, r2, 146f, 26f, 28f, 1f, true, inkMid, inkMid);
         }
 
         private void DrawOuterMechanicalScale(VertexHelper vh, Vector2 center, float globalDim)
         {
             // 外圈 19 格机械刻度弧
             const int tickCount = 19;
-            float r3 = 172f * _orbitScale;
+            float r3 = 162f * _orbitScale;
             float startDeg = _settingsDialAngle - 31.5f;
             float spanDeg = 115.2f;
 
-            Color32 majorCol = WithAlpha(InkColor, 0.34f * globalDim);
-            Color32 minorCol = WithAlpha(InkColor, 0.16f * globalDim);
+            Color32 majorCol = WithAlpha(InkColor, 0.52f * globalDim);
+            Color32 minorCol = WithAlpha(InkColor, 0.30f * globalDim);
 
             for (int i = 0; i < tickCount; i++)
             {
                 float t = i / (float)(tickCount - 1);
                 float deg = startDeg + t * spanDeg;
                 bool isMajor = (i % 6 == 0);
-                float len = isMajor ? 8.2f : 4.0f;
-                float w = isMajor ? 1.15f : 0.85f;
+                float len = isMajor ? 8.8f : 4.4f;
+                float w = isMajor ? 1.50f : 1.15f;
                 DrawRadialTick(vh, center, r3, r3 + len, deg, w, isMajor ? majorCol : minorCol);
             }
         }
@@ -263,7 +323,7 @@ namespace EachOneCoin.Gameplay.Boot
             }
 
             // 12 格录像时间轴刻度点（绕外轨 r3 + 12 均布）
-            float r = 172f * _orbitScale + 12f;
+            float r = 162f * _orbitScale + 12f;
             float alpha = _replayTicksAlpha * globalDim;
             Color32 redDot = WithAlpha(RedColor, alpha);
             Color32 inkDot = WithAlpha(InkColor, 0.40f * alpha);
@@ -284,8 +344,8 @@ namespace EachOneCoin.Gameplay.Boot
                 return;
             }
 
-            // 45° 四色风格色标弧（右上象限外弧 25°..70°）
-            float sR = 148f * _orbitScale;
+            // 45° 四色风格色标弧（居中于中轨 130 与外轨 162 之间：r=146）
+            float sR = 146f * _orbitScale;
             float arcStartDeg = 25f;
             float arcSpanDeg = 45f * _swatchReveal;
             Color32 arcInk = WithAlpha(InkColor, 0.36f * _swatchReveal * globalDim);

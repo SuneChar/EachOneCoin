@@ -3048,6 +3048,7 @@ GameObject:
   m_Component:
   - component: {fileID: 146190037}
   - component: {fileID: 146190038}
+  - component: {fileID: 146190039}
   m_Layer: 0
   m_Name: MatchCoordinator
   m_TagString: Untagged
@@ -3120,6 +3121,19 @@ MonoBehaviour:
   obstacleKnockbackDistance: 0.6
   obstacleKnockbackSeconds: 0.18
   hideHealthBarOnViewTarget: 0
+--- !u!114 &146190039
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 146190036}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e635de0f9ab890a4f8d2e85f406adea8, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  match: {fileID: 0}
 --- !u!1001 &151029242
 PrefabInstance:
   m_ObjectHideFlags: 0

@@ -1,4 +1,3 @@
-using System;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -12,22 +11,29 @@ namespace EachOneCoin.Gameplay.Boot
             BottomRight = 1
         }
 
-        private const int CurveSteps = 6;
+        private const int CurveSteps = 10;
         private const float InvSqrt2 = 0.70710678f;
 
-        private static readonly Color32 CreasePaperColor = new Color32(250, 248, 242, 255); // #FAF8F2
-        private static readonly Color32 TipPaperColor = new Color32(231, 225, 211, 255);    // #E7E1D3
-        private static readonly Color32 FlapEdgeBorder = new Color32(148, 138, 120, 115);
-        private static readonly Color32 CreaseWhiteLine = new Color32(255, 254, 248, 232);
-        private static readonly Color32 ShadowDarkBrown = new Color32(34, 24, 15, 72);
-        private static readonly Color32 ShadowFadeBrown = new Color32(34, 24, 15, 16);
+        // 温润厚卡纸背色板（克制不刺眼，带真实纸张弯曲明暗梯度）
+        private static readonly Color32 PaperCreaseColor = new Color32(232, 225, 209, 255); // #E8E1D1
+        private static readonly Color32 PaperBellyColor = new Color32(216, 207, 188, 255);  // #D8CFBC
+        private static readonly Color32 PaperTipColor = new Color32(236, 230, 216, 255);    // #ECE6D8
+        private static readonly Color32 FlapEdgeBorder = new Color32(138, 126, 108, 118);
+        private static readonly Color32 CreaseSoftLine = new Color32(248, 244, 234, 132);
+        private static readonly Color32 InnerCreaseShadow = new Color32(34, 24, 16, 92);
+        private static readonly Color32 OuterShadowNear = new Color32(38, 28, 18, 68);
+        private static readonly Color32 OuterShadowFar = new Color32(38, 28, 18, 28);
 
         private readonly Vector2[] _perimeterLocal = new Vector2[CurveSteps * 2 + 1];
         private readonly Color32[] _perimeterColors = new Color32[CurveSteps * 2 + 1];
+        private readonly Vector2[] _revealPoly = new Vector2[6];
 
         private FlipCorner _corner = FlipCorner.TopLeft;
         private float _progress;
         private bool _visible;
+        private Color _revealColor = new Color(0.937f, 0.925f, 0.886f, 1f);
+        private Color _revealDotColor = new Color(1f, 1f, 1f, 0.14f);
+        private bool _drawRevealDots;
 
         protected override void Reset()
         {
@@ -38,6 +44,15 @@ namespace EachOneCoin.Gameplay.Boot
         protected override void OnEnable()
         {
             base.OnEnable();
+            raycastTarget = false;
+            SetVerticesDirty();
+        }
+
+        public void SetRevealStyle(Color revealUnderpageColor, Color revealDotColor, bool drawDots)
+        {
+            _revealColor = revealUnderpageColor;
+            _revealDotColor = revealDotColor;
+            _drawRevealDots = drawDots;
             SetVerticesDirty();
         }
 
@@ -71,10 +86,14 @@ namespace EachOneCoin.Gameplay.Boot
                 return;
             }
 
-            // 对角截距 d 从 0 扫过全屏 W + H
+            // 对角截距 d 从 0 推进至 W + H：TopLeft 为左上->右下，BottomRight 为右下->左上
             float d = _progress * (w + h);
+            float alphaScale = color.a;
 
-            // 在统一角落局部坐标系 (u in [0, W], v in [0, H]) 计算 45° 折痕两端点
+            // 1. 已揭露的目标页面半平面（u + v <= d）+ 可选细腻印刷点阵
+            DrawRevealedUnderpage(vh, rect, w, h, d, alphaScale);
+
+            // 折痕两端点 p1 (顶/底边或侧边) 与 p2 (侧边或对边)
             Vector2 p1 = new Vector2(d <= w ? d : w, d <= w ? 0f : d - w);
             Vector2 p2 = new Vector2(d <= h ? 0f : d - h, d <= h ? d : h);
 
@@ -85,44 +104,132 @@ namespace EachOneCoin.Gameplay.Boot
             }
 
             Vector2 mid = (p1 + p2) * 0.5f;
-            float flapLen = Mathf.Min(240f, creaseLen * 0.38f);
+            // 翻折纸瓣长度随进度起落自然收放，最大不超过 230px，临近终点优雅滑出
+            float endFade = Mathf.Clamp01((1f - _progress) / 0.14f);
+            float startGrow = Mathf.Clamp01(_progress / 0.08f);
+            float flapAlpha = alphaScale * Mathf.Min(1f, startGrow * 1.1f);
+            float flapLen = Mathf.Min(230f, creaseLen * 0.36f) * Mathf.Lerp(0.45f, 1f, endFade);
             Vector2 tip = new Vector2(mid.x + flapLen * InvSqrt2, mid.y + flapLen * InvSqrt2);
 
-            float alphaScale = color.a;
+            // 2. 折痕后侧投射在新页面上的内折暗带（增强翻开的纸层纵深感）
+            DrawInnerCreaseShadowBand(vh, rect, p1, p2, flapAlpha * endFade);
 
-            // 1. 折瓣下方偏移投影暗三角（半透明深褐，位于未翻折一侧）
-            DrawUnderFlapShadowTriangle(vh, rect, p1, p2, tip, alphaScale);
+            // 3. 折瓣前方投射在旧页面上的双层柔和暖褐落影
+            DrawOuterFlapShadows(vh, rect, p1, p2, tip, flapAlpha * endFade);
 
-            // 2. 翻折纸背暖米渐变三角形（#FAF8F2 -> #E7E1D3，带微弧纸边）
-            DrawFoldedPaperFlap(vh, rect, p1, p2, mid, tip, alphaScale);
+            // 4. 温润厚卡纸背折瓣（10 段贝塞尔微曲边 + 柔和曲率暗部梯度）
+            DrawFoldedPaperFlap(vh, rect, p1, p2, mid, tip, flapAlpha * endFade);
 
-            // 3. 沿 45° 折痕的一道锐利亮白折痕线
-            DrawCreaseHighlightLine(vh, rect, p1, p2, alphaScale);
+            // 5. 克制柔和的暖米折痕压线
+            DrawCreaseSoftLine(vh, rect, p1, p2, flapAlpha * endFade);
         }
 
-        private void DrawUnderFlapShadowTriangle(
-            VertexHelper vh,
-            Rect rect,
-            Vector2 p1,
-            Vector2 p2,
-            Vector2 tip,
-            float alphaScale)
+        private void DrawRevealedUnderpage(VertexHelper vh, Rect rect, float w, float h, float d, float alphaScale)
         {
-            float offset = Mathf.Clamp(Vector2.Distance(p1, p2) * 0.032f, 6f, 18f);
-            Vector2 shadowTip = new Vector2(tip.x + offset, tip.y + offset);
+            int count = 0;
+            _revealPoly[count++] = new Vector2(0f, 0f);
+            if (d <= w)
+            {
+                _revealPoly[count++] = new Vector2(d, 0f);
+            }
+            else
+            {
+                _revealPoly[count++] = new Vector2(w, 0f);
+                _revealPoly[count++] = new Vector2(w, Mathf.Min(h, d - w));
+            }
+
+            if (d > h)
+            {
+                _revealPoly[count++] = new Vector2(Mathf.Min(w, d - h), h);
+                _revealPoly[count++] = new Vector2(0f, h);
+            }
+            else
+            {
+                _revealPoly[count++] = new Vector2(0f, d);
+            }
+
+            if (count < 3) return;
+
+            Color rc = _revealColor;
+            rc.a *= alphaScale;
+            Color32 col = rc;
+
+            int baseIdx = vh.currentVertCount;
+            for (int i = 0; i < count; i++)
+            {
+                Vector2 lp = CornerToLocal(rect, _revealPoly[i]);
+                vh.AddVert(new Vector3(lp.x, lp.y, 0f), col, Vector4.zero);
+            }
+            for (int i = 1; i < count - 1; i++)
+            {
+                vh.AddTriangle(baseIdx, baseIdx + i, baseIdx + i + 1);
+            }
+
+            // 细腻点阵网屏（控制在性能安全顶点数内）
+            if (_drawRevealDots && _revealDotColor.a > 0.004f)
+            {
+                Color dc = _revealDotColor;
+                dc.a *= alphaScale;
+                Color32 dotCol = dc;
+                float step = Mathf.Max(22f, Mathf.Min(w, h) / 36f);
+                float dotR = step * 0.095f;
+                float maxU = Mathf.Min(w, d - dotR);
+                for (float u = step * 0.5f; u < maxU; u += step)
+                {
+                    float maxV = Mathf.Min(h, d - u - step * 0.35f);
+                    for (float v = step * 0.5f; v < maxV; v += step)
+                    {
+                        Vector2 lp = CornerToLocal(rect, new Vector2(u, v));
+                        AddDiamondDot(vh, lp, dotR, dotCol);
+                    }
+                }
+            }
+        }
+
+        private void DrawInnerCreaseShadowBand(VertexHelper vh, Rect rect, Vector2 p1, Vector2 p2, float alphaScale)
+        {
+            if (alphaScale <= 0.005f) return;
+            float bandWidth = Mathf.Clamp(Vector2.Distance(p1, p2) * 0.045f, 16f, 42f);
+            Vector2 inward = new Vector2(-InvSqrt2, -InvSqrt2) * bandWidth;
 
             Vector2 lp1 = CornerToLocal(rect, p1);
             Vector2 lp2 = CornerToLocal(rect, p2);
-            Vector2 lTip = CornerToLocal(rect, shadowTip);
+            Vector2 lp1In = CornerToLocal(rect, p1 + inward);
+            Vector2 lp2In = CornerToLocal(rect, p2 + inward);
 
-            Color32 cBase = ScaleAlpha(ShadowDarkBrown, alphaScale);
-            Color32 cTip = ScaleAlpha(ShadowFadeBrown, alphaScale);
+            Color32 cStrong = ScaleAlpha(InnerCreaseShadow, alphaScale);
+            Color32 cZero = new Color32(cStrong.r, cStrong.g, cStrong.b, 0);
 
             int idx = vh.currentVertCount;
-            vh.AddVert(new Vector3(lp1.x, lp1.y, 0f), cBase, Vector4.zero);
-            vh.AddVert(new Vector3(lTip.x, lTip.y, 0f), cTip, Vector4.zero);
-            vh.AddVert(new Vector3(lp2.x, lp2.y, 0f), cBase, Vector4.zero);
+            vh.AddVert(new Vector3(lp1.x, lp1.y, 0f), cStrong, Vector4.zero);
+            vh.AddVert(new Vector3(lp2.x, lp2.y, 0f), cStrong, Vector4.zero);
+            vh.AddVert(new Vector3(lp2In.x, lp2In.y, 0f), cZero, Vector4.zero);
+            vh.AddVert(new Vector3(lp1In.x, lp1In.y, 0f), cZero, Vector4.zero);
             vh.AddTriangle(idx, idx + 1, idx + 2);
+            vh.AddTriangle(idx, idx + 2, idx + 3);
+        }
+
+        private void DrawOuterFlapShadows(VertexHelper vh, Rect rect, Vector2 p1, Vector2 p2, Vector2 tip, float alphaScale)
+        {
+            if (alphaScale <= 0.005f) return;
+            float len = Vector2.Distance(p1, p2);
+            float nearOff = Mathf.Clamp(len * 0.024f, 6f, 16f);
+            float farOff = nearOff * 2.15f;
+
+            Vector2 lp1 = CornerToLocal(rect, p1);
+            Vector2 lp2 = CornerToLocal(rect, p2);
+
+            // 远层柔影
+            Vector2 lTipFar = CornerToLocal(rect, new Vector2(tip.x + farOff, tip.y + farOff));
+            Color32 farBase = ScaleAlpha(OuterShadowFar, alphaScale);
+            Color32 farTip = new Color32(farBase.r, farBase.g, farBase.b, 0);
+            AddTri(vh, lp1, lTipFar, lp2, farBase, farTip, farBase);
+
+            // 近层实影
+            Vector2 lTipNear = CornerToLocal(rect, new Vector2(tip.x + nearOff, tip.y + nearOff));
+            Color32 nearBase = ScaleAlpha(OuterShadowNear, alphaScale);
+            Color32 nearTip = ScaleAlpha(OuterShadowFar, alphaScale * 0.6f);
+            AddTri(vh, lp1, lTipNear, lp2, nearBase, nearTip, nearBase);
         }
 
         private void DrawFoldedPaperFlap(
@@ -134,9 +241,10 @@ namespace EachOneCoin.Gameplay.Boot
             Vector2 tip,
             float alphaScale)
         {
-            // 轻微向折痕内敛的二次贝塞尔控制点，还原真实特种纸张弯折张力
-            Vector2 ctrl1 = Vector2.Lerp((p1 + tip) * 0.5f, mid, 0.08f);
-            Vector2 ctrl2 = Vector2.Lerp((p2 + tip) * 0.5f, mid, 0.08f);
+            if (alphaScale <= 0.005f) return;
+
+            Vector2 ctrl1 = Vector2.Lerp((p1 + tip) * 0.5f, mid, 0.11f);
+            Vector2 ctrl2 = Vector2.Lerp((p2 + tip) * 0.5f, mid, 0.11f);
 
             int count = CurveSteps * 2 + 1;
             for (int i = 0; i <= CurveSteps; i++)
@@ -145,7 +253,11 @@ namespace EachOneCoin.Gameplay.Boot
                 float u = 1f - t;
                 Vector2 pt = (u * u) * p1 + (2f * u * t) * ctrl1 + (t * t) * tip;
                 _perimeterLocal[i] = CornerToLocal(rect, pt);
-                _perimeterColors[i] = ScaleAlpha(LerpColor32(CreasePaperColor, TipPaperColor, t), alphaScale);
+                // 折痕 -> 中腹微暗 -> 纸尖柔亮，模拟真实纸面受光弯曲
+                Color32 c = t < 0.5f
+                    ? LerpColor32(PaperCreaseColor, PaperBellyColor, t * 2f)
+                    : LerpColor32(PaperBellyColor, PaperTipColor, (t - 0.5f) * 2f);
+                _perimeterColors[i] = ScaleAlpha(c, alphaScale);
             }
 
             for (int i = 1; i <= CurveSteps; i++)
@@ -155,11 +267,14 @@ namespace EachOneCoin.Gameplay.Boot
                 Vector2 pt = (u * u) * tip + (2f * u * t) * ctrl2 + (t * t) * p2;
                 int dst = CurveSteps + i;
                 _perimeterLocal[dst] = CornerToLocal(rect, pt);
-                _perimeterColors[dst] = ScaleAlpha(LerpColor32(TipPaperColor, CreasePaperColor, t), alphaScale);
+                Color32 c = t < 0.5f
+                    ? LerpColor32(PaperTipColor, PaperBellyColor, t * 2f)
+                    : LerpColor32(PaperBellyColor, PaperCreaseColor, (t - 0.5f) * 2f);
+                _perimeterColors[dst] = ScaleAlpha(c, alphaScale);
             }
 
             Vector2 lMid = CornerToLocal(rect, mid);
-            Color32 midCol = ScaleAlpha(CreasePaperColor, alphaScale);
+            Color32 midCol = ScaleAlpha(PaperBellyColor, alphaScale);
 
             int centerIdx = vh.currentVertCount;
             vh.AddVert(new Vector3(lMid.x, lMid.y, 0f), midCol, Vector4.zero);
@@ -174,24 +289,19 @@ namespace EachOneCoin.Gameplay.Boot
                 vh.AddTriangle(centerIdx, centerIdx + 1 + i, centerIdx + 2 + i);
             }
 
-            // 纸瓣外切边极细描边
             Color32 edgeCol = ScaleAlpha(FlapEdgeBorder, alphaScale);
             for (int i = 0; i < count - 1; i++)
             {
-                AddLineSegment(vh, _perimeterLocal[i], _perimeterLocal[i + 1], 1.1f, edgeCol);
+                AddLineSegment(vh, _perimeterLocal[i], _perimeterLocal[i + 1], 1.0f, edgeCol);
             }
         }
 
-        private void DrawCreaseHighlightLine(
-            VertexHelper vh,
-            Rect rect,
-            Vector2 p1,
-            Vector2 p2,
-            float alphaScale)
+        private void DrawCreaseSoftLine(VertexHelper vh, Rect rect, Vector2 p1, Vector2 p2, float alphaScale)
         {
+            if (alphaScale <= 0.005f) return;
             Vector2 lp1 = CornerToLocal(rect, p1);
             Vector2 lp2 = CornerToLocal(rect, p2);
-            AddLineSegment(vh, lp1, lp2, 2.0f, ScaleAlpha(CreaseWhiteLine, alphaScale));
+            AddLineSegment(vh, lp1, lp2, 1.25f, ScaleAlpha(CreaseSoftLine, alphaScale));
         }
 
         private Vector2 CornerToLocal(Rect rect, Vector2 uv)
@@ -200,23 +310,35 @@ namespace EachOneCoin.Gameplay.Boot
             {
                 return new Vector2(rect.xMin + uv.x, rect.yMax - uv.y);
             }
-
             return new Vector2(rect.xMax - uv.x, rect.yMin + uv.y);
+        }
+
+        private static void AddTri(VertexHelper vh, Vector2 a, Vector2 b, Vector2 c, Color32 ca, Color32 cb, Color32 cc)
+        {
+            int idx = vh.currentVertCount;
+            vh.AddVert(new Vector3(a.x, a.y, 0f), ca, Vector4.zero);
+            vh.AddVert(new Vector3(b.x, b.y, 0f), cb, Vector4.zero);
+            vh.AddVert(new Vector3(c.x, c.y, 0f), cc, Vector4.zero);
+            vh.AddTriangle(idx, idx + 1, idx + 2);
+        }
+
+        private static void AddDiamondDot(VertexHelper vh, Vector2 c, float r, Color32 col)
+        {
+            int idx = vh.currentVertCount;
+            vh.AddVert(new Vector3(c.x, c.y + r, 0f), col, Vector4.zero);
+            vh.AddVert(new Vector3(c.x + r, c.y, 0f), col, Vector4.zero);
+            vh.AddVert(new Vector3(c.x, c.y - r, 0f), col, Vector4.zero);
+            vh.AddVert(new Vector3(c.x - r, c.y, 0f), col, Vector4.zero);
+            vh.AddTriangle(idx, idx + 1, idx + 2);
+            vh.AddTriangle(idx, idx + 2, idx + 3);
         }
 
         private static void AddLineSegment(VertexHelper vh, Vector2 p0, Vector2 p1, float width, Color32 col)
         {
-            if (col.a == 0)
-            {
-                return;
-            }
-
+            if (col.a == 0) return;
             Vector2 delta = p1 - p0;
             float len = delta.magnitude;
-            if (len <= 0.01f)
-            {
-                return;
-            }
+            if (len <= 0.01f) return;
 
             Vector2 n = new Vector2(-delta.y, delta.x) * (0.5f * width / len);
             int idx = vh.currentVertCount;

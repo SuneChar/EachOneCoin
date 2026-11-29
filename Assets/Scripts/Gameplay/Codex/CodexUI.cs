@@ -1,0 +1,371 @@
+using System.Collections.Generic;
+using EachOneCoin.Gameplay.Boot;
+using QFramework;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+
+namespace EachOneCoin.Gameplay.Codex
+{
+    public sealed class CodexUI : MonoBehaviour
+    {
+        private sealed class EntryRecord
+        {
+            public string Id;
+            public string Tag;
+            public string Title;
+            public string Subtitle;
+            public string Description;
+            public string Stats;
+            public string Badge;
+            public Color Accent;
+            public Sprite Icon;
+            public bool Unlocked;
+        }
+
+        [SerializeField] private GameObject panel;
+        [SerializeField] private Image halftoneBackground;
+        [SerializeField] private TMP_Text headerTitleText;
+        [SerializeField] private TMP_Text summaryText;
+        [SerializeField] private Button[] tabButtons = new Button[4];
+        [SerializeField] private Image[] tabBackgrounds = new Image[4];
+        [SerializeField] private TMP_Text[] tabLabels = new TMP_Text[4];
+        [SerializeField] private Transform contentRoot;
+        [SerializeField] private CodexEntryCardView cardPrefab;
+        [SerializeField] private TMP_Text detailTagText;
+        [SerializeField] private TMP_Text detailTitleText;
+        [SerializeField] private TMP_Text detailDescText;
+        [SerializeField] private TMP_Text detailStatsText;
+        [SerializeField] private BootCornerFoldView returnCornerFold;
+        [SerializeField] private Button fallbackBackButton;
+
+        private readonly List<CodexEntryCardView> spawnedCards = new List<CodexEntryCardView>();
+        private readonly List<EntryRecord> currentEntries = new List<EntryRecord>();
+        private BootMenu menu;
+        private BootMenuNavigator navigator;
+        private CodexCatalog catalog;
+        private BootMenuThemeConfig theme;
+        private CodexCategory activeCategory = CodexCategory.Achievements;
+        private bool listenersBound;
+
+        public GameObject Panel => panel;
+        public bool IsOpen => panel != null && panel.activeSelf;
+
+        public void Initialize(BootMenu owner, BootMenuNavigator nav, CodexCatalog codexCatalog, BootMenuThemeConfig themeConfig)
+        {
+            menu = owner;
+            navigator = nav;
+            catalog = codexCatalog;
+            theme = themeConfig;
+            BindListeners();
+            ApplyCobaltTheme();
+            if (panel != null) panel.SetActive(false);
+        }
+
+        private void OnDestroy()
+        {
+            UnbindListeners();
+        }
+
+        public void Open()
+        {
+            if (panel == null) return;
+            BindListeners();
+            ApplyCobaltTheme();
+            panel.SetActive(true);
+            if (menu != null) menu.SetCodexOpen(true);
+            SelectCategory(activeCategory);
+            GamepadNavigation.Configure(panel);
+            GamepadNavigation.EnsureFocus(panel, menu != null && menu.UsingGamepad);
+        }
+
+        public void Close()
+        {
+            if (navigator != null)
+            {
+                navigator.RequestCloseCodex(CloseImmediate);
+            }
+            else
+            {
+                CloseImmediate();
+            }
+        }
+
+        public void CloseImmediate()
+        {
+            if (panel != null) panel.SetActive(false);
+            if (menu != null) menu.SetCodexOpen(false);
+        }
+
+        public void SelectCategory(CodexCategory category)
+        {
+            activeCategory = category;
+            RefreshTabs();
+            RebuildCards();
+        }
+
+        private void ApplyCobaltTheme()
+        {
+            Color cobalt = theme != null ? theme.factionBlue : new Color(0.110f, 0.369f, 0.890f, 1f);
+            Color lightInk = theme != null ? theme.inkOnDarkAccent : new Color(0.980f, 0.973f, 0.949f, 1f);
+            if (halftoneBackground != null)
+            {
+                if (theme != null && theme.halftoneCodexMaterial != null) halftoneBackground.material = theme.halftoneCodexMaterial;
+                halftoneBackground.color = cobalt;
+            }
+            if (headerTitleText != null) headerTitleText.color = lightInk;
+            if (summaryText != null) summaryText.color = lightInk;
+        }
+
+        private void RefreshTabs()
+        {
+            Color cobalt = theme != null ? theme.factionBlue : new Color(0.110f, 0.369f, 0.890f, 1f);
+            Color paper = theme != null ? theme.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
+            Color inkLight = theme != null ? theme.inkOnDarkAccent : Color.white;
+
+            for (int i = 0; i < 4; i++)
+            {
+                bool active = (int)activeCategory == i;
+                if (tabBackgrounds != null && i < tabBackgrounds.Length && tabBackgrounds[i] != null)
+                {
+                    tabBackgrounds[i].color = active ? paper : new Color(1f, 0.992f, 0.973f, 0.14f);
+                }
+                if (tabLabels != null && i < tabLabels.Length && tabLabels[i] != null)
+                {
+                    tabLabels[i].color = active ? cobalt : inkLight;
+                }
+            }
+        }
+
+        private void RebuildCards()
+        {
+            ClearCards();
+            currentEntries.Clear();
+            if (contentRoot == null || cardPrefab == null) return;
+
+            var model = GameArchitecture.Interface.GetModel<ProgressionModel>();
+            Color cobalt = theme != null ? theme.factionBlue : new Color(0.110f, 0.369f, 0.890f, 1f);
+
+            switch (activeCategory)
+            {
+                case CodexCategory.Achievements:
+                    BuildAchievementEntries(model, cobalt);
+                    break;
+                case CodexCategory.Cosmetics:
+                    BuildCosmeticEntries(cobalt);
+                    break;
+                case CodexCategory.Hazards:
+                    BuildHazardEntries();
+                    break;
+                case CodexCategory.Maps:
+                    BuildMapEntries(cobalt);
+                    break;
+            }
+
+            for (int i = 0; i < currentEntries.Count; i++)
+            {
+                var entry = currentEntries[i];
+                var card = SpawnCard();
+                card.Bind(entry.Id, entry.Title, entry.Subtitle, entry.Description, entry.Badge, entry.Accent, entry.Icon, entry.Unlocked, HandleCardSelected);
+            }
+
+            if (currentEntries.Count > 0)
+            {
+                ShowDetail(currentEntries[0]);
+            }
+        }
+
+        private void BuildAchievementEntries(ProgressionModel model, Color accent)
+        {
+            var rules = catalog != null && catalog.AchievementCatalog != null && catalog.AchievementCatalog.Count > 0
+                ? catalog.AchievementCatalog.Achievements
+                : AchievementCatalog.CreateDefaultSpecs();
+
+            int unlockedCount = 0;
+            for (int i = 0; i < rules.Count; i++)
+            {
+                var rule = rules[i];
+                if (rule == null) continue;
+                bool unlocked = model != null && model.IsAchievementUnlocked(rule.id);
+                if (unlocked) unlockedCount++;
+                int current = model != null ? model.GetMetricValue(rule.metric) : 0;
+                int target = rule.target < 1 ? 1 : rule.target;
+                string badge = unlocked ? "已解锁" : $"{Mathf.Min(current, target)}/{target}";
+
+                currentEntries.Add(new EntryRecord
+                {
+                    Id = rule.id,
+                    Tag = "ACHIEVEMENT · 成就记录",
+                    Title = rule.title,
+                    Subtitle = unlocked ? "已完成" : $"进度 {Mathf.Min(current, target)} / {target}",
+                    Description = rule.description,
+                    Stats = $"状态：{(unlocked ? "已解锁" : "未解锁")}\n当前累计：{current} / 目标：{target}",
+                    Badge = badge,
+                    Accent = accent,
+                    Unlocked = unlocked
+                });
+            }
+
+            if (summaryText != null) summaryText.text = $"成就进度：{unlockedCount} / {rules.Count}";
+        }
+
+        private void BuildCosmeticEntries(Color accent)
+        {
+            var appearances = catalog != null ? catalog.AppearanceCatalog : null;
+            int count = appearances != null ? appearances.Count : 0;
+            for (int i = 0; i < count; i++)
+            {
+                var profile = appearances.GetProfile(i);
+                if (profile == null) continue;
+                string subtitle = profile.IsEmptyOutfit ? "基础造型" : "配饰槽位：" + profile.AccessorySlotName;
+                currentEntries.Add(new EntryRecord
+                {
+                    Id = "cosmetic_" + profile.AppearanceId,
+                    Tag = "COSMETIC · 装扮图鉴",
+                    Title = profile.DisplayName,
+                    Subtitle = subtitle,
+                    Description = "可在主界面左上朱红折角进入更衣室自由试穿，联机房间内会实时同步给其他玩家。",
+                    Stats = $"外观编号：{profile.AppearanceId}\n挂点：{subtitle}",
+                    Badge = "已收录",
+                    Accent = accent,
+                    Icon = profile.PreviewIcon,
+                    Unlocked = true
+                });
+            }
+            if (summaryText != null) summaryText.text = $"装扮图鉴：共 {count} 套外观";
+        }
+
+        private void BuildHazardEntries()
+        {
+            var hazards = catalog != null && catalog.Hazards.Count > 0
+                ? catalog.Hazards
+                : CodexCatalog.CreateDefaultHazards();
+
+            for (int i = 0; i < hazards.Count; i++)
+            {
+                var h = hazards[i];
+                if (h == null) continue;
+                currentEntries.Add(new EntryRecord
+                {
+                    Id = h.id,
+                    Tag = "HAZARD · 场景机关与地形",
+                    Title = h.title,
+                    Subtitle = h.subtitle,
+                    Description = h.description,
+                    Stats = $"特性：{h.subtitle}",
+                    Badge = "实机机制",
+                    Accent = h.accentColor,
+                    Icon = h.icon,
+                    Unlocked = true
+                });
+            }
+            if (summaryText != null) summaryText.text = $"场景陷阱图鉴：共 {hazards.Count} 类";
+        }
+
+        private void BuildMapEntries(Color accent)
+        {
+            var mapCatalog = catalog != null ? catalog.MapCatalog : (menu != null ? menu.MapCatalog : null);
+            var maps = mapCatalog != null ? mapCatalog.Maps : null;
+            int count = maps != null ? maps.Length : 0;
+            for (int i = 0; i < count; i++)
+            {
+                var map = maps[i];
+                if (map == null) continue;
+                bool lanOk = ArenaMapFingerprint.IsFixedProtocolCompatible(map);
+                string subtitle = lanOk ? "单人 / 局域网联机" : "仅单人模式";
+                currentEntries.Add(new EntryRecord
+                {
+                    Id = "map_" + map.MapId,
+                    Tag = "ARENA MAP · 赛场地图",
+                    Title = map.DisplayName,
+                    Subtitle = subtitle,
+                    Description = $"尺寸 {map.Width}×{map.Height} 的竞技场地，{(lanOk ? "完整支持单人 AI 与局域网联机对战。" : "为单人模式专属场地，联机大厅选图时自动跳过。")}",
+                    Stats = $"地图标识：{map.MapId}\n网格尺寸：{map.Width} × {map.Height}\n联机支持：{(lanOk ? "支持" : "不支持")}",
+                    Badge = lanOk ? "单人+联机" : "单人专属",
+                    Accent = accent,
+                    Unlocked = true
+                });
+            }
+            if (summaryText != null) summaryText.text = $"地图图鉴：共 {count} 张";
+        }
+
+        private void ShowDetail(EntryRecord entry)
+        {
+            if (entry == null) return;
+            if (detailTagText != null) detailTagText.text = entry.Tag;
+            if (detailTitleText != null) detailTitleText.text = entry.Title;
+            if (detailDescText != null) detailDescText.text = entry.Description;
+            if (detailStatsText != null) detailStatsText.text = entry.Stats;
+        }
+
+        private CodexEntryCardView SpawnCard()
+        {
+            var instance = Instantiate(cardPrefab, contentRoot);
+            instance.gameObject.SetActive(true);
+            spawnedCards.Add(instance);
+            return instance;
+        }
+
+        private void ClearCards()
+        {
+            for (int i = 0; i < spawnedCards.Count; i++)
+            {
+                if (spawnedCards[i] != null) Destroy(spawnedCards[i].gameObject);
+            }
+            spawnedCards.Clear();
+        }
+
+        private void HandleCardSelected(string entryId)
+        {
+            for (int i = 0; i < currentEntries.Count; i++)
+            {
+                if (currentEntries[i].Id == entryId)
+                {
+                    ShowDetail(currentEntries[i]);
+                    break;
+                }
+            }
+
+            var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
+            if (progression != null)
+            {
+                progression.RecordCodexEntryViewed(entryId);
+            }
+        }
+
+        private void BindListeners()
+        {
+            if (listenersBound) return;
+            listenersBound = true;
+
+            if (returnCornerFold != null) returnCornerFold.Clicked += Close;
+            if (fallbackBackButton != null) fallbackBackButton.onClick.AddListener(Close);
+
+            if (tabButtons != null)
+            {
+                for (int i = 0; i < tabButtons.Length && i < 4; i++)
+                {
+                    if (tabButtons[i] == null) continue;
+                    CodexCategory cat = (CodexCategory)i;
+                    tabButtons[i].onClick.AddListener(() => SelectCategory(cat));
+                }
+            }
+        }
+
+        private void UnbindListeners()
+        {
+            if (!listenersBound) return;
+            listenersBound = false;
+
+            if (returnCornerFold != null) returnCornerFold.Clicked -= Close;
+            if (fallbackBackButton != null) fallbackBackButton.onClick.RemoveListener(Close);
+            if (tabButtons != null)
+            {
+                for (int i = 0; i < tabButtons.Length; i++)
+                {
+                    if (tabButtons[i] != null) tabButtons[i].onClick.RemoveAllListeners();
+                }
+            }
+        }
+    }
+}
