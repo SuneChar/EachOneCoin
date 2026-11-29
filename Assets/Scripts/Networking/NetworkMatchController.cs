@@ -154,7 +154,11 @@ namespace EachOneCoin.Networking
                 match.ApplyParticipantAppearance(i, appearanceIndices[i]);
                 bool human = (humans & (1 << i)) != 0;
                 byte personality = NetworkServer.active ? match.Npcs.PersonalityCode(i) : hasCombatState ? replicaCombat[i].npcPersonality : (byte)0;
-                match.Characters[i].SetDisplayName(human ? "玩家" + (i + 1) : NpcController.PersonalityName(personality));
+                string humanName = network != null && network.HasSnapshot ? network.Snapshot.NameAt(i) : null;
+                string displayName = human
+                    ? (!string.IsNullOrEmpty(humanName) ? humanName : "玩家" + (i + 1))
+                    : NpcController.PersonalityName(personality);
+                match.Characters[i].SetDisplayName(displayName);
                 bool active = (visible & (1 << i)) != 0 && StatusAt(i) == ParticipantStatus.Active;
                 match.Characters[i].SetActiveState(active);
                 inputTimes[i] = float.NegativeInfinity;

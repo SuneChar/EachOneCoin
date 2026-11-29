@@ -1,5 +1,6 @@
 using System;
 using System.Security.Cryptography;
+using EachOneCoin.Gameplay;
 
 namespace EachOneCoin.Networking
 {
@@ -17,6 +18,7 @@ namespace EachOneCoin.Networking
             public bool Reserved;
             public double Deadline;
             public byte AppearanceIndex = UnspecifiedAppearance;
+            public string PlayerName;
         }
         private readonly Seat[] seats = { new Seat(), new Seat(), new Seat(), new Seat() };
         public bool FillEmptyWithNpcs { get; private set; }
@@ -58,6 +60,26 @@ namespace EachOneCoin.Networking
             seats[slot].AppearanceIndex = ResolveSeatAppearance(slot, requestedAppearance);
             return slot;
         }
+
+        public int AddWithProfile(int connectionId, byte requestedAppearance, string playerName)
+        {
+            int existing = SlotOf(connectionId);
+            if (existing >= 0) return existing;
+            int slot = AddWithAppearance(connectionId, requestedAppearance);
+            if (slot < 0) return -1;
+            seats[slot].PlayerName = PlayerNameStore.SanitizeForStorage(playerName);
+            return slot;
+        }
+
+        public bool SetPlayerName(int connectionId, string playerName)
+        {
+            int slot = SlotOf(connectionId);
+            if (slot < 0) return false;
+            seats[slot].PlayerName = PlayerNameStore.SanitizeForStorage(playerName);
+            return true;
+        }
+
+        public string NameAt(int slot) => slot >= 0 && slot < Capacity && IsOccupied(slot) ? (seats[slot].PlayerName ?? string.Empty) : string.Empty;
 
         public bool SetAppearance(int connectionId, byte requestedAppearance)
         {
@@ -114,6 +136,7 @@ namespace EachOneCoin.Networking
             if (slot < 0 || slot >= Capacity) return;
             seats[slot].Connection = null; seats[slot].Reserved = false; seats[slot].Deadline = 0; seats[slot].Token = null;
             seats[slot].AppearanceIndex = UnspecifiedAppearance;
+            seats[slot].PlayerName = null;
         }
         public bool IsOccupied(int index) => seats[index].Connection.HasValue || seats[index].Reserved;
         public int SlotOf(int connectionId)

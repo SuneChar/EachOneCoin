@@ -4,7 +4,7 @@ using UnityEngine;
 
 namespace EachOneCoin.Networking
 {
-    public struct LanAuthRequest : NetworkMessage { public bool resume; public string token; public byte appearanceIndex; }
+    public struct LanAuthRequest : NetworkMessage { public bool resume; public string token; public byte appearanceIndex; public string playerName; }
     public struct VoluntaryLeaveRequest : NetworkMessage { }
     public struct VoluntaryLeaveAcknowledged : NetworkMessage { }
     public struct ResumeComplete : NetworkMessage { }
@@ -18,6 +18,7 @@ namespace EachOneCoin.Networking
         public string token;
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte npcDifficulty;
+        public string name0, name1, name2, name3;
     }
 
     public sealed class LanReconnectAuthenticator : NetworkAuthenticator
@@ -34,14 +35,15 @@ namespace EachOneCoin.Networking
         {
             resume = manager.IsReconnectAttempt,
             token = manager.ReconnectToken ?? string.Empty,
-            appearanceIndex = manager.LocalPreferredAppearanceIndex
+            appearanceIndex = manager.LocalPreferredAppearanceIndex,
+            playerName = manager.LocalPlayerName ?? string.Empty
         });
 
         private void OnRequest(NetworkConnectionToClient connection, LanAuthRequest request)
         {
             if (connection.isAuthenticated) return;
             if (request.token != null && request.token.Length > 128) { ServerReject(connection); return; }
-            byte code = manager.AuthenticateConnection(connection, request.resume, request.token, request.appearanceIndex, out byte slot, out string token, out bool resumed);
+            byte code = manager.AuthenticateConnection(connection, request.resume, request.token, request.appearanceIndex, request.playerName, out byte slot, out string token, out bool resumed);
             connection.Send(new LanAuthResponse
             {
                 code = code,
@@ -55,7 +57,11 @@ namespace EachOneCoin.Networking
                 appearance1 = manager.ServerAppearance(1),
                 appearance2 = manager.ServerAppearance(2),
                 appearance3 = manager.ServerAppearance(3),
-                npcDifficulty = manager.CurrentNpcDifficulty
+                npcDifficulty = manager.CurrentNpcDifficulty,
+                name0 = manager.ServerPlayerName(0),
+                name1 = manager.ServerPlayerName(1),
+                name2 = manager.ServerPlayerName(2),
+                name3 = manager.ServerPlayerName(3)
             });
             if (code == 0) ServerAccept(connection);
             else StartCoroutine(RejectAfterReply(connection));
@@ -71,7 +77,8 @@ namespace EachOneCoin.Networking
             }
             manager.OnAuthenticationAccepted(
                 response.slot, response.token, response.resumed, response.occupied, response.fillNpcs, response.secondsRemaining,
-                response.appearance0, response.appearance1, response.appearance2, response.appearance3, response.npcDifficulty);
+                response.appearance0, response.appearance1, response.appearance2, response.appearance3, response.npcDifficulty,
+                response.name0, response.name1, response.name2, response.name3);
             ClientAccept();
         }
 

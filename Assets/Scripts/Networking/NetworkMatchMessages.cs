@@ -36,6 +36,7 @@ namespace EachOneCoin.Networking
         }
     }
     public struct SelectAppearanceRequest : NetworkMessage { public byte appearanceIndex; }
+    public struct SelectPlayerNameRequest : NetworkMessage { public string playerName; }
     public struct ReturnRoomRequest : NetworkMessage { }
     public struct ReturnRoomState : NetworkMessage { public byte returnedMask; }
     public struct MovementBegin : NetworkMessage

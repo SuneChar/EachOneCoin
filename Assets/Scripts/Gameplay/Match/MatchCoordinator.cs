@@ -321,7 +321,7 @@ namespace EachOneCoin.Gameplay
             {
                 if (NpcDifficultySelection.Selected.HasValue) npcs.SetDifficulty(NpcDifficultySelection.Selected.Value);
                 npcs.AssignPersonalities(14);
-                participantNames[0] = "玩家1";
+                participantNames[0] = PlayerNameStore.LoadPlayerName("玩家1");
                 Characters[0].SetDisplayName(participantNames[0]);
                 for (int i = 1; i < Characters.Length; i++)
                 {
@@ -662,7 +662,15 @@ namespace EachOneCoin.Gameplay
             {
                 if (NetworkController != null && id < participantNames.Length)
                 {
-                    if (NetworkController.IsHuman(id)) return "玩家" + (id + 1);
+                    if (NetworkController.IsHuman(id))
+                    {
+                        var lan = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
+                        string netName = lan != null && lan.HasSnapshot ? lan.Snapshot.NameAt(id) : null;
+                        if (!string.IsNullOrEmpty(netName)) return netName;
+                        string humanPlate = TryReadCharacterDisplayName(id);
+                        if (!string.IsNullOrEmpty(humanPlate)) return humanPlate;
+                        return "玩家" + (id + 1);
+                    }
                     if (Mirror.NetworkServer.active && npcs != null)
                     {
                         string serverNpcName = NpcController.PersonalityName(npcs.PersonalityCode(id));
@@ -683,8 +691,8 @@ namespace EachOneCoin.Gameplay
                 return "玩家" + (id + 1);
             }
 
-            if (id == 0) return "玩家1";
             if (id < participantNames.Length && !string.IsNullOrEmpty(participantNames[id])) return participantNames[id];
+            if (id == 0) return PlayerNameStore.LoadPlayerName("玩家1");
             string characterName = TryReadCharacterDisplayName(id);
             if (!string.IsNullOrEmpty(characterName)) return characterName;
             if (npcs != null && id < participantNames.Length) return NpcController.PersonalityName(npcs.PersonalityCode(id));

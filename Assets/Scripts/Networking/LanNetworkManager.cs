@@ -13,7 +13,9 @@ namespace EachOneCoin.Networking
         public bool fillNpcs;
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte npcDifficulty;
+        public string name0, name1, name2, name3;
         public byte AppearanceAt(int slot) => slot == 0 ? appearance0 : slot == 1 ? appearance1 : slot == 2 ? appearance2 : appearance3;
+        public string NameAt(int slot) => slot == 0 ? name0 : slot == 1 ? name1 : slot == 2 ? name2 : name3;
     }
 
     public struct RoomSnapshotRequest : NetworkMessage { }
@@ -28,10 +30,12 @@ namespace EachOneCoin.Networking
         public string Status { get; private set; } = "未连接";
         public int AppearanceCatalogCount { get; private set; } = RoomState.DefaultAppearanceCount;
         public byte LocalPreferredAppearanceIndex { get; private set; }
+        public string LocalPlayerName { get; private set; } = string.Empty;
         private readonly byte[] matchAppearances = { 0, 1, 2, 3 };
         private readonly byte[] humanRequestedAppearances = new byte[RoomState.Capacity];
         public byte MatchAppearanceAt(int slot) => slot >= 0 && slot < RoomState.Capacity ? matchAppearances[slot] : (byte)0;
         public byte ServerAppearance(int slot) => room != null ? room.AppearanceAt(slot) : RoomState.UnspecifiedAppearance;
+        public string ServerPlayerName(int slot) => room != null ? room.NameAt(slot) : string.Empty;
         private bool leaving;
         private float connectDeadline;
         private float oldConnectionRetryDeadline;
@@ -68,6 +72,7 @@ namespace EachOneCoin.Networking
         public override void Awake()
         {
             base.Awake();
+            LocalPlayerName = PlayerNameStore.LoadPlayerName();
             replayTransfer = gameObject.AddComponent<NetworkReplayTransfer>();
             replayTransfer.Initialize(this);
             if (transport is kcp2k.KcpTransport kcp) defaultPort = kcp.port;
@@ -139,7 +144,22 @@ namespace EachOneCoin.Networking
             NetworkClient.Send(new SelectAppearanceRequest { appearanceIndex = sanitized });
         }
 
+        public void SetLocalPlayerName(string playerName)
+        {
+            LocalPlayerName = PlayerNameStore.SanitizeForStorage(playerName);
+            if (NetworkClient.isConnected && !MatchStarted) RequestSelectPlayerName(LocalPlayerName);
+        }
+
+        public void RequestSelectPlayerName(string playerName)
+        {
+            if (!NetworkClient.isConnected || MatchStarted) return;
+            NetworkClient.Send(new SelectPlayerNameRequest { playerName = PlayerNameStore.SanitizeForStorage(playerName) });
+        }
+
         public byte AuthenticateConnection(NetworkConnectionToClient conn, bool resume, string token, byte requestedAppearance, out byte slot, out string issued, out bool resumed)
+            => AuthenticateConnection(conn, resume, token, requestedAppearance, string.Empty, out slot, out issued, out resumed);
+
+        public byte AuthenticateConnection(NetworkConnectionToClient conn, bool resume, string token, byte requestedAppearance, string playerName, out byte slot, out string issued, out bool resumed)
         {
             slot = 0; issued = null; resumed = false;
             if (room == null || leaving) return 1;
@@ -155,14 +175,15 @@ namespace EachOneCoin.Networking
             else
             {
                 if (MatchStarted) return 1;
-                id = room.AddWithAppearance(conn.connectionId, requestedAppearance);
+                id = room.AddWithProfile(conn.connectionId, requestedAppearance, playerName);
                 if (id < 0) return 1;
             }
             slot = (byte)id; issued = room.TokenAt(id); return 0;
         }
 
         public void OnAuthenticationAccepted(byte slot, string token, bool resumed, byte occupied, bool fillNpcs, float secondsRemaining,
-            byte appearance0, byte appearance1, byte appearance2, byte appearance3, byte npcDifficulty = 0)
+            byte appearance0, byte appearance1, byte appearance2, byte appearance3, byte npcDifficulty = 0,
+            string name0 = null, string name1 = null, string name2 = null, string name3 = null)
         {
             Snapshot = new RoomSnapshot
             {
@@ -173,7 +194,11 @@ namespace EachOneCoin.Networking
                 appearance1 = appearance1,
                 appearance2 = appearance2,
                 appearance3 = appearance3,
-                npcDifficulty = npcDifficulty
+                npcDifficulty = npcDifficulty,
+                name0 = name0 ?? string.Empty,
+                name1 = name1 ?? string.Empty,
+                name2 = name2 ?? string.Empty,
+                name3 = name3 ?? string.Empty
             };
             HasSnapshot = true; ClientResuming = resumed;
             oldConnectionRetryDeadline = 0f;
@@ -296,6 +321,11 @@ namespace EachOneCoin.Networking
             {
                 if (MatchStarted || room == null || ServerSlot(conn.connectionId) < 0) return;
                 if (room.SetAppearance(conn.connectionId, msg.appearanceIndex)) BroadcastSnapshot();
+            });
+            NetworkServer.RegisterHandler<SelectPlayerNameRequest>((conn, msg) =>
+            {
+                if (MatchStarted || room == null || ServerSlot(conn.connectionId) < 0) return;
+                if (room.SetPlayerName(conn.connectionId, msg.playerName)) BroadcastSnapshot();
             });
             NetworkServer.RegisterHandler<VoluntaryLeaveRequest>((conn, _) =>
             {
@@ -817,7 +847,11 @@ namespace EachOneCoin.Networking
                 appearance1 = room.AppearanceAt(1),
                 appearance2 = room.AppearanceAt(2),
                 appearance3 = room.AppearanceAt(3),
-                npcDifficulty = room.NpcDifficulty
+                npcDifficulty = room.NpcDifficulty,
+                name0 = room.NameAt(0),
+                name1 = room.NameAt(1),
+                name2 = room.NameAt(2),
+                name3 = room.NameAt(3)
             });
         }
     }

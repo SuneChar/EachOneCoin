@@ -153,7 +153,14 @@ public class BootMenu : MonoBehaviour
             }
             else if (replayOpen && replayBrowser != null) replayBrowser.Close();
             else if (singlePlayerOpen && singlePlayerMenu != null) singlePlayerMenu.Close();
-            else if (wardrobeOpen) { if (wardrobe != null) wardrobe.Close(); }
+            else if (wardrobeOpen)
+            {
+                if (wardrobe != null)
+                {
+                    if (wardrobe.IsEditingName) wardrobe.CancelNameEditing();
+                    else wardrobe.Close();
+                }
+            }
             else if (lanRoomOpen) { if (lanRoom != null) lanRoom.Close(); }
             else if (quitOpen) CancelQuit();
             else if (settingsOpen) CloseSettings();

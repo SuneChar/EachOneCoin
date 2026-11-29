@@ -177,7 +177,16 @@ public sealed class LanRoomUI : MonoBehaviour
             seatsBuilder.Append("席位 ").Append(i + 1).Append("：");
             if (occupied)
             {
-                seatsBuilder.Append(i == 0 ? "房主" : "玩家");
+                string customName = snapshot.NameAt(i);
+                if (!string.IsNullOrEmpty(customName))
+                {
+                    seatsBuilder.Append(customName);
+                    if (i == 0) seatsBuilder.Append("（房主）");
+                }
+                else
+                {
+                    seatsBuilder.Append(i == 0 ? "房主" : "玩家");
+                }
                 byte appearanceIndex = snapshot.AppearanceAt(i);
                 if (appearanceIndex != RoomState.UnspecifiedAppearance)
                     seatsBuilder.Append(" · ").Append(ResolveAppearanceName(appearanceIndex));
@@ -203,6 +212,7 @@ public sealed class LanRoomUI : MonoBehaviour
     private void SyncLocalAppearanceToNetwork()
     {
         if (network == null) return;
+        network.SetLocalPlayerName(PlayerNameStore.LoadPlayerName());
         int catalogCount = appearanceCatalog != null && appearanceCatalog.Count > 0
             ? appearanceCatalog.Count
             : RoomState.DefaultAppearanceCount;
