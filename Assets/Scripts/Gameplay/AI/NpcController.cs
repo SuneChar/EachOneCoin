@@ -17,7 +17,7 @@ namespace EachOneCoin.Gameplay
         private readonly float[] chaseCooldown = new float[4];
         private readonly bool[] chasing = new bool[4];
         private readonly Vector3[] windupDirection = new Vector3[4];
-        [SerializeField, Min(0.1f)] private float windupSeconds = 0.6f;
+        [SerializeField, Min(0.1f)] private float windupSeconds = 1f;
         private readonly List<GridPosition>[] paths = { new List<GridPosition>(), new List<GridPosition>(), new List<GridPosition>(), new List<GridPosition>() };
         private readonly GridPosition[] pathOrigins = new GridPosition[4];
         private readonly int[] pathIndices = new int[4];
@@ -88,13 +88,23 @@ namespace EachOneCoin.Gameplay
             }
         }
         private float ReactionSeconds => difficulty == Difficulty.Easy ? 0.3f : 0f;
-        private float WindupDuration => Mathf.Max(difficulty == Difficulty.Hard ? 0.3f : 0.1f, windupSeconds * (difficulty == Difficulty.Easy ? 1.5f : difficulty == Difficulty.Hard ? 0.7f : 1f));
+        // A released windup always lands as a full charge, so it never shrinks below the charge time.
+        private float FullChargeSeconds => match != null && match.Combat != null ? match.Combat.FullChargeSeconds : 1f;
+        private float WindupDuration => Mathf.Max(FullChargeSeconds,
+            Mathf.Max(difficulty == Difficulty.Hard ? 0.3f : 0.1f, windupSeconds * (difficulty == Difficulty.Easy ? 1.5f : difficulty == Difficulty.Hard ? 0.7f : 1f)));
         private float ExplorerExplorationChance => difficulty == Difficulty.Easy ? 0.7f : difficulty == Difficulty.Hard ? 0.35f : 0.55f;
         private void ClearReaction(int id) { reactionTarget[id] = -1; reactionElapsed[id] = 0f; }
         private void ResetWaypointTracking(int id) { blockedSeconds[id] = 0f; progressDistance[id] = -1f; alignmentAxis[id] = 0; }
         public void ResetPath(int id) { paths[id].Clear(); pathIndices[id] = 0; retries[id] = 0f; ResetWaypointTracking(id); explorationPaths[id] = false; CancelWindup(id); }
         public bool IsWindingUp(int id) => windup[id] > 0f;
         public Vector3 WindupDirection(int id) => windupDirection[id];
+        // 0 while the windup starts, 1 when it is released; NPCs always release at a full charge.
+        public float WindupCharge(int id)
+        {
+            if (windup[id] <= 0f) return 1f;
+            float duration = WindupDuration;
+            return duration <= 0f ? 1f : Mathf.Clamp01(1f - windup[id] / duration);
+        }
         internal bool HasWaypoint(int id) => pathIndices[id] < paths[id].Count;
 
         public void Tick(int id, float deltaTime)
@@ -245,9 +255,10 @@ namespace EachOneCoin.Gameplay
                 {
                     windup[id] = 0f;
                     match.Characters[id].SetAttackAim(false, Vector3.zero, 0f, 0f);
-                    match.Combat.TryAttack(id, windupDirection[id]);
+                    match.Combat.TrySwing(id, windupDirection[id], 1f);
                     if (match.IsNetworkMovementTest && Mirror.NetworkServer.active && match.NetworkController != null) match.NetworkController.SendCombatState();
                 }
+                else match.Characters[id].SetAttackAim(true, windupDirection[id], match.Combat.AttackRange, match.Combat.AttackAngle, WindupCharge(id));
                 return true;
             }
             if (!match.Combat.CanAttack(id)) { ClearReaction(id); return false; }

@@ -19,10 +19,28 @@ namespace EachOneCoin.Networking
     }
 
     public struct RoomSnapshotRequest : NetworkMessage { }
+    public struct NetworkMapSelection : NetworkMessage { public string mapId; public string fingerprint; }
 
     public sealed class LanNetworkManager : NetworkManager
     {
         private RoomState room;
+        private ArenaMapCatalog mapCatalog;
+        private string selectedMapId, selectedMapFingerprint;
+        public bool HasNetworkMapSelection => !string.IsNullOrEmpty(selectedMapId) && !string.IsNullOrEmpty(selectedMapFingerprint);
+        public void ConfigureMapCatalog(ArenaMapCatalog catalog) { mapCatalog = catalog; }
+
+        public bool TryResolveNetworkMap(out ArenaMapDefinition result)
+        {
+            result = null;
+            return HasNetworkMapSelection && mapCatalog != null &&
+                mapCatalog.TryResolveNetworkMap(selectedMapId, selectedMapFingerprint, out result);
+        }
+
+        private void SendMapSelection(NetworkConnectionToClient conn)
+        {
+            if (conn != null && conn.isAuthenticated && HasNetworkMapSelection)
+                conn.Send(new NetworkMapSelection { mapId = selectedMapId, fingerprint = selectedMapFingerprint });
+        }
         private NetworkReplayTransfer replayTransfer;
         public void SendReplay(string path) { if (replayTransfer != null) replayTransfer.SendCompleted(path); }
         public RoomSnapshot Snapshot { get; private set; }
@@ -364,12 +382,25 @@ namespace EachOneCoin.Networking
             NetworkServer.RegisterHandler<AttackRequest>((conn, msg) =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
-                if (MovementRunning && IsGameplayReady(conn) && controller != null) controller.ReceiveAttack(ServerSlot(conn.connectionId), msg);
+                bool ready = MovementRunning && IsGameplayReady(conn) && controller != null;
+                bool accepted = ready && controller.ReceiveAttack(ServerSlot(conn.connectionId), msg);
+                if (!ready && controller != null && controller.AttackDiagnosticsEnabled)
+                    Debug.Log($"[LAN Attack] side=server phase=request slot={ServerSlot(conn.connectionId)} seq={msg.sequence} accepted=false reason=not_ready", controller);
+                conn.Send(new AttackResponse { sequence = msg.sequence, accepted = accepted });
+            });
+            NetworkServer.RegisterHandler<HumanAimInput>((conn, msg) =>
+            {
+                var controller = FindObjectOfType<NetworkMatchController>();
+                if (MovementRunning && IsGameplayReady(conn) && controller != null) controller.ReceiveHumanAim(ServerSlot(conn.connectionId), msg);
             });
             NetworkServer.RegisterHandler<MovementInput>((conn, msg) =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
-                if (MovementRunning && IsGameplayReady(conn) && controller != null) controller.ReceiveInput(ServerSlot(conn.connectionId), msg.direction, msg.sprint);
+                if (MovementRunning && IsGameplayReady(conn) && controller != null && !controller.ReceiveInput(ServerSlot(conn.connectionId), msg))
+                {
+                    Debug.LogWarning("[LAN] 玩家移动输入积压过多，断开连接以避免错误确认。");
+                    conn.Disconnect();
+                }
             });
         }
 
@@ -387,6 +418,7 @@ namespace EachOneCoin.Networking
             NetworkClient.RegisterHandler<ResumeRejected>(_ => OnAuthenticationRejected(2));
             NetworkClient.RegisterHandler<ReturnRoomState>(message => ReturnedMask = message.returnedMask);
             NetworkClient.RegisterHandler<RoomSnapshot>(message => { Snapshot = message; HasSnapshot = true; });
+            NetworkClient.RegisterHandler<NetworkMapSelection>(message => { selectedMapId = message.mapId; selectedMapFingerprint = message.fingerprint; });
             NetworkClient.RegisterHandler<MatchRulesMessage>(message =>
             {
                 Debug.Log("[LAN] 客户端收到对局规则，开始校验。");
@@ -421,6 +453,21 @@ namespace EachOneCoin.Networking
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
                 if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveAttackEvent(message);
+            });
+            NetworkClient.RegisterHandler<AttackResponse>(message =>
+            {
+                var controller = FindObjectOfType<NetworkMatchController>();
+                if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveAttackResponse(message);
+            });
+            NetworkClient.RegisterHandler<CorpseEvent>(message =>
+            {
+                var controller = FindObjectOfType<NetworkMatchController>();
+                if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveCorpseEvent(message);
+            });
+            NetworkClient.RegisterHandler<CombatHitEvent>(message =>
+            {
+                var controller = FindObjectOfType<NetworkMatchController>();
+                if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveCombatHitEvent(message);
             });
             NetworkClient.RegisterHandler<DamageEvent>(message =>
             {
@@ -474,6 +521,7 @@ namespace EachOneCoin.Networking
         public override void OnServerConnect(NetworkConnectionToClient conn)
         {
             if (room == null || room.SlotOf(conn.connectionId) < 0) { conn.Disconnect(); return; }
+            if (MatchStarted) SendMapSelection(conn);
             BroadcastSnapshot();
         }
 
@@ -516,6 +564,7 @@ namespace EachOneCoin.Networking
             Debug.LogWarning($"[LAN] 客户端断开：场景={SceneManager.GetActiveScene().name}，主动离开={leaving}，状态={Status}。");
             if (replayTransfer != null) replayTransfer.ResetReceive();
             HasSnapshot = false;
+            selectedMapId = null; selectedMapFingerprint = null;
             if (!leaving)
             {
                 if (!Status.StartsWith("连接失败") && !Status.StartsWith("联机规则") && !Status.StartsWith("重连已失效") && !Status.StartsWith("房间已满") && !Status.StartsWith("房主已结束") && !Status.StartsWith("旧连接尚未释放"))
@@ -582,6 +631,17 @@ namespace EachOneCoin.Networking
             if (!NetworkServer.active || room == null || MatchStarted) return;
             foreach (var conn in NetworkServer.connections.Values)
                 if (!conn.isAuthenticated) { Status = "有连接正在验证，请稍后开始"; return; }
+            var menu = FindObjectOfType<BootMenu>();
+            var selected = menu != null ? menu.SelectedMap : null;
+            if (!ArenaMapFingerprint.IsFixedProtocolCompatible(selected))
+            {
+                Status = "所选地图不支持联机（需 21×21 且地形受限）";
+                return;
+            }
+            selectedMapId = selected.MapId;
+            selectedMapFingerprint = ArenaMapFingerprint.Compute(selected);
+            if (!TryResolveNetworkMap(out _)) { Status = "地图目录无效或地图 ID 重复"; return; }
+            foreach (var conn in NetworkServer.connections.Values) SendMapSelection(conn);
             Debug.Log("[LAN] 房主开始切换竞技场场景。");
             MatchStarted = true;
             MovementRunning = false;
@@ -833,7 +893,7 @@ namespace EachOneCoin.Networking
             if (!leaving && HasRecoverySession && !NetworkClient.active && !NetworkServer.active) Reconnect();
         }
 
-        public override void OnStopServer() { room = null; pendingRules.Clear(); reconnecting.Clear(); voluntaryLeaving.Clear(); returnedConnections.Clear(); MatchFinished = false; returningToRoom = false; ReturnedMask = 0; }
+        public override void OnStopServer() { room = null; selectedMapId = null; selectedMapFingerprint = null; pendingRules.Clear(); reconnecting.Clear(); voluntaryLeaving.Clear(); returnedConnections.Clear(); MatchFinished = false; returningToRoom = false; ReturnedMask = 0; }
 
         private void BroadcastSnapshot()
         {

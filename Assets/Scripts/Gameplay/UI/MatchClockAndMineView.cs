@@ -63,6 +63,7 @@ namespace EachOneCoin.Gameplay
         [Header("Prefab References (optional)")]
         [SerializeField] private Image connectionDotImage;
         [SerializeField] private TMP_Text timeCaptionText;
+        [SerializeField] private TMP_Text networkLatencyText;
         [SerializeField] private TMP_Text timeValueText;
         [SerializeField] private TMP_Text mineCaptionText;
         [SerializeField] private TMP_Text mineValueText;
@@ -189,6 +190,24 @@ namespace EachOneCoin.Gameplay
             IsWarningHighlighted = false;
             IsMineConnectedIndicator = false;
             initialized = true;
+        }
+
+        public static string FormatNetworkLatency(bool host, bool connected, bool resuming, double rttSeconds)
+        {
+            if (host) return "房主";
+            if (resuming) return "重连中";
+            if (!connected) return "未连接";
+            if (double.IsNaN(rttSeconds) || double.IsInfinity(rttSeconds) || rttSeconds <= 0d) return "延迟：--";
+            if (rttSeconds >= 10d) return "延迟：>9999 ms";
+            return "延迟：" + Math.Max(1, (int)Math.Round(rttSeconds * 1000d, MidpointRounding.AwayFromZero)) + " ms";
+        }
+
+        public void SetNetworkLatency(bool host, bool connected, bool resuming, double rttSeconds)
+        {
+            if (networkLatencyText == null) return;
+            string value = FormatNetworkLatency(host, connected, resuming, rttSeconds);
+            if (!networkLatencyText.gameObject.activeSelf) networkLatencyText.gameObject.SetActive(true);
+            if (networkLatencyText.text != value) networkLatencyText.text = value;
         }
 
         public void SetTime(int remainingSeconds)
@@ -424,6 +443,7 @@ namespace EachOneCoin.Gameplay
         {
             if (font == null) return;
             ApplyFontToText(timeCaptionText, font);
+            ApplyFontToText(networkLatencyText, font);
             ApplyFontToText(timeValueText, font);
             ApplyFontToText(mineCaptionText, font);
             ApplyFontToText(mineValueText, font);

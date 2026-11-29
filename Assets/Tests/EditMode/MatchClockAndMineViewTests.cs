@@ -76,6 +76,40 @@ namespace EachOneCoin.Tests
         private void Tick(float deltaTime)
             => tickMethod.Invoke(view, new object[] { deltaTime });
 
+        [TestCase(true, true, false, 0.01d, "房主")]
+        [TestCase(false, true, true, 0.02d, "重连中")]
+        [TestCase(false, false, false, 0.02d, "未连接")]
+        [TestCase(false, true, false, 0d, "延迟：--")]
+        [TestCase(false, true, false, 0.0245d, "延迟：25 ms")]
+        [TestCase(false, true, false, 10d, "延迟：>9999 ms")]
+        public void NetworkLatency_FormatsConnectionStateAndRtt(bool host, bool connected, bool resuming, double rtt, string expected)
+        {
+            var format = viewType.GetMethod("FormatNetworkLatency", BindingFlags.Public | BindingFlags.Static);
+            Assert.That(format.Invoke(null, new object[] { host, connected, resuming, rtt }), Is.EqualTo(expected));
+            Assert.That(format.Invoke(null, new object[] { false, true, false, double.NaN }), Is.EqualTo("延迟：--"));
+            Assert.That(format.Invoke(null, new object[] { false, true, false, double.PositiveInfinity }), Is.EqualTo("延迟：--"));
+        }
+
+        [Test]
+        public void LatencyPrefab_UsesAuthoredHiddenTextAndShowsConnectionState()
+        {
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Arena/MatchClockAndMine.prefab");
+            Assert.That(prefab, Is.Not.Null);
+            var instance = (GameObject)UnityEditor.PrefabUtility.InstantiatePrefab(prefab);
+            try
+            {
+                var component = instance.GetComponent(viewType);
+                var serialized = new UnityEditor.SerializedObject(component);
+                var text = serialized.FindProperty("networkLatencyText").objectReferenceValue as Component;
+                Assert.That(text, Is.Not.Null, "The text must be authored and bound in the prefab.");
+                Assert.That(text.gameObject.activeSelf, Is.False, "The indicator must be hidden outside network matches.");
+                viewType.GetMethod("SetNetworkLatency").Invoke(component, new object[] { false, true, false, 0.023d });
+                Assert.That(text.gameObject.activeSelf, Is.True);
+                Assert.That(text.GetType().GetProperty("text").GetValue(text), Is.EqualTo("延迟：23 ms"));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(instance); }
+        }
+
         [Test]
         public void SetTime_UpdatesCountdownTextAndClampsNegativeToZero()
         {

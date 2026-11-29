@@ -31,6 +31,22 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Snapshot_BlockedCellRejectsOwnershipWithoutPartialChanges()
+        {
+            var grid = CreateGrid();
+            var block = typeof(GridModel).GetMethod("SetBlocked", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            block.Invoke(grid, new object[] { new GridPosition(1, 1), true });
+            var snapshot = new byte[9];
+            snapshot[0] = 1; snapshot[8] = 2; snapshot[3] = 1; snapshot[4] = 2;
+            Assert.That(grid.ApplyReplicaSnapshot(snapshot), Is.False);
+            Assert.That(grid.OwnerAt(new GridPosition(1, 0)), Is.Null);
+            Assert.That(grid.ApplyReplicaOwner(new GridPosition(1, 1), 1), Is.False);
+            snapshot[4] = 0;
+            Assert.That(grid.ApplyReplicaSnapshot(snapshot), Is.True);
+            Assert.That(grid.OwnerAt(new GridPosition(1, 0)), Is.EqualTo(0));
+        }
+
+        [Test]
         public void Delta_RejectsInvalidOwnerCoordinatesAndSpawnOverwrite()
         {
             var grid = CreateGrid();

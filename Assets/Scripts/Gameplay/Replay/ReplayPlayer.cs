@@ -119,7 +119,10 @@ namespace EachOneCoin.Gameplay.Replay
             {
                 var evt = data.events[eventIndex++];
                 if (evt.type == "attack" && evt.actor >= 0 && evt.actor < 4)
-                    match.Characters[evt.actor].PlayAttack(evt.direction, match.Combat.AttackRange, match.Combat.AttackAngle);
+                    match.Characters[evt.actor].PlayAttack(evt.direction, match.Combat.AttackRange, match.Combat.AttackAngle,
+                        evt.charge > 0f ? Mathf.Clamp01(evt.charge) : 1f);
+                else if (evt.type == "corpse" && evt.actor >= 0 && evt.actor < 4)
+                    match.SpawnCorpse(evt.actor, new GridPosition(evt.value, evt.detail), evt.direction, evt.charge, KnockoutReason.Swing);
                 else if (evt.type == "feed" && evt.detail >= 0 && evt.detail <= (int)MatchFeedEventType.PlayerRespawned)
                     match.RaiseNetworkFeedEvent(new MatchFeedEvent { Type = (MatchFeedEventType)evt.detail, PrimarySlot = evt.actor,
                         SecondarySlot = evt.target, Value = evt.value, MineIndex = (int)evt.direction.x, Reason = (EliminationReason)(int)evt.direction.y });

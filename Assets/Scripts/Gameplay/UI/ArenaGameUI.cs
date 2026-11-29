@@ -33,6 +33,7 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private Button touchLayoutButton;
         [SerializeField] private TouchLayoutEditorPanel touchLayoutPanel;
         [SerializeField] private ControlPromptImages promptImages;
+        [SerializeField] private CritNumberView critNumberView;
         [SerializeField, Min(0.05f)] private float hitFlashDuration = 0.25f;
         [SerializeField, Range(0f, 1f)] private float hitFrameOpacity = 0.65f;
         [SerializeField, Min(1f)] private float hitFrameThickness = 24f;
@@ -70,6 +71,7 @@ namespace EachOneCoin.Gameplay
         private bool lastUpcomingWarning;
         private int lastUpcomingMine = int.MaxValue;
         private bool networkMenuOpen;
+        private float nextNetworkLatencyUpdate;
         private bool heartsInitialized;
         private bool staminaBarInitialized;
         private bool minimapInitialized;
@@ -263,6 +265,8 @@ namespace EachOneCoin.Gameplay
             {
                 match.ObstacleHit += OnObstacleHit;
                 match.AttackHit += OnAttackHit;
+                match.AttackLanded += OnAttackLanded;
+                match.KnockoutBegan += OnKnockoutBegan;
                 match.FeedEventRaised += OnFeedEventRaised;
             }
             if (avatarProvider != null)
@@ -278,6 +282,8 @@ namespace EachOneCoin.Gameplay
             {
                 match.ObstacleHit -= OnObstacleHit;
                 match.AttackHit -= OnAttackHit;
+                match.AttackLanded -= OnAttackLanded;
+                match.KnockoutBegan -= OnKnockoutBegan;
                 match.FeedEventRaised -= OnFeedEventRaised;
             }
             if (avatarProvider != null)
@@ -360,6 +366,20 @@ namespace EachOneCoin.Gameplay
             if (!IsLocalParticipant(id)) return;
             hitFlashRemaining = Mathf.Max(0.05f, hitFlashDuration);
             UpdateHitFrame();
+        }
+
+        // Only the local player's own connects punch the red charge number.
+        private void OnAttackLanded(int attackerId, int targetId, float charge)
+        {
+            if (critNumberView == null || attackerId < 0 || !IsLocalParticipant(attackerId)) return;
+            critNumberView.Show(charge);
+        }
+
+        // The death message takes over the same slot; a local knockout never shows a crit number.
+        private void OnKnockoutBegan(int victimId, KnockoutReason reason)
+        {
+            if (critNumberView == null || victimId < 0 || !IsLocalParticipant(victimId)) return;
+            critNumberView.ShowDeath(KnockoutReasonText.Describe(reason));
         }
 
         private void OnFeedEventRaised(MatchFeedEvent evt)
@@ -644,7 +664,11 @@ namespace EachOneCoin.Gameplay
         {
             var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
             var state = match.NetworkController;
-            if (network == null || state == null || network.LocalSlot < 0 || network.LocalSlot >= 4) return;
+            if (network == null || state == null || network.LocalSlot < 0 || network.LocalSlot >= 4)
+            {
+                if (clockAndMineView != null) clockAndMineView.SetNetworkLatency(false, false, false, 0d);
+                return;
+            }
             if (Application.isFocused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause)) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.Escape)) || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.JoystickButton1))))
             {
                 if (settingsOpen) CloseSettings();
@@ -662,6 +686,11 @@ namespace EachOneCoin.Gameplay
                 RefreshPanels();
             }
             EnsureHudViews(true);
+            if (clockAndMineView != null && Time.unscaledTime >= nextNetworkLatencyUpdate)
+            {
+                nextNetworkLatencyUpdate = Time.unscaledTime + 0.5f;
+                clockAndMineView.SetNetworkLatency(Mirror.NetworkServer.active, Mirror.NetworkClient.isConnected, network.ClientResuming, Mirror.NetworkTime.rtt);
+            }
             HandleMinimapToggleInput();
 
             int focusSlot = ResolveObservedHudSlot(slot, state.IsSpectating, state.SpectateSlot);

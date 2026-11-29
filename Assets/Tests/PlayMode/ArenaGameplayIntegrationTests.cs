@@ -246,6 +246,64 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator NetworkHost_FallDropsOnSafeCellAndRespawns()
+        {
+            var root = new GameObject("network-fall-test");
+            root.SetActive(false);
+            var server = Type.GetType("Mirror.NetworkServer, Mirror", true);
+            var active = server.GetProperty("active", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(active.GetValue(null), Is.EqualTo(false));
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("visible", Private).SetValue(net, (byte)15);
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, true);
+                match.GetType().GetField("<NetworkController>k__BackingField", Private).SetValue(match, net);
+                Assert.That(rules.TryCollectCoin(1, model.Participants[1].Spawn), Is.True);
+                active.SetValue(null, true);
+                var safe = new GridPosition(10, 10);
+                Assert.That((bool)Call(combat, "TryStartFall", 1, safe), Is.True);
+                Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Respawning));
+                Assert.That((bool)Call(combat, "IsFalling", 1), Is.True);
+                var dropped = new System.Collections.Generic.List<GridPosition>();
+                Call(coins, "CopyActiveCoins", dropped);
+                Assert.That(dropped, Does.Contain(safe));
+                Call(combat, "Tick", 3f);
+                Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Active));
+                Assert.That((bool)Call(combat, "IsHoleKnockout", 1), Is.False);
+            }
+            finally
+            {
+                active.SetValue(null, false);
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, false);
+                match.GetType().GetField("<NetworkController>k__BackingField", Private).SetValue(match, null);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkClient_CannotAuthoritativelyStartFall()
+        {
+            var original = match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).GetValue(match);
+            try
+            {
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, true);
+                Assert.That((bool)Call(combat, "TryStartFall", 1, new GridPosition(10, 10)), Is.False);
+                Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Active));
+                Assert.That((bool)Call(combat, "IsFalling", 1), Is.False);
+            }
+            finally { match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, original); }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator GroundShadows_FollowAndRespectOwnerLifetime()
         {
             var character = Character(0);
@@ -299,6 +357,361 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator RemoteAim_InterpolatesAcrossZeroAndStopsImmediately()
+        {
+            var root = new GameObject("remote-aim-smoothing-test");
+            root.SetActive(false);
+            try
+            {
+                var type = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var visualType = Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true);
+                var net = root.AddComponent(type);
+                type.GetField("match", Private).SetValue(net, match);
+                var setTarget = type.GetMethod("SetRemoteAimTarget", Private);
+                var tick = type.GetMethod("TickRemoteAimVisuals", Private);
+                Vector3 before = Quaternion.Euler(0f, 350f, 0f) * Vector3.forward;
+                Vector3 after = Quaternion.Euler(0f, 10f, 0f) * Vector3.forward;
+                setTarget.Invoke(net, new object[] { 1, true, before, 0.1f });
+                setTarget.Invoke(net, new object[] { 1, true, after, 0.9f });
+                tick.Invoke(net, new object[] { 0.05f });
+                var states = (Array)type.GetField("remoteAimVisuals", Private).GetValue(net);
+                object state = states.GetValue(1);
+                float yaw = (float)state.GetType().GetField("yaw").GetValue(state);
+                float charge = (float)state.GetType().GetField("charge").GetValue(state);
+                Assert.That(Mathf.DeltaAngle(350f, yaw), Is.GreaterThan(0f).And.LessThan(20f), "Rotation must follow the short arc across zero.");
+                Assert.That(charge, Is.GreaterThan(0.1f).And.LessThan(0.9f));
+                Vector3 reversal = Quaternion.Euler(0f, yaw + 179f, 0f) * Vector3.forward;
+                setTarget.Invoke(net, new object[] { 1, true, reversal, 0.9f });
+                tick.Invoke(net, new object[] { 0.05f });
+                object reversedState = states.GetValue(1);
+                float reversedYaw = (float)reversedState.GetType().GetField("yaw").GetValue(reversedState);
+                Assert.That(Mathf.Abs(Mathf.DeltaAngle(yaw, reversedYaw)), Is.GreaterThan(0f).And.LessThan(179f), "Large reversals must interpolate rather than jump.");
+                var visual = Character(1).GetComponent(visualType);
+                var aim = (Transform)visualType.GetField("aim", Private).GetValue(visual);
+                Assert.That(aim.gameObject.activeSelf, Is.True);
+                setTarget.Invoke(net, new object[] { 1, false, Vector3.zero, 0f });
+                Assert.That(aim.gameObject.activeSelf, Is.False, "Release or cancellation must hide immediately.");
+                tick.Invoke(net, new object[] { 0.05f });
+                Assert.That(aim.gameObject.activeSelf, Is.False, "A later tick must not resurrect stale aim.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ClientKnockout_FirstReplicaSnapshotEnablesGrayAndRespawnClearsIt()
+        {
+            var root = new GameObject("client-knockout-test");
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var messageType = Type.GetType("EachOneCoin.Networking.CombatStateMessage, Assembly-CSharp", true);
+                var participantType = Type.GetType("EachOneCoin.Networking.CombatParticipant, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                var roomType = Type.GetType("EachOneCoin.Networking.RoomSnapshot, Assembly-CSharp", true);
+                var room = Activator.CreateInstance(roomType);
+                roomType.GetField("ownSlot").SetValue(room, (byte)1);
+                managerType.GetProperty("Snapshot").SetValue(manager, room);
+                managerType.GetProperty("HasSnapshot").SetValue(manager, true);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("humans", Private).SetValue(net, (byte)3);
+                controllerType.GetField("visible", Private).SetValue(net, (byte)15);
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, true);
+                match.GetType().GetField("<NetworkController>k__BackingField", Private).SetValue(match, net);
+                Call(match, "SetViewTarget", 1);
+                var followType = Type.GetType("EachOneCoin.Gameplay.KnockoutCameraFollow, Assembly-CSharp", true);
+                var localFollow = Character(1).GetComponentInChildren(followType, true);
+                Assert.That(localFollow, Is.Not.Null);
+                Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Active), "Local model remains active in this replica scenario.");
+                var grayTarget = match.GetType().GetField("grayTarget", Private);
+                var tick = match.GetType().GetMethod("TickKnockoutGray", Private);
+                grayTarget.SetValue(match, 1f);
+                tick.Invoke(match, null);
+                Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f), "Unknown replica status must not clear gray from the local model.");
+                grayTarget.SetValue(match, 0f);
+                object Participant(ParticipantStatus status)
+                {
+                    var value = Activator.CreateInstance(participantType);
+                    participantType.GetField("status").SetValue(value, (byte)status);
+                    participantType.GetField("health").SetValue(value, status == ParticipantStatus.Active ? 3 : 0);
+                    participantType.GetField("maxHealth").SetValue(value, 3);
+                    return value;
+                }
+                var message = Activator.CreateInstance(messageType);
+                messageType.GetField("sequence").SetValue(message, 1u);
+                messageType.GetField("serverTime").SetValue(message, 1d);
+                for (int i = 0; i < 4; i++) messageType.GetField("p" + i).SetValue(message, Participant(i == 1 ? ParticipantStatus.Respawning : ParticipantStatus.Active));
+                var falling = messageType.GetField("p1").GetValue(message);
+                participantType.GetField("holeKnockout").SetValue(falling, true);
+                participantType.GetField("falling").SetValue(falling, true);
+                participantType.GetField("fallProgress").SetValue(falling, (byte)50);
+                messageType.GetField("p1").SetValue(message, falling);
+                controllerType.GetMethod("ReceiveCombatState").Invoke(net, new[] { message });
+                Assert.That(Character(1).GetComponent<CharacterController>().enabled, Is.False, "Falling replicas must not simulate movement.");
+                var characterVisual = (Transform)Character(1).GetType().GetField("visual", Private).GetValue(Character(1));
+                var rest = (Vector3)Character(1).GetType().GetField("visualRestPosition", Private).GetValue(Character(1));
+                Assert.That(characterVisual.localPosition.y, Is.EqualTo(rest.y - 1f).Within(0.01f));
+                Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f), "A first snapshot received while dead must enable gray.");
+                Assert.That(match.GetType().GetField("activeKnockoutCamera", Private).GetValue(match), Is.SameAs(localFollow), "Non-host must follow using its own active camera.");
+                tick.Invoke(match, null);
+                Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f), "Stale local model must not clear replica gray.");
+                yield return null;
+                tick.Invoke(match, null);
+                Assert.That((float)Get(match, "KnockoutGrayWeight"), Is.GreaterThan(0f));
+                Call(match, "SetViewTarget", 0);
+                Assert.That((float)grayTarget.GetValue(match), Is.Zero, "Switching to a spectator target must clear the old gray view.");
+                Assert.That(Character(0).GetComponentInChildren<Camera>(true).gameObject.activeSelf, Is.True);
+                Assert.That(Character(1).GetComponentInChildren<Camera>(true).gameObject.activeSelf, Is.False);
+                Call(match, "SetViewTarget", 1);
+                Call(match, "SyncKnockoutViewFromReplica", 1, true);
+                Assert.That((float)grayTarget.GetValue(match), Is.EqualTo(1f));
+                messageType.GetField("sequence").SetValue(message, 2u);
+                messageType.GetField("serverTime").SetValue(message, 2d);
+                messageType.GetField("p1").SetValue(message, Participant(ParticipantStatus.Active));
+                float weightBeforeRespawn = (float)Get(match, "KnockoutGrayWeight");
+                controllerType.GetMethod("ReceiveCombatState").Invoke(net, new[] { message });
+                Assert.That((float)grayTarget.GetValue(match), Is.Zero, "Server respawn must clear gray target.");
+                Assert.That(Character(1).GetComponent<CharacterController>().enabled, Is.True, "Respawn restores the controller after falling.");
+                Assert.That(characterVisual.localPosition.y, Is.EqualTo(rest.y).Within(0.01f));
+                yield return null;
+                tick.Invoke(match, null);
+                Assert.That((float)Get(match, "KnockoutGrayWeight"), Is.LessThan(weightBeforeRespawn), "Gray should fade out after respawn.");
+            }
+            finally
+            {
+                match.GetType().GetField("<IsNetworkMovementTest>k__BackingField", Private).SetValue(match, false);
+                match.GetType().GetField("<NetworkController>k__BackingField", Private).SetValue(match, null);
+                UnityEngine.Object.DestroyImmediate(root);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator HumanAim_ServerValidatesSequenceShowsChargeAndClearsStaleState()
+        {
+            var root = new GameObject("human-aim-server-test");
+            root.SetActive(false);
+            var server = Type.GetType("Mirror.NetworkServer, Mirror", true);
+            var active = server.GetProperty("active", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.That(active.GetValue(null), Is.EqualTo(false));
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var inputType = Type.GetType("EachOneCoin.Networking.HumanAimInput, Assembly-CSharp", true);
+                var visualType = Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("humans", Private).SetValue(net, (byte)3);
+                controllerType.GetField("connectedHumans", Private).SetValue(net, (byte)3);
+                controllerType.GetField("visible", Private).SetValue(net, (byte)15);
+                var input = Activator.CreateInstance(inputType);
+                inputType.GetField("sequence").SetValue(input, 1u);
+                inputType.GetField("aiming").SetValue(input, true);
+                inputType.GetField("direction").SetValue(input, Vector3.right);
+                inputType.GetField("charge").SetValue(input, (byte)40);
+                active.SetValue(null, true);
+                var receive = controllerType.GetMethod("ReceiveHumanAim");
+                receive.Invoke(net, new[] { (object)1, input });
+                var flags = (bool[])controllerType.GetField("humanAimActive", Private).GetValue(net);
+                var charges = (byte[])controllerType.GetField("humanAimCharge", Private).GetValue(net);
+                Assert.That(flags[1], Is.True);
+                Assert.That(charges[1], Is.EqualTo(40));
+                var visual = Character(1).GetComponent(visualType);
+                var aim = (Transform)visualType.GetField("aim", Private).GetValue(visual);
+                Assert.That(aim.gameObject.activeSelf, Is.True, "Host must see a remote player's windup.");
+                inputType.GetField("charge").SetValue(input, (byte)99);
+                receive.Invoke(net, new[] { (object)1, input });
+                Assert.That(charges[1], Is.EqualTo(40), "Stale sequence must not overwrite state.");
+                var captured = controllerType.GetMethod("CaptureCombatParticipant", Private).Invoke(net, new object[] { 1 });
+                Assert.That(captured.GetType().GetField("humanAiming").GetValue(captured), Is.EqualTo(true));
+                Assert.That(captured.GetType().GetField("humanAimCharge").GetValue(captured), Is.EqualTo((byte)40));
+                inputType.GetField("sequence").SetValue(input, 2u);
+                inputType.GetField("aiming").SetValue(input, false);
+                inputType.GetField("direction").SetValue(input, Vector3.zero);
+                inputType.GetField("charge").SetValue(input, (byte)0);
+                receive.Invoke(net, new[] { (object)1, input });
+                Assert.That(flags[1], Is.False, "Release must clear the server state.");
+                Assert.That(aim.gameObject.activeSelf, Is.False);
+                inputType.GetField("sequence").SetValue(input, 3u);
+                inputType.GetField("aiming").SetValue(input, true);
+                inputType.GetField("direction").SetValue(input, Vector3.right);
+                receive.Invoke(net, new[] { (object)1, input });
+                Assert.That(controllerType.GetMethod("PruneHumanAims", Private).Invoke(net, new object[] { Time.unscaledTime + 1f }), Is.EqualTo(true));
+                Assert.That(flags[1], Is.False);
+                Assert.That(aim.gameObject.activeSelf, Is.False);
+                inputType.GetField("sequence").SetValue(input, 4u);
+                receive.Invoke(net, new[] { (object)1, input });
+                Assert.That(flags[1], Is.True);
+                controllerType.GetMethod("SuspendPlayer").Invoke(net, new object[] { 1 });
+                Assert.That(flags[1], Is.False, "Disconnect must clear visible windup.");
+                controllerType.GetMethod("RestorePlayer").Invoke(net, new object[] { 1 });
+                inputType.GetField("sequence").SetValue(input, 1u);
+                receive.Invoke(net, new[] { (object)1, input });
+                Assert.That(flags[1], Is.True, "Reconnected input starts with a fresh server sequence.");
+            }
+            finally { active.SetValue(null, false); UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator HumanAim_ReplicaShowsOtherPlayerAndNpcButDoesNotOverwriteOwner()
+        {
+            var root = new GameObject("human-aim-replica-test");
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var messageType = Type.GetType("EachOneCoin.Networking.CombatStateMessage, Assembly-CSharp", true);
+                var participantType = Type.GetType("EachOneCoin.Networking.CombatParticipant, Assembly-CSharp", true);
+                var visualType = Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("humans", Private).SetValue(net, (byte)3);
+                controllerType.GetField("visible", Private).SetValue(net, (byte)15);
+                Call(Character(0), "SetAttackAim", true, Vector3.forward, 2f, 100f, 0.2f);
+                object Participant(bool human, bool npc)
+                {
+                    var value = Activator.CreateInstance(participantType);
+                    participantType.GetField("status").SetValue(value, (byte)ParticipantStatus.Active);
+                    participantType.GetField("humanAiming").SetValue(value, human);
+                    participantType.GetField("humanAimDirection").SetValue(value, human ? Vector3.right : Vector3.zero);
+                    participantType.GetField("humanAimCharge").SetValue(value, human ? (byte)60 : (byte)0);
+                    participantType.GetField("npcWindup").SetValue(value, npc);
+                    participantType.GetField("npcWindupDirection").SetValue(value, npc ? Vector3.forward : Vector3.zero);
+                    participantType.GetField("npcWindupCharge").SetValue(value, npc ? (byte)50 : (byte)0);
+                    return value;
+                }
+                var message = Activator.CreateInstance(messageType);
+                messageType.GetField("sequence").SetValue(message, 1u);
+                messageType.GetField("serverTime").SetValue(message, 1d);
+                messageType.GetField("p0").SetValue(message, Participant(false, false));
+                messageType.GetField("p1").SetValue(message, Participant(true, false));
+                messageType.GetField("p2").SetValue(message, Participant(false, true));
+                messageType.GetField("p3").SetValue(message, Participant(false, false));
+                controllerType.GetMethod("ReceiveCombatState").Invoke(net, new[] { message });
+                for (int i = 0; i < 3; i++)
+                {
+                    var visual = Character(i).GetComponent(visualType);
+                    var aim = (Transform)visualType.GetField("aim", Private).GetValue(visual);
+                    Assert.That(aim.gameObject.activeSelf, Is.True, i == 0 ? "Owner aim must not be overwritten." : "Remote human and NPC windups must be visible.");
+                }
+                messageType.GetField("sequence").SetValue(message, 2u);
+                messageType.GetField("serverTime").SetValue(message, 2d);
+                messageType.GetField("p1").SetValue(message, Participant(false, false));
+                controllerType.GetMethod("ReceiveCombatState").Invoke(net, new[] { message });
+                var remoteAim = (Transform)visualType.GetField("aim", Private).GetValue(Character(1).GetComponent(visualType));
+                Assert.That(remoteAim.gameObject.activeSelf, Is.False, "Remote release must hide the windup.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkAttack_PredictedEventIsNotReplayed_AndRemoteEventStillPlays()
+        {
+            var root = new GameObject("attack-prediction-test");
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var eventType = Type.GetType("EachOneCoin.Networking.AttackEvent, Assembly-CSharp", true);
+                var responseType = Type.GetType("EachOneCoin.Networking.AttackResponse, Assembly-CSharp", true);
+                var attackVisualType = Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                var tracker = controllerType.GetField("predictedAttacks", Private).GetValue(net);
+                tracker.GetType().GetMethod("TryPredict").Invoke(tracker, new object[] { 1u });
+                var local = Character(0);
+                Call(local, "PlayAttack", Vector3.right, 2f, 90f, 0.5f);
+                var localVisual = local.GetComponent(attackVisualType);
+                var remaining = attackVisualType.GetField("swingRemaining", Private);
+                remaining.SetValue(localVisual, 0.05f);
+                var attackEvent = Activator.CreateInstance(eventType);
+                eventType.GetField("slot").SetValue(attackEvent, (byte)0);
+                eventType.GetField("requestSequence").SetValue(attackEvent, 1u);
+                eventType.GetField("direction").SetValue(attackEvent, Vector3.right);
+                eventType.GetField("charge").SetValue(attackEvent, 0.5f);
+                controllerType.GetMethod("ReceiveAttackEvent").Invoke(net, new[] { attackEvent });
+                controllerType.GetMethod("ReceiveAttackEvent").Invoke(net, new[] { attackEvent });
+                Assert.That((float)remaining.GetValue(localVisual), Is.EqualTo(0.05f).Within(0.0001f));
+                tracker.GetType().GetMethod("TryPredict").Invoke(tracker, new object[] { 2u });
+                var rejected = Activator.CreateInstance(responseType);
+                responseType.GetField("sequence").SetValue(rejected, 2u);
+                responseType.GetField("accepted").SetValue(rejected, false);
+                controllerType.GetMethod("ReceiveAttackResponse").Invoke(net, new[] { rejected });
+                eventType.GetField("slot").SetValue(attackEvent, (byte)1);
+                eventType.GetField("requestSequence").SetValue(attackEvent, 0u);
+                var remoteVisual = Character(1).GetComponent(attackVisualType);
+                remaining.SetValue(remoteVisual, 0f);
+                controllerType.GetMethod("ReceiveAttackEvent").Invoke(net, new[] { attackEvent });
+                Assert.That((float)remaining.GetValue(remoteVisual), Is.GreaterThan(0f), "Uncorrelated remote/NPC events must play.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator AttackDiagnostics_RecordsCorrelatedClientAndServerTargetOnlyWhenEnabled()
+        {
+            var root = new GameObject("attack-diagnostics-test");
+            root.SetActive(false);
+            var captured = new System.Collections.Generic.List<string>();
+            Application.LogCallback callback = (condition, trace, type) => { if (condition.StartsWith("[LAN Attack]")) captured.Add(condition); };
+            Application.logMessageReceived += callback;
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                var serverLog = controllerType.GetMethod("LogServerAttackTarget");
+                object[] serverArgs = { 0, 7u, 1, Vector3.zero, Vector3.right, Vector3.right, "light_hit_no_damage" };
+                serverLog.Invoke(net, serverArgs);
+                Assert.That(captured, Is.Empty);
+                controllerType.GetField("attackDiagnostics", Private).SetValue(net, true);
+                controllerType.GetMethod("LogClientAttack", Private).Invoke(net, new object[] { 0, 7u, Vector3.right, 0.5f });
+                serverLog.Invoke(net, serverArgs);
+                Assert.That(captured.Exists(s => s.Contains("side=client phase=release") && s.Contains("seq=7")), Is.True);
+                Assert.That(captured.Exists(s => s.Contains("side=client phase=target") && s.Contains("target=1")), Is.True);
+                Assert.That(captured.Exists(s => s.Contains("side=server phase=target") && s.Contains("seq=7") && s.Contains("outcome=light_hit_no_damage")), Is.True);
+            }
+            finally { Application.logMessageReceived -= callback; UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkSwing_CooldownRejectsSecondRequestWithoutApplyingMoreDamage()
+        {
+            Call(Character(0), "Teleport", CellToWorld(new GridPosition(10, 2)));
+            Call(Character(1), "Teleport", CellToWorld(new GridPosition(11, 2)));
+            Physics.SyncTransforms();
+            var swing = combat.GetType().GetMethod("TryNetworkSwing");
+            Assert.That(swing.Invoke(combat, new object[] { 0, Vector3.right, 1f, 1u }), Is.EqualTo(true));
+            int healthAfterFirst = model.Participants[1].Health;
+            Assert.That(swing.Invoke(combat, new object[] { 0, Vector3.right, 1f, 2u }), Is.EqualTo(false));
+            Assert.That(Call(combat, "AttackUnavailableReason", 0), Is.EqualTo("cooldown"));
+            Assert.That(model.Participants[1].Health, Is.EqualTo(healthAfterFirst));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Attack_SectorHitsAllTargetsInsideButNotBehind()
         {
             var origin = CellToWorld(new GridPosition(10, 2));
@@ -319,9 +732,29 @@ namespace EachOneCoin.Tests
         {
             var method = combat.GetType().GetMethod("IsWithinAttack");
             Vector3 direction = Vector3.forward;
-            Assert.That(method.Invoke(null, new object[] { Quaternion.Euler(0, 50f, 0) * direction * 1.1f, direction, 1.1f, 100f }), Is.EqualTo(true));
-            Assert.That(method.Invoke(null, new object[] { Quaternion.Euler(0, 51f, 0) * direction, direction, 1.1f, 100f }), Is.EqualTo(false));
-            Assert.That(method.Invoke(null, new object[] { direction * 1.11f, direction, 1.1f, 100f }), Is.EqualTo(false));
+            Assert.That(method.Invoke(null, new object[] { Quaternion.Euler(0, 50f, 0) * direction * 2f, direction, 2f, 100f }), Is.EqualTo(true));
+            Assert.That(method.Invoke(null, new object[] { Quaternion.Euler(0, 51f, 0) * direction, direction, 2f, 100f }), Is.EqualTo(false));
+            Assert.That(method.Invoke(null, new object[] { direction * 2.01f, direction, 2f, 100f }), Is.EqualTo(false));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Attack_ShortChargeShovesTwoToThreeCellsWithoutDamage()
+        {
+            var attacker = Character(0);
+            var target = Character(1);
+            Call(attacker, "Teleport", CellToWorld(new GridPosition(2, 2)));
+            Call(target, "Teleport", CellToWorld(new GridPosition(3, 2)));
+            Physics.SyncTransforms();
+            var start = target.transform.position;
+            int health = model.Participants[1].Health;
+            int coins = model.Participants[1].Coins;
+            var swing = combat.GetType().GetMethod("TrySwing");
+            Assert.That((bool)swing.Invoke(combat, new object[] { 0, Vector3.right, 0.25f }), Is.True);
+            Assert.That(model.Participants[1].Health, Is.EqualTo(health), "a partial charge must not deal damage");
+            Assert.That(model.Participants[1].Coins, Is.EqualTo(coins), "a partial charge must not drop coins");
+            Call(target, "TickAttackKnockback", 1f);
+            Assert.That(target.transform.position.x - start.x, Is.EqualTo(3f).Within(0.1f));
             yield return null;
         }
 
@@ -369,6 +802,50 @@ namespace EachOneCoin.Tests
                 Assert.That(Get(target, "IsKnockedBack"), Is.EqualTo(true));
             }
             finally { UnityEngine.Object.Destroy(wall); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Attack_FullChargeKnockoutLeavesABodyAndLaunchesIt()
+        {
+            var attacker = Character(0);
+            var target = Character(1);
+            Call(attacker, "Teleport", CellToWorld(new GridPosition(2, 2)));
+            Call(target, "Teleport", CellToWorld(new GridPosition(3, 2)));
+            Physics.SyncTransforms();
+            var units = arena.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren<Transform>(true)).First(t => t.name == "Units");
+            var corpses = units.Find("Corpses");
+            Assert.That(corpses, Is.Not.Null, "ArenaScene needs a Corpses container for bodies.");
+            int before = corpses.childCount;
+            // Drop the target to one health so the full swing knocks it out.
+            Assert.That(rules.TryDamage(1, model.Participants[1].MaxHealth - 1, 0, out _), Is.True);
+            var swing = combat.GetType().GetMethod("TrySwing");
+            Assert.That((bool)swing.Invoke(combat, new object[] { 0, Vector3.right, 1f }), Is.True);
+            Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Respawning));
+            Assert.That(corpses.childCount, Is.EqualTo(before + 1), "a knockout must leave a body behind.");
+            var corpse = corpses.GetChild(corpses.childCount - 1);
+            var corpseView = corpse.GetComponent(Type.GetType("EachOneCoin.Gameplay.CharacterCorpseView, Assembly-CSharp", true));
+            Assert.That(corpseView, Is.Not.Null);
+            var startPosition = corpse.position;
+            yield return null;
+            yield return null;
+            Assert.That(corpse.position.x, Is.GreaterThan(startPosition.x - 0.001f), "a charged knockout launches the body forward.");
+        }
+
+        [UnityTest]
+        public IEnumerator Attack_HazardHitWhileFlyingCostsCurrentHealthNotMaximum()
+        {
+            var target = Character(1);
+            Call(target, "Teleport", CellToWorld(new GridPosition(10, 10)));
+            Physics.SyncTransforms();
+            int maxHealth = model.Participants[1].MaxHealth;
+            int health = model.Participants[1].Health;
+            // Simulate an attack shove so the character is airborne from a swing.
+            Call(target, "StartAttackKnockback", Vector3.right * 2f, 0.5f);
+            Assert.That((bool)Get(target, "IsAttackKnockbackFlying"), Is.True);
+            Assert.That((bool)match.GetType().GetMethod("HitObstacleWhileKnockedBack").Invoke(match, new object[] { 1 }), Is.True);
+            Assert.That(model.Participants[1].MaxHealth, Is.EqualTo(maxHealth), "the flying rule must not touch the maximum health.");
+            Assert.That(model.Participants[1].Health, Is.EqualTo(health - 1));
             yield return null;
         }
 
@@ -653,6 +1130,238 @@ namespace EachOneCoin.Tests
             var afterTurn = character.transform.position;
             Assert.That(afterTurn.x, Is.EqualTo(afterFirst.x).Within(0.001f));
             Assert.That(afterTurn.z, Is.GreaterThan(afterFirst.z));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkCorrection_SmoothsPresentationWithoutMovingSimulation()
+        {
+            var character = Character(0);
+            var visual = character.transform.Find("Root");
+            var camera = character.transform.Find("Main Camera");
+            Vector3 visualBefore = visual.position;
+            Vector3 cameraBefore = camera.position;
+            Vector3 correction = Vector3.right * 0.2f;
+            character.transform.position += correction;
+            Vector3 simulation = character.transform.position;
+            Call(character, "OffsetNetworkPresentation", correction, false);
+            Assert.That(Vector3.Distance(visual.position, visualBefore), Is.LessThan(0.0001f));
+            Assert.That(Vector3.Distance(camera.position, cameraBefore), Is.LessThan(0.0001f));
+            Assert.That(character.transform.position, Is.EqualTo(simulation));
+            var attack = character.GetComponent(Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true));
+            Call(attack, "Clear");
+            Assert.That(Vector3.Distance(visual.position, visualBefore), Is.LessThan(0.0001f));
+            yield return null;
+            Assert.That(((Vector3)Get(character, "NetworkPresentationOffset")).magnitude, Is.LessThan(0.2f));
+            Assert.That(character.transform.position, Is.EqualTo(simulation));
+            Call(character, "ResetNetworkPresentation");
+            Assert.That((Vector3)Get(character, "NetworkPresentationOffset"), Is.EqualTo(Vector3.zero));
+            Assert.That(Vector3.Distance(visual.localPosition, Vector3.zero), Is.LessThan(0.0001f));
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkCorrection_LargeOrExplicitSnapClearsVisualOffset()
+        {
+            var character = Character(0);
+            Call(character, "OffsetNetworkPresentation", Vector3.right * 0.2f, false);
+            Assert.That(((Vector3)Get(character, "NetworkPresentationOffset")).magnitude, Is.GreaterThan(0f));
+            Call(character, "OffsetNetworkPresentation", Vector3.right * 2f, false);
+            Assert.That((Vector3)Get(character, "NetworkPresentationOffset"), Is.EqualTo(Vector3.zero));
+            Call(character, "OffsetNetworkPresentation", Vector3.right * 0.2f, false);
+            Call(character, "OffsetNetworkPresentation", Vector3.zero, true);
+            Assert.That((Vector3)Get(character, "NetworkPresentationOffset"), Is.EqualTo(Vector3.zero));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkCorrection_AlternatingCorrectionsDoNotAccumulateAndDeactivateResets()
+        {
+            var character = Character(0);
+            var visual = character.transform.Find("Root");
+            Vector3 start = visual.position;
+            for (int i = 0; i < 20; i++)
+            {
+                Vector3 correction = Vector3.right * (i % 2 == 0 ? 0.1f : -0.1f);
+                character.transform.position += correction;
+                Call(character, "OffsetNetworkPresentation", correction, false);
+            }
+            Assert.That(Vector3.Distance(visual.position, start), Is.LessThan(0.0001f));
+            Assert.That(((Vector3)Get(character, "NetworkPresentationOffset")).magnitude, Is.LessThan(0.0001f));
+            Call(character, "OffsetNetworkPresentation", Vector3.right * 0.2f, false);
+            Call(character, "SetActiveState", false);
+            Assert.That((Vector3)Get(character, "NetworkPresentationOffset"), Is.EqualTo(Vector3.zero));
+            Call(character, "SetActiveState", true);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator MovementQueue_ProcessesWithinBudgetAndAcknowledgesOnlyProcessedCommands()
+        {
+            var root = new GameObject("movement-budget-test");
+            Call(Character(1), "Teleport", CellToWorld(new GridPosition(4, 2)));
+            Physics.SyncTransforms();
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var inputType = Type.GetType("EachOneCoin.Networking.MovementInput, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("humans", Private).SetValue(net, (byte)2);
+                controllerType.GetField("connectedHumans", Private).SetValue(net, (byte)2);
+                object Input(uint seq, Vector2 direction)
+                {
+                    var value = Activator.CreateInstance(inputType);
+                    inputType.GetField("sequence").SetValue(value, seq);
+                    inputType.GetField("direction").SetValue(value, direction);
+                    inputType.GetField("deltaTime").SetValue(value, 0.02f);
+                    return value;
+                }
+                var receive = controllerType.GetMethod("ReceiveInput");
+                receive.Invoke(net, new[] { (object)1, Input(1u, Vector2.right) });
+                receive.Invoke(net, new[] { (object)1, Input(2u, Vector2.zero) });
+                var tick = controllerType.GetMethod("TickServerInputQueue", Private);
+                var processed = (uint[])controllerType.GetField("processedInputSequence", Private).GetValue(net);
+                tick.Invoke(net, new object[] { 1, true, 0.01f });
+                Assert.That(processed[1], Is.Zero, "Incomplete time budget must not acknowledge an input.");
+                tick.Invoke(net, new object[] { 1, true, 0.01f });
+                Assert.That(processed[1], Is.EqualTo(1u));
+                float movingSpeed = ((Vector3)Get(Character(1), "MovementVelocity")).magnitude;
+                Assert.That(movingSpeed, Is.GreaterThan(0f));
+                tick.Invoke(net, new object[] { 1, true, 0.02f });
+                Assert.That(processed[1], Is.EqualTo(2u));
+                Assert.That(((Vector3)Get(Character(1), "MovementVelocity")).magnitude, Is.LessThan(movingSpeed), "Release should decelerate, not necessarily stop instantly.");
+                for (uint seq = 3; seq <= 8; seq++)
+                {
+                    receive.Invoke(net, new[] { (object)1, Input(seq, Vector2.zero) });
+                    tick.Invoke(net, new object[] { 1, true, 0.02f });
+                }
+                Assert.That(((Vector3)Get(Character(1), "MovementVelocity")).magnitude, Is.LessThan(0.001f), "Sustained release must eventually stop the character.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator MovementQueue_InputTimeoutClearsPendingAndStopsMovement()
+        {
+            var root = new GameObject("movement-timeout-test");
+            Call(Character(1), "Teleport", CellToWorld(new GridPosition(4, 2)));
+            Physics.SyncTransforms();
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var inputType = Type.GetType("EachOneCoin.Networking.MovementInput, Assembly-CSharp", true);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("started", Private).SetValue(net, true);
+                controllerType.GetField("humans", Private).SetValue(net, (byte)2);
+                controllerType.GetField("connectedHumans", Private).SetValue(net, (byte)2);
+                var input = Activator.CreateInstance(inputType);
+                inputType.GetField("sequence").SetValue(input, 1u);
+                inputType.GetField("direction").SetValue(input, Vector2.right);
+                inputType.GetField("deltaTime").SetValue(input, 0.05f);
+                controllerType.GetMethod("ReceiveInput").Invoke(net, new[] { (object)1, input });
+                var tick = controllerType.GetMethod("TickServerInputQueue", Private);
+                tick.Invoke(net, new object[] { 1, true, 0.05f });
+                Assert.That(((Vector3)Get(Character(1), "MovementVelocity")).magnitude, Is.GreaterThan(0f));
+                inputType.GetField("sequence").SetValue(input, 2u);
+                controllerType.GetMethod("ReceiveInput").Invoke(net, new[] { (object)1, input });
+                ((float[])controllerType.GetField("inputTimes", Private).GetValue(net))[1] = Time.unscaledTime - 1f;
+                tick.Invoke(net, new object[] { 1, true, 0.1f });
+                var queues = (Array)controllerType.GetField("serverInputQueues", Private).GetValue(net);
+                Assert.That(((ICollection)queues.GetValue(1)).Count, Is.Zero);
+                Assert.That(((Vector3)Get(Character(1), "MovementVelocity")).magnitude, Is.LessThan(0.001f));
+                Assert.That(((uint[])controllerType.GetField("processedInputSequence", Private).GetValue(net))[1], Is.EqualTo(1u));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator PredictedMovement_ReplayMatchesMovementWithoutPainting()
+        {
+            var character = Character(0);
+            var cell = new GridPosition(4, 2);
+            var controller = character.GetComponent<CharacterController>();
+            controller.enabled = false;
+            Vector3 start = CellToWorld(cell);
+            start.y = character.transform.position.y;
+            character.transform.position = start;
+            controller.enabled = true;
+            Call(character, "StopNetworkInput");
+            Physics.SyncTransforms();
+            Assert.That(model.Grid.OwnerAt(cell), Is.Null);
+            Call(character, "PredictNetworkMovement", Vector3.right * 2f, 0.05f, true);
+            Vector3 predicted = character.transform.position;
+            Vector3 velocity = (Vector3)Get(character, "MovementVelocity");
+            Assert.That(predicted.x, Is.GreaterThan(start.x));
+            Assert.That(model.Grid.OwnerAt(cell), Is.Null, "Prediction must not paint cells.");
+            Call(character, "RestoreNetworkMovement", start, Vector3.zero);
+            Physics.SyncTransforms();
+            Call(character, "MoveWithVelocity", Vector3.right * 2f, 0.05f);
+            Assert.That(character.transform.position.x, Is.EqualTo(predicted.x).Within(0.001f));
+            Assert.That(((Vector3)Get(character, "MovementVelocity")).x, Is.EqualTo(velocity.x).Within(0.001f));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Reconcile_ReplaysOnlyInputsAfterAcknowledgement()
+        {
+            var root = new GameObject("prediction-reconcile-test");
+            root.SetActive(false);
+            try
+            {
+                var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+                var managerType = Type.GetType("EachOneCoin.Networking.LanNetworkManager, Assembly-CSharp", true);
+                var snapshotType = Type.GetType("EachOneCoin.Networking.MovementSnapshot, Assembly-CSharp", true);
+                var authorityType = Type.GetType("EachOneCoin.Networking.MovementAuthority, Assembly-CSharp", true);
+                var predictedType = controllerType.GetNestedType("PredictedInput", BindingFlags.NonPublic);
+                var net = root.AddComponent(controllerType);
+                var manager = root.AddComponent(managerType);
+                controllerType.GetField("network", Private).SetValue(net, manager);
+                controllerType.GetField("match", Private).SetValue(net, match);
+                controllerType.GetField("predictionReady", Private).SetValue(net, true);
+                controllerType.GetField("nextMovementSequence", Private).SetValue(net, 2u);
+                var pending = (IList)controllerType.GetField("pendingInputs", Private).GetValue(net);
+                for (uint sequence = 1; sequence <= 2; sequence++)
+                {
+                    var input = Activator.CreateInstance(predictedType);
+                    predictedType.GetField("sequence").SetValue(input, sequence);
+                    predictedType.GetField("direction").SetValue(input, Vector3.right);
+                    predictedType.GetField("deltaTime").SetValue(input, 0.05f);
+                    pending.Add(input);
+                }
+                var character = Character(0);
+                var cc = character.GetComponent<CharacterController>();
+                cc.enabled = false;
+                var start = CellToWorld(new GridPosition(4, 2));
+                start.y = character.transform.position.y;
+                character.transform.position = start;
+                cc.enabled = true;
+                Physics.SyncTransforms();
+                var authority = Activator.CreateInstance(authorityType);
+                authorityType.GetField("processedInput").SetValue(authority, 1u);
+                authorityType.GetField("stamina").SetValue(authority, ((StaminaModel)Get(match, "Stamina")).Maximum);
+                var snapshot = Activator.CreateInstance(snapshotType);
+                snapshotType.GetField("visible").SetValue(snapshot, (byte)1);
+                snapshotType.GetField("p0").SetValue(snapshot, start);
+                snapshotType.GetField("a0").SetValue(snapshot, authority);
+                controllerType.GetMethod("ReconcileLocalMovement", Private).Invoke(net, new[] { snapshot });
+                Assert.That(pending.Count, Is.EqualTo(1));
+                Assert.That((uint)predictedType.GetField("sequence").GetValue(pending[0]), Is.EqualTo(2u));
+                Assert.That(character.transform.position.x, Is.GreaterThan(start.x));
+                Assert.That(model.Grid.OwnerAt(new GridPosition(4, 2)), Is.Null);
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
             yield return null;
         }
 
@@ -947,7 +1656,8 @@ namespace EachOneCoin.Tests
             Assert.That(model.Participants[0].Health, Is.EqualTo(health));
             Call(player, "Teleport", CellToWorld(new GridPosition(13, 2)));
             Physics.SyncTransforms();
-            Call(npcs, "Tick", 1, 0.7f);
+            float windupDuration = (float)npcs.GetType().GetProperty("WindupDuration", Private).GetValue(npcs);
+            Call(npcs, "Tick", 1, windupDuration + 0.01f);
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.False);
             Assert.That(model.Participants[0].Health, Is.EqualTo(health));
             yield return null;

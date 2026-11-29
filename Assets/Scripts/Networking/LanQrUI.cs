@@ -34,12 +34,25 @@ public sealed class LanQrUI : MonoBehaviour
     private readonly BarcodeReaderGeneric reader = new BarcodeReaderGeneric { AutoRotate = true, Options = new DecodingOptions { PossibleFormats = new List<BarcodeFormat> { BarcodeFormat.QR_CODE }, TryHarder = true } };
 
     public void Initialize(LanNetworkManager manager) { network = manager; }
+    private void OnEnable() { RefreshState(); }
     private void OnDisable() { StopScan(); ClearQr(); displayingHost = false; }
-    private void Update()
+    private void Update() { RefreshState(); }
+    private void RefreshState()
     {
         if (network == null) return;
         bool hosting = NetworkServer.active && network.HasSnapshot && !network.MatchStarted;
         bool idle = !NetworkClient.active && !NetworkServer.active;
+        bool joinedClient = !NetworkServer.active && NetworkClient.isConnected && network.HasSnapshot;
+        ApplyState(hosting, idle, joinedClient);
+    }
+    private void ApplyState(bool hosting, bool idle, bool joinedClient)
+    {
+        if (joinedClient)
+        {
+            if (scanner != null || cameraTexture != null) StopScan();
+            if (qrTexture != null || (image != null && image.gameObject.activeSelf)) ClearQr();
+            if (message != null && message.text.Length != 0) message.text = string.Empty;
+        }
         if (hosting && !displayingHost) { displayingHost = true; RefreshAddresses(); }
         if (!hosting && displayingHost) { displayingHost = false; ClearQr(); message.text = ""; }
         scanButton.gameObject.SetActive(idle && scanner == null);
@@ -90,7 +103,7 @@ public sealed class LanQrUI : MonoBehaviour
     private void ClearQr() { if (qrTexture != null) Destroy(qrTexture); qrTexture = null; if (image != null) { image.texture = null; image.gameObject.SetActive(false); } }
     public void BeginScan() { if (scanner == null && !NetworkClient.active && !NetworkServer.active) scanner = StartCoroutine(Scan()); }
     public void CancelScan() { StopScan(); message.text = "已取消扫码"; }
-    public void NextCamera() { cameraIndex++; selectedCamera = true; StopScan(); scanner = StartCoroutine(Scan()); }
+    public void NextCamera() { if (NetworkClient.active || NetworkServer.active) return; cameraIndex++; selectedCamera = true; StopScan(); scanner = StartCoroutine(Scan()); }
     private IEnumerator Scan()
     {
         message.text = "正在请求摄像头权限…";
