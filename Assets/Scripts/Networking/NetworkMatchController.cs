@@ -599,7 +599,7 @@ namespace EachOneCoin.Networking
             if (Application.isFocused && !menuOpen) UpdateSpectator();
             if (!network.ClientResuming && CurrentMatchStatus == MatchStatus.Playing && StatusAt(network.LocalSlot) == ParticipantStatus.Active && NetworkClient.isConnected && Time.unscaledTime >= nextInput)
             {
-                nextInput = Time.unscaledTime + 0.05f;
+                nextInput = Time.unscaledTime + 0.01f;
                 Vector3 direction = menuOpen || !Application.isFocused ? Vector3.zero : localInput.Movement;
                 NetworkClient.Send(new MovementInput { direction = new Vector2(direction.x, direction.z), sprint = !menuOpen && localInput.SprintHeld });
             }
@@ -660,7 +660,7 @@ namespace EachOneCoin.Networking
                 if (Time.unscaledTime >= nextMineStatus) { nextMineStatus = Time.unscaledTime + 0.25f; SendMineStatus(); }
                 if (Time.unscaledTime >= nextSnapshot)
                 {
-                    nextSnapshot = Time.unscaledTime + 0.05f;
+                    nextSnapshot = Time.unscaledTime + 0.01f;
                     SendMovementState();
                 }
             }
