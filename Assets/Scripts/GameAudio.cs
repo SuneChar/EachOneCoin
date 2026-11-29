@@ -57,6 +57,26 @@ public class GameAudio : MonoBehaviour
         }
     }
 
+    private float replayOriginalPitch = 1f;
+    private bool replayPitchCaptured;
+
+    public void SetReplaySpeed(float speed)
+    {
+        if (source == null) return;
+        if (!replayPitchCaptured) { replayOriginalPitch = source.pitch; replayPitchCaptured = true; }
+        source.pitch = Mathf.Clamp(replayOriginalPitch * speed, -3f, 3f);
+    }
+
+    public void StopReplaySounds() { if (source != null) source.Stop(); }
+
+    public void RestoreReplayAudio()
+    {
+        if (source == null) return;
+        source.Stop();
+        if (replayPitchCaptured) source.pitch = replayOriginalPitch;
+        replayPitchCaptured = false;
+    }
+
     public void SetReplayPaused(bool paused)
     {
         if (source == null) return;

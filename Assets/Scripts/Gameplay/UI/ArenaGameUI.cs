@@ -382,6 +382,26 @@ namespace EachOneCoin.Gameplay
             critNumberView.ShowDeath(KnockoutReasonText.Describe(reason));
         }
 
+        internal void ResetReplayPresentation()
+        {
+            if (match == null || !match.IsReplay) return;
+            if (eventFeedView != null) eventFeedView.Clear();
+            if (centerBannerView != null) centerBannerView.Clear();
+            hitFlashRemaining = 0f;
+            UpdateHitFrame();
+            firstRefresh = true;
+            if (match.Model != null) lastTime = Mathf.CeilToInt(match.Model.RemainingTime);
+        }
+
+        internal void RestoreReplayFeed(MatchFeedEvent evt) => OnFeedEventRaised(evt);
+
+        internal void AdvanceReplayFeed(float seconds)
+        {
+            if (seconds <= 0f) return;
+            if (eventFeedView != null) eventFeedView.Tick(seconds);
+            if (centerBannerView != null) centerBannerView.Tick(seconds);
+        }
+
         private void OnFeedEventRaised(MatchFeedEvent evt)
         {
             if (resultShown) return;

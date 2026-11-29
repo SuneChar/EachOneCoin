@@ -18,6 +18,11 @@ namespace EachOneCoin.Gameplay.Replay
         private float elapsed;
         private bool paused, failed;
         private float previousTimeScale;
+        private float playbackSpeed = 1f;
+        private ArenaGameUI arenaUI;
+        public float Duration => data != null && data.frames.Length > 0 ? data.frames[data.frames.Length - 1].time : 0f;
+        public float Elapsed => elapsed;
+        public float PlaybackSpeed => playbackSpeed;
         private ReplayControlsView controls;
         private readonly bool[] viewParticipants = new bool[4];
         private int viewSlot;
@@ -40,8 +45,10 @@ namespace EachOneCoin.Gameplay.Replay
                 patrolList.AddRange(root.GetComponentsInChildren<LinearPatrolObstacle>(true));
                 spikeList.AddRange(root.GetComponentsInChildren<TimedSpikeTrap>(true));
                 if (controls == null) controls = root.GetComponentInChildren<ReplayControlsView>(true);
+                if (arenaUI == null) arenaUI = root.GetComponentInChildren<ArenaGameUI>(true);
             }
             patrols = patrolList.ToArray(); spikes = spikeList.ToArray();
+            SetPlaybackSpeed(1f);
             if (controls != null) { controls.Bind(this); controls.Refresh(elapsed, paused, failed); }
             else Debug.LogWarning("录像播放控件未配置。");
             ApplyFrame(data.frames[0]);
@@ -54,27 +61,88 @@ namespace EachOneCoin.Gameplay.Replay
         {
             if (failed || data == null) return;
             if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
-            if (!paused) elapsed = Mathf.Min(data.frames[data.frames.Length - 1].time, elapsed + Time.unscaledDeltaTime);
+            if (!paused) elapsed = Mathf.Min(Duration, elapsed + Time.unscaledDeltaTime * playbackSpeed);
             while (frameIndex + 1 < data.frames.Length && data.frames[frameIndex + 1].time <= elapsed)
             {
                 frameIndex++;
                 if (!ApplyFrame(data.frames[frameIndex])) return;
             }
             ApplyEvents();
+            ApplyInterpolatedPositions();
+            if (freeView) MoveFreeCamera(controls != null ? controls.PanInput : Vector2.zero, Time.unscaledDeltaTime);
+            if (controls != null) controls.Refresh(elapsed, paused, failed);
+            match.Coins.Tick(paused ? 0f : Time.unscaledDeltaTime * playbackSpeed);
+        }
+
+        private void ApplyInterpolatedPositions()
+        {
             var a = data.frames[frameIndex];
             var b = data.frames[Math.Min(frameIndex + 1, data.frames.Length - 1)];
             float t = b.time > a.time ? Mathf.Clamp01((elapsed - a.time) / (b.time - a.time)) : 0f;
             for (int i = 0; i < 4; i++)
             {
-                // A status change may be a teleport; never interpolate across it.
                 bool continuous = a.participants[i].status == b.participants[i].status && a.participants[i].visible == b.participants[i].visible;
                 Vector3 position = continuous ? Vector3.Lerp(a.participants[i].position, b.participants[i].position, t) : a.participants[i].position;
                 match.Characters[i].ApplyReplayPosition(position, a.participants[i].facing);
             }
-            if (freeView) MoveFreeCamera(controls != null ? controls.PanInput : Vector2.zero, Time.unscaledDeltaTime);
-            if (controls != null) controls.Refresh(elapsed, paused, failed);
-            match.Coins.Tick(paused ? 0f : Time.unscaledDeltaTime);
         }
+
+        internal static int FrameAt(ReplayFrame[] frames, float time)
+        {
+            int low = 0, high = frames.Length;
+            while (low < high) { int middle = low + (high - low) / 2; if (frames[middle].time <= time) low = middle + 1; else high = middle; }
+            return Math.Max(0, low - 1);
+        }
+
+        internal static int EventAfter(ReplayEvent[] events, float time)
+        {
+            int low = 0, high = events.Length;
+            while (low < high) { int middle = low + (high - low) / 2; if (events[middle].time <= time) low = middle + 1; else high = middle; }
+            return low;
+        }
+
+        public void SetPlaybackSpeed(float speed)
+        {
+            if (float.IsNaN(speed) || float.IsInfinity(speed)) return;
+            playbackSpeed = Mathf.Clamp(speed, 0.25f, 4f);
+            if (!paused) Time.timeScale = playbackSpeed;
+            if (match != null && match.ReplayAudio != null) match.ReplayAudio.SetReplaySpeed(playbackSpeed);
+        }
+
+        public void Seek(float time)
+        {
+            if (data == null || failed || float.IsNaN(time) || float.IsInfinity(time)) return;
+            elapsed = Mathf.Clamp(time, 0f, Duration);
+            frameIndex = FrameAt(data.frames, elapsed);
+            eventIndex = EventAfter(data.events, elapsed);
+            if (match.ReplayAudio != null) match.ReplayAudio.StopReplaySounds();
+            match.ClearReplayCorpses();
+            foreach (var character in match.Characters) if (character != null) character.ClearReplayAttackPresentation();
+            lastCoins = null;
+            if (!ApplyFrame(data.frames[frameIndex])) return;
+            ApplyInterpolatedPositions();
+            if (arenaUI != null) arenaUI.ResetReplayPresentation();
+            float feedTime = Mathf.Max(0f, elapsed - 30f);
+            int start = EventAfter(data.events, feedTime - 0.0001f);
+            for (int i = start; i < eventIndex; i++)
+            {
+                var evt = data.events[i];
+                float age = elapsed - evt.time;
+                if (evt.type == "corpse" && evt.actor >= 0 && evt.actor < 4 && age < match.ReplayCorpseLifespan)
+                    match.SpawnReplayCorpse(evt.actor, new Vector3(evt.value / 100f, 0f, evt.detail / 100f), evt.direction, evt.charge, age);
+                else if (arenaUI != null && evt.type == "feed" && evt.detail >= 0 && evt.detail <= (int)MatchFeedEventType.PlayerRespawned)
+                {
+                    arenaUI.AdvanceReplayFeed(evt.time - feedTime);
+                    arenaUI.RestoreReplayFeed(ToFeed(evt));
+                    feedTime = evt.time;
+                }
+            }
+            if (arenaUI != null) arenaUI.AdvanceReplayFeed(elapsed - feedTime);
+            if (controls != null) controls.Refresh(elapsed, paused, failed);
+        }
+
+        private static MatchFeedEvent ToFeed(ReplayEvent evt) => new MatchFeedEvent { Type = (MatchFeedEventType)evt.detail,
+            PrimarySlot = evt.actor, SecondarySlot = evt.target, Value = evt.value, MineIndex = (int)evt.direction.x, Reason = (EliminationReason)(int)evt.direction.y };
 
         private bool ApplyFrame(ReplayFrame frame)
         {
@@ -138,8 +206,7 @@ namespace EachOneCoin.Gameplay.Replay
                 else if (evt.type == "sound" && match.ReplayAudio != null)
                     match.ReplayAudio.PlayReplaySound(evt.value, evt.detail);
                 else if (evt.type == "feed" && evt.detail >= 0 && evt.detail <= (int)MatchFeedEventType.PlayerRespawned)
-                    match.RaiseNetworkFeedEvent(new MatchFeedEvent { Type = (MatchFeedEventType)evt.detail, PrimarySlot = evt.actor,
-                        SecondarySlot = evt.target, Value = evt.value, MineIndex = (int)evt.direction.x, Reason = (EliminationReason)(int)evt.direction.y });
+                    match.RaiseNetworkFeedEvent(ToFeed(evt));
             }
         }
 
@@ -213,7 +280,7 @@ namespace EachOneCoin.Gameplay.Replay
         public void TogglePause()
         {
             paused = !paused;
-            Time.timeScale = paused ? 0f : previousTimeScale;
+            Time.timeScale = paused ? 0f : playbackSpeed;
             if (match != null && match.ReplayAudio != null) match.ReplayAudio.SetReplayPaused(paused);
             if (controls != null) controls.Refresh(elapsed, paused, failed);
         }
@@ -221,7 +288,7 @@ namespace EachOneCoin.Gameplay.Replay
         private void OnDestroy()
         {
             if (match != null) match.SetReplayFreeCameraActive(false);
-            if (match != null && match.ReplayAudio != null) match.ReplayAudio.SetReplayPaused(false);
+            if (match != null && match.ReplayAudio != null) match.ReplayAudio.RestoreReplayAudio();
             Time.timeScale = previousTimeScale;
         }
 

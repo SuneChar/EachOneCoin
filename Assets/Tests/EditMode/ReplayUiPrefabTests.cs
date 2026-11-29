@@ -47,6 +47,32 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void ReplayTimeline_LocatesLastFrameAndNextEventAtEqualTimes()
+        {
+            var player = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayPlayer, Assembly-CSharp", true);
+            var frameType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayFrame, Assembly-CSharp", true);
+            var eventType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayEvent, Assembly-CSharp", true);
+            var frames = Array.CreateInstance(frameType, 3);
+            var events = Array.CreateInstance(eventType, 3);
+            for (int i = 0; i < 3; i++)
+            {
+                var f = Activator.CreateInstance(frameType);
+                frameType.GetField("time").SetValue(f, (float)i);
+                frames.SetValue(f, i);
+                var e = Activator.CreateInstance(eventType);
+                eventType.GetField("time").SetValue(e, i == 0 ? 0f : 1f);
+                events.SetValue(e, i);
+            }
+            var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+            var frameAt = player.GetMethod("FrameAt", flags);
+            var eventAfter = player.GetMethod("EventAfter", flags);
+            Assert.That(frameAt.Invoke(null, new object[] { frames, 0.5f }), Is.EqualTo(0));
+            Assert.That(frameAt.Invoke(null, new object[] { frames, 2f }), Is.EqualTo(2));
+            Assert.That(eventAfter.Invoke(null, new object[] { events, 1f }), Is.EqualTo(3));
+            Assert.That(eventAfter.Invoke(null, new object[] { events, -1f }), Is.EqualTo(0));
+        }
+
+        [Test]
         public void ReplayControls_ViewReferencesAreAssigned()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Arena/ReplayControls.prefab");
@@ -56,7 +82,7 @@ namespace EachOneCoin.Tests
             var view = prefab.GetComponent(type);
             Assert.That(view, Is.Not.Null);
             var serialized = new SerializedObject(view);
-            foreach (var field in new[] { "statusText", "pauseLabel", "pauseButton", "backButton", "previousViewButton", "nextViewButton", "freeViewButton", "viewText", "panControls" })
+            foreach (var field in new[] { "statusText", "pauseLabel", "pauseButton", "backButton", "previousViewButton", "nextViewButton", "freeViewButton", "viewText", "panControls", "progressSlider", "seekSlider", "timeText", "speedText", "speedButton" })
                 Assert.That(serialized.FindProperty(field).objectReferenceValue, Is.Not.Null, field);
             var panButtons = serialized.FindProperty("panButtons");
             Assert.That(panButtons.arraySize, Is.EqualTo(4));

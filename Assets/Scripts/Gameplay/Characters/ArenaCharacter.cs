@@ -302,6 +302,13 @@ namespace EachOneCoin.Gameplay
             if (nameplate != null) nameplate.SetHealth(health, maxHealth, initialMaxHealth, force);
         }
 
+        public void ClearReplayAttackPresentation()
+        {
+            if (attackVisual != null) attackVisual.Clear();
+            if (batVisual != null) batVisual.ResetPose();
+            swingStretchAmount = 0f;
+        }
+
         public void SetAttackAim(bool visible, Vector3 direction, float range, float angle, float chargeRatio = 0f)
         {
             if (attackVisual != null) attackVisual.SetAim(visible, direction, range, angle, chargeRatio);

@@ -75,7 +75,22 @@ namespace EachOneCoin.Gameplay
 
         private void Update()
         {
-            float deltaTime = Time.deltaTime;
+            Advance(Time.deltaTime);
+        }
+
+        internal void RestoreReplayAge(float age)
+        {
+            float remaining = Mathf.Max(0f, age);
+            while (remaining > 0f && elapsed < lifespan)
+            {
+                float step = Mathf.Min(remaining, 1f / 60f);
+                Advance(step);
+                remaining -= step;
+            }
+        }
+
+        private void Advance(float deltaTime)
+        {
             elapsed += deltaTime;
             if (flying && elapsed >= flightDuration) StopFlight(false);
             if (flying) AdvanceFlight(deltaTime);
