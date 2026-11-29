@@ -217,12 +217,15 @@ namespace EachOneCoin.Tests
 
             // Cycle maps if catalog has multiple maps
             object expectedMap = catalogMaps != null && catalogMaps.Length > 0 ? catalogMaps.GetValue(0) : null;
+            PropertyInfo bootSelectedMap = bootMenuType.GetProperty("SelectedMap", BindingFlags.Public | BindingFlags.Instance);
+            Assert.That(bootSelectedMap.GetValue(bootMenu), Is.EqualTo(expectedMap));
             if (catalogMaps != null && catalogMaps.Length > 1)
             {
                 string firstName = GetTmpText(mapNameText);
                 spMenuType.GetMethod("NextMap", BindingFlags.Public | BindingFlags.Instance).Invoke(spMenu, null);
                 expectedMap = catalogMaps.GetValue(1);
                 Assert.That(GetTmpText(mapNameText), Is.Not.EqualTo(firstName));
+                Assert.That(bootSelectedMap.GetValue(bootMenu), Is.EqualTo(expectedMap));
             }
 
             // Launch via StartMatch(); SceneManager.LoadScene throws InvalidOperationException in EditMode
@@ -246,6 +249,38 @@ namespace EachOneCoin.Tests
             spMenuType.GetMethod("Close", BindingFlags.Public | BindingFlags.Instance).Invoke(spMenu, null);
             Assert.That(spPanel.activeSelf, Is.False);
             Assert.That(startPanel.activeSelf, Is.True);
+        }
+
+        [Test]
+        public void BootMenu_SelectedMap_WithoutSinglePlayerMenu_UsesFirstMapOrNull()
+        {
+            Type bootMenuType = Type.GetType("BootMenu, Assembly-CSharp", true);
+            Type catalogType = Type.GetType("EachOneCoin.Gameplay.ArenaMapCatalog, Assembly-CSharp", true);
+            Component bootMenu = Track(new GameObject("TempBootMenu")).AddComponent(bootMenuType);
+            PropertyInfo selectedMap = bootMenuType.GetProperty("SelectedMap", BindingFlags.Public | BindingFlags.Instance);
+            Assert.That(selectedMap.GetValue(bootMenu), Is.Null);
+
+            UnityEngine.Object catalog = AssetDatabase.LoadAssetAtPath(MapCatalogPath, catalogType);
+            Assert.That(catalog, Is.Not.Null);
+            Array maps = (Array)catalogType.GetProperty("Maps").GetValue(catalog);
+            Assert.That(maps.Length, Is.GreaterThan(0));
+            var bootSo = new SerializedObject(bootMenu);
+            bootSo.FindProperty("mapCatalog").objectReferenceValue = catalog;
+            bootSo.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(selectedMap.GetValue(bootMenu), Is.EqualTo(maps.GetValue(0)));
+
+            var emptyCatalog = ScriptableObject.CreateInstance(catalogType);
+            try
+            {
+                bootSo.Update();
+                bootSo.FindProperty("mapCatalog").objectReferenceValue = emptyCatalog;
+                bootSo.ApplyModifiedPropertiesWithoutUndo();
+                Assert.That(selectedMap.GetValue(bootMenu), Is.Null);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(emptyCatalog);
+            }
         }
 
         [Test]

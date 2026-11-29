@@ -46,7 +46,9 @@ public class BootMenu : MonoBehaviour
     public EachOneCoin.Gameplay.ArenaMapDefinition ReplayMap => replayMap;
     public EachOneCoin.Gameplay.ArenaMapDefinition[] ReplayMaps => singlePlayerMaps;
     public EachOneCoin.Gameplay.ArenaMapCatalog MapCatalog => mapCatalog;
-    public EachOneCoin.Gameplay.ArenaMapDefinition SelectedMap => singlePlayerMaps != null && selectedMap >= 0 && selectedMap < singlePlayerMaps.Length ? singlePlayerMaps[selectedMap] : null;
+    public EachOneCoin.Gameplay.ArenaMapDefinition SelectedMap => singlePlayerMenu != null
+        ? singlePlayerMenu.SelectedMap
+        : singlePlayerMaps != null && singlePlayerMaps.Length > 0 ? singlePlayerMaps[0] : null;
     private EachOneCoin.Gameplay.ArenaMapDefinition[] singlePlayerMaps => mapCatalog != null ? mapCatalog.Maps : null;
 
     private void Awake()

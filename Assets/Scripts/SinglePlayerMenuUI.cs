@@ -24,6 +24,7 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
 
     public GameObject Panel => panel;
     public bool IsOpen => panel != null && panel.activeSelf;
+    public ArenaMapDefinition SelectedMap => GetSelectedMap(Maps);
 
     private ArenaMapDefinition[] Maps => mapCatalog != null ? mapCatalog.Maps : null;
     private bool UsingGamepad => menu != null
