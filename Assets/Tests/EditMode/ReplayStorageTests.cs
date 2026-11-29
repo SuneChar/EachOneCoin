@@ -278,6 +278,89 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Library_ProtectsFavoritesAndTrimsOldestUnfavorited()
+        {
+            string directory = System.IO.Path.GetFullPath("Library/Locus/tmp/replay-library-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            try
+            {
+                var type = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayLibrary, Assembly-CSharp", true);
+                var library = Activator.CreateInstance(type, directory);
+                var setFavorite = type.GetMethod("TrySetFavorite");
+                for (int i = 0; i < 51; i++)
+                {
+                    string path = System.IO.Path.Combine(directory, i.ToString("D2") + ".replay.json");
+                    System.IO.File.WriteAllText(path, "{\"recordedUtc\":\"2024-01-01T00:00:00Z\"}");
+                    System.IO.File.SetLastWriteTimeUtc(path, new DateTime(2024, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(i));
+                }
+                string first = System.IO.Path.Combine(directory, "00.replay.json");
+                object[] favoriteArgs = { first, true, null };
+                Assert.That(setFavorite.Invoke(library, favoriteArgs), Is.EqualTo(true), favoriteArgs[2] as string);
+                string newest = System.IO.Path.Combine(directory, "50.replay.json");
+                object[] trimArgs = { newest, null };
+                Assert.That(type.GetMethod("TryTrim").Invoke(library, trimArgs), Is.EqualTo(true), trimArgs[1] as string);
+                Assert.That(System.IO.File.Exists(first), Is.True);
+                Assert.That(System.IO.File.Exists(System.IO.Path.Combine(directory, "01.replay.json")), Is.False);
+                Assert.That(System.IO.Directory.GetFiles(directory, "*.replay.json").Length, Is.EqualTo(50));
+                for (int i = 2; i <= 10; i++)
+                {
+                    favoriteArgs = new object[] { System.IO.Path.Combine(directory, i.ToString("D2") + ".replay.json"), true, null };
+                    Assert.That(setFavorite.Invoke(library, favoriteArgs), Is.EqualTo(true), favoriteArgs[2] as string);
+                }
+                favoriteArgs = new object[] { System.IO.Path.Combine(directory, "11.replay.json"), true, null };
+                Assert.That(setFavorite.Invoke(library, favoriteArgs), Is.EqualTo(false));
+                Assert.That((string)favoriteArgs[2], Does.Contain("10"));
+            }
+            finally { System.IO.Directory.Delete(directory, true); }
+        }
+
+        [Test]
+        public void Library_ManualDelete_RemovesFavoriteAndPersists()
+        {
+            string directory = System.IO.Path.GetFullPath("Library/Locus/tmp/replay-library-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            try
+            {
+                string path = System.IO.Path.Combine(directory, "sample.replay.json");
+                System.IO.File.WriteAllText(path, "{}");
+                var type = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayLibrary, Assembly-CSharp", true);
+                var library = Activator.CreateInstance(type, directory);
+                object[] set = { path, true, null };
+                Assert.That(type.GetMethod("TrySetFavorite").Invoke(library, set), Is.EqualTo(true), set[2] as string);
+                var reopened = Activator.CreateInstance(type, directory);
+                object[] list = { null, null, null };
+                Assert.That(type.GetMethod("TryList").Invoke(reopened, list), Is.EqualTo(true), list[2] as string);
+                Assert.That((System.Collections.Generic.HashSet<string>)list[1], Does.Contain("sample.replay.json"));
+                object[] delete = { path, null };
+                Assert.That(type.GetMethod("TryDelete").Invoke(reopened, delete), Is.EqualTo(true), delete[1] as string);
+                Assert.That(System.IO.File.Exists(path), Is.False);
+                list = new object[] { null, null, null };
+                Assert.That(type.GetMethod("TryList").Invoke(reopened, list), Is.EqualTo(true), list[2] as string);
+                Assert.That((System.Collections.Generic.HashSet<string>)list[1], Is.Empty);
+            }
+            finally { System.IO.Directory.Delete(directory, true); }
+        }
+
+        [Test]
+        public void Library_CorruptFavorites_PreventsAutomaticDeletion()
+        {
+            string directory = System.IO.Path.GetFullPath("Library/Locus/tmp/replay-library-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            try
+            {
+                string path = System.IO.Path.Combine(directory, "sample.replay.json");
+                System.IO.File.WriteAllText(path, "{}");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "favorites.json"), "{}");
+                var type = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayLibrary, Assembly-CSharp", true);
+                var library = Activator.CreateInstance(type, directory);
+                object[] args = { path, null };
+                Assert.That(type.GetMethod("TryTrim").Invoke(library, args), Is.EqualTo(false));
+                Assert.That(System.IO.File.Exists(path), Is.True);
+            }
+            finally { System.IO.Directory.Delete(directory, true); }
+        }
+
+        [Test]
         public void Validate_MissingFrameState_Rejects()
         {
             object data = ValidData();

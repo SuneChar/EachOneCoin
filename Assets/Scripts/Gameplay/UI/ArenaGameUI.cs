@@ -382,6 +382,26 @@ namespace EachOneCoin.Gameplay
             critNumberView.ShowDeath(KnockoutReasonText.Describe(reason));
         }
 
+        internal void ResetReplayPresentation()
+        {
+            if (match == null || !match.IsReplay) return;
+            if (eventFeedView != null) eventFeedView.Clear();
+            if (centerBannerView != null) centerBannerView.Clear();
+            hitFlashRemaining = 0f;
+            UpdateHitFrame();
+            firstRefresh = true;
+            if (match.Model != null) lastTime = Mathf.CeilToInt(match.Model.RemainingTime);
+        }
+
+        internal void RestoreReplayFeed(MatchFeedEvent evt) => OnFeedEventRaised(evt);
+
+        internal void AdvanceReplayFeed(float seconds)
+        {
+            if (seconds <= 0f) return;
+            if (eventFeedView != null) eventFeedView.Tick(seconds);
+            if (centerBannerView != null) centerBannerView.Tick(seconds);
+        }
+
         private void OnFeedEventRaised(MatchFeedEvent evt)
         {
             if (resultShown) return;
@@ -493,6 +513,8 @@ namespace EachOneCoin.Gameplay
                 else Pause();
             }
             var model = match.Model;
+            int focusSlot = match.IsReplay ? Mathf.Clamp(match.CurrentViewSlot, 0, model.Participants.Count - 1) : 0;
+            bool focusChanged = lastLocalSlot != focusSlot;
             EnsureHudViews(false);
             HandleMinimapToggleInput();
             if (minimapView != null && (!match.IsPaused || firstRefresh))
@@ -504,17 +526,18 @@ namespace EachOneCoin.Gameplay
                     if (participant.IsParticipating && participant.Status == ParticipantStatus.Active)
                         visibleMask |= (byte)(1 << i);
                 }
-                minimapView.Refresh(0, visibleMask, Time.unscaledTime);
+                minimapView.Refresh(focusSlot, visibleMask, Time.unscaledTime);
             }
-            if (arcStaminaBarView != null && match.Stamina != null)
+            if (arcStaminaBarView != null && match.StaminaAt(focusSlot) != null)
             {
-                Transform localTarget = match.Characters != null && match.Characters.Length > 0 && match.Characters[0] != null
-                    ? match.Characters[0].transform
+                var observedStamina = match.StaminaAt(focusSlot);
+                Transform localTarget = match.Characters != null && match.Characters.Length > focusSlot && match.Characters[focusSlot] != null
+                    ? match.Characters[focusSlot].transform
                     : null;
                 arcStaminaBarView.SetTarget(localTarget);
-                bool canShowStamina = !match.IsPaused && model.Status == MatchStatus.Playing && model.Participants[0].Status == ParticipantStatus.Active;
+                bool canShowStamina = !match.IsPaused && model.Status == MatchStatus.Playing && model.Participants[focusSlot].Status == ParticipantStatus.Active;
                 arcStaminaBarView.SetGameplayVisible(canShowStamina);
-                arcStaminaBarView.SetStamina(match.Stamina.Current, match.Stamina.Maximum, match.Stamina.IsExhausted, false, firstRefresh);
+                arcStaminaBarView.SetStamina(observedStamina.Current, observedStamina.Maximum, observedStamina.IsExhausted, false, firstRefresh || focusChanged);
                 if (!match.IsPaused) arcStaminaBarView.TickVisual(Time.deltaTime, Time.unscaledTime);
             }
             if (!match.IsPaused)
@@ -542,7 +565,7 @@ namespace EachOneCoin.Gameplay
             if (clockAndMineView != null) clockAndMineView.SetTime(time);
 
             int participantCount = Mathf.Min(snapshotBuffer.Length, model.Participants.Count);
-            bool changed = firstRefresh || avatarAppearanceDirty || lastLocalSlot != 0;
+            bool changed = firstRefresh || avatarAppearanceDirty || focusChanged;
             for (int i = 0; i < snapshotBuffer.Length; i++)
             {
                 bool participating = i < participantCount && model.Participants[i].IsParticipating;
@@ -584,7 +607,7 @@ namespace EachOneCoin.Gameplay
                             SlotId = i,
                             DisplayName = ResolveParticipantName(i),
                             IsParticipating = player.IsParticipating,
-                            IsLocal = i == 0,
+                            IsLocal = i == focusSlot,
                             Coins = player.Coins,
                             FinishOrder = player.FinishOrder,
                             Health = player.Health,
@@ -608,17 +631,17 @@ namespace EachOneCoin.Gameplay
                 if (participantStripView != null) participantStripView.Refresh(snapshotBuffer);
                 if (participantCount > 0)
                 {
-                    var localSnapshot = snapshotBuffer[0];
-                    if (healthHeartsView != null) healthHeartsView.SetHealth(localSnapshot.Health, localSnapshot.MaxHealth, !firstRefresh);
-                    if (localCoinCounterView != null) localCoinCounterView.SetCoins(localSnapshot.Coins, model.CoinsToWin, !firstRefresh);
+                    var localSnapshot = snapshotBuffer[focusSlot];
+                    if (healthHeartsView != null) healthHeartsView.SetHealth(localSnapshot.Health, localSnapshot.MaxHealth, !firstRefresh && !focusChanged);
+                    if (localCoinCounterView != null) localCoinCounterView.SetCoins(localSnapshot.Coins, model.CoinsToWin, !firstRefresh && !focusChanged);
                 }
 
-                lastLocalSlot = 0;
-                lastPortraitSlot = 0;
+                lastLocalSlot = focusSlot;
+                lastPortraitSlot = focusSlot;
                 avatarAppearanceDirty = false;
             }
 
-            UpdateMineScheduleAndWarning(0, firstRefresh);
+            UpdateMineScheduleAndWarning(focusSlot, firstRefresh);
             firstRefresh = false;
         }
 

@@ -14,6 +14,7 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private NpcController npcs;
         [SerializeField] private LocalPlayerInput localInput;
         [SerializeField] private GameAudio gameAudio;
+        [SerializeField] private Camera replayFreeCamera;
         [FormerlySerializedAs("singlePlayerConfig")]
         [SerializeField, Tooltip("单机及联机房主使用；客户端接收房主规则。")]
         private ArenaMatchConfig matchConfig;
@@ -400,6 +401,7 @@ namespace EachOneCoin.Gameplay
         }
 
         internal GameAudio ReplayAudio => gameAudio;
+        internal Camera ReplayFreeCamera => replayFreeCamera;
         internal bool ReplayHasRecordedAudio { get; set; }
 
         public void SetReplayParticipantName(int slot, string name)
@@ -421,6 +423,15 @@ namespace EachOneCoin.Gameplay
             for (int i = 0; i < Characters.Length; i++)
                 foreach (var camera in Characters[i].GetComponentsInChildren<Camera>(true)) camera.gameObject.SetActive(i == slot);
             RefreshOverheadHealthBarVisibility();
+        }
+
+        internal void SetReplayFreeCameraActive(bool active)
+        {
+            if (!IsReplay || replayFreeCamera == null) return;
+            if (active && Characters != null)
+                foreach (var character in Characters)
+                    if (character != null) foreach (var camera in character.GetComponentsInChildren<Camera>(true)) camera.gameObject.SetActive(false);
+            replayFreeCamera.gameObject.SetActive(active);
         }
 
         private void LateUpdate()
@@ -868,18 +879,34 @@ namespace EachOneCoin.Gameplay
             if (Recorder != null) Recorder.RecordCorpse(id, position, direction, distance);
         }
 
-        internal void SpawnReplayCorpse(int id, Vector3 position, Vector3 direction, float distance)
+        internal float ReplayCorpseLifespan => corpseLifespan;
+
+        internal void ClearReplayCorpses()
         {
-            if (!IsReplay || characterCorpsePrefab == null || Characters == null || id < 0 || id >= Characters.Length || Characters[id] == null) return;
-            CreateCorpse(id, position, direction, distance, null);
+            if (!IsReplay) return;
+            var root = corpseRoot != null ? corpseRoot : transform.parent;
+            if (root == null) return;
+            foreach (var corpse in root.GetComponentsInChildren<CharacterCorpseView>(true))
+            {
+                corpse.gameObject.SetActive(false);
+                Destroy(corpse.gameObject);
+            }
         }
 
-        private void CreateCorpse(int id, Vector3 position, Vector3 direction, float distance, System.Action onHitObstacle)
+        internal void SpawnReplayCorpse(int id, Vector3 position, Vector3 direction, float distance, float age = 0f)
+        {
+            if (!IsReplay || characterCorpsePrefab == null || Characters == null || id < 0 || id >= Characters.Length || Characters[id] == null || age >= corpseLifespan) return;
+            var corpse = CreateCorpse(id, position, direction, distance, null);
+            if (age > 0f) corpse.RestoreReplayAge(age);
+        }
+
+        private CharacterCorpseView CreateCorpse(int id, Vector3 position, Vector3 direction, float distance, System.Action onHitObstacle)
         {
             var corpse = Instantiate(characterCorpsePrefab, corpseRoot != null ? corpseRoot : transform.parent);
             Color color = Grid != null ? Grid.PlayerColor(id) : Color.white;
             corpse.Initialize(this, Color.Lerp(color, Color.black, 0.25f), position, direction, distance, corpseLifespan, onHitObstacle);
             if (id < knockoutCorpseTargets.Length) knockoutCorpseTargets[id] = corpse.transform;
+            return corpse;
         }
 
         // A body stopped by a wall reads as a wall death, so the message follows the real cause.

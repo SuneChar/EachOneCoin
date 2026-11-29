@@ -92,6 +92,7 @@ namespace EachOneCoin.Networking
                 string json = new UTF8Encoding(false, true).GetString(receiving);
                 var data = JsonUtility.FromJson<ReplayData>(json);
                 if (!ReplayStorage.TrySave(data, out _, out var error)) Debug.LogWarning("接收录像失败：" + error);
+                else if (!string.IsNullOrEmpty(error)) Debug.LogWarning(error);
             }
             catch (Exception e) when (e is ArgumentException || e is DecoderFallbackException)
             { Debug.LogWarning("接收录像无效：" + e.Message); }

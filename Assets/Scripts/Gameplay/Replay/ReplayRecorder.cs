@@ -153,7 +153,7 @@ namespace EachOneCoin.Gameplay.Replay
                 recordedUtc = DateTime.UtcNow.ToString("o"), networkMatch = networkMatch, complete = true, hasRecordedAudio = true, mapFingerprint = mapFingerprint,
                 coinsToWin = match.Model.CoinsToWin, duration = match.InitialDurationSeconds,
                 frames = frames.ToArray(), events = events.ToArray() };
-            if (ReplayStorage.TrySave(data, out var path, out var error)) { SavedPath = path; onSaved?.Invoke(path); }
+            if (ReplayStorage.TrySave(data, out var path, out var error)) { SavedPath = path; if (!string.IsNullOrEmpty(error)) Debug.LogWarning(error); onSaved?.Invoke(path); }
             else Debug.LogWarning("录像保存失败：" + error);
         }
 
