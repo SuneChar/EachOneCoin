@@ -4,6 +4,7 @@ using UnityEngine.Rendering;
 namespace EachOneCoin.Gameplay
 {
     // Runtime-only, collider-free visuals; the same sector dimensions are used by combat.
+    [DefaultExecutionOrder(100)]
     public sealed class AttackVisual : MonoBehaviour
     {
         private const int Segments = 32;
@@ -20,6 +21,7 @@ namespace EachOneCoin.Gameplay
         private float swingRemaining;
         private Vector3 swingDirection;
         private Transform characterVisual;
+        private ArenaCharacter character;
         private Vector3 visualPosition;
         private Vector3 visualOffset;
 
@@ -27,6 +29,7 @@ namespace EachOneCoin.Gameplay
         {
             match = coordinator;
             characterVisual = visual;
+            character = GetComponent<ArenaCharacter>();
             if (visual != null) visualPosition = visual.localPosition;
             var shader = Shader.Find("Universal Render Pipeline/Unlit");
             if (shader == null) shader = Shader.Find("Unlit/Transparent");
@@ -118,12 +121,12 @@ namespace EachOneCoin.Gameplay
             if (aim != null) aim.gameObject.SetActive(false);
             if (swing != null) swing.gameObject.SetActive(false);
             swingRemaining = 0f;
-            if (characterVisual != null) characterVisual.localPosition = visualPosition;
+            if (characterVisual != null) characterVisual.localPosition = visualPosition + (character != null ? character.LocalNetworkPresentationOffset : Vector3.zero);
         }
 
         private void Place(Transform target, Vector3 direction, float height)
         {
-            Vector3 position = transform.position;
+            Vector3 position = transform.position + (character != null ? character.NetworkPresentationOffset : Vector3.zero);
             target.position = new Vector3(position.x, height, position.z);
             if (direction.sqrMagnitude > 0.000001f) target.rotation = Quaternion.LookRotation(direction, Vector3.up);
         }
@@ -136,8 +139,8 @@ namespace EachOneCoin.Gameplay
             float progress = 1f - swingRemaining / SwingDuration;
             Place(swing, swingDirection, 0.07f);
             SetColor(swingRenderer, new Color(1f, 0.85f, 0.35f, 0.65f * (1f - progress)));
-            if (characterVisual != null) characterVisual.localPosition = visualPosition + visualOffset * Mathf.Sin(progress * Mathf.PI);
-            if (swingRemaining <= 0f) { swing.gameObject.SetActive(false); if (characterVisual != null) characterVisual.localPosition = visualPosition; }
+            if (characterVisual != null) characterVisual.localPosition = visualPosition + (character != null ? character.LocalNetworkPresentationOffset : Vector3.zero) + visualOffset * Mathf.Sin(progress * Mathf.PI);
+            if (swingRemaining <= 0f) { swing.gameObject.SetActive(false); if (characterVisual != null) characterVisual.localPosition = visualPosition + (character != null ? character.LocalNetworkPresentationOffset : Vector3.zero); }
         }
 
         private void OnDestroy()

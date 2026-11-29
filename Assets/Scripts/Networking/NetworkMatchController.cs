@@ -64,6 +64,9 @@ namespace EachOneCoin.Networking
         [SerializeField, Tooltip("开发诊断：每 10 秒输出客户端移动延迟和快照统计。")]
         private bool movementDiagnostics;
         private readonly float[] diagnosticResponses = new float[128];
+        private readonly float[] diagnosticCorrections = new float[256];
+        private int diagnosticCorrectionCount, diagnosticCorrectionsTotal, diagnosticCorrectionSnaps;
+        private float diagnosticCorrectionMax;
         private int diagnosticResponseCount, diagnosticResponseNext, diagnosticSnapshotCount;
         private float diagnosticStartedAt = -1f, diagnosticNextReport, diagnosticSnapshotIntervalSum, diagnosticSnapshotIntervalMax;
         private float diagnosticLastSnapshotAt = -1f;
@@ -508,7 +511,7 @@ namespace EachOneCoin.Networking
                 if (!started) continue;
                 if (respawned)
                 {
-                    if (i == network.LocalSlot) { pendingInputs.Clear(); predictionReady = false; }
+                    if (i == network.LocalSlot) { pendingInputs.Clear(); predictionReady = false; match.Characters[i].ResetNetworkPresentation(); }
                     respawnCutoff[i] = message.serverTime;
                     respawnPending[i] = true;
                     match.Characters[i].ApplyNetworkPosition(p.position);
@@ -657,6 +660,7 @@ namespace EachOneCoin.Networking
             else if (!NetworkServer.active && (network.ClientResuming || !NetworkClient.isConnected || CurrentMatchStatus != MatchStatus.Playing || StatusAt(network.LocalSlot) != ParticipantStatus.Active))
             {
                 pendingInputs.Clear(); predictionReady = false;
+                if (network.LocalSlot >= 0 && network.LocalSlot < RoomState.Capacity) match.Characters[network.LocalSlot].ResetNetworkPresentation();
             }
             if (!NetworkServer.active && CurrentMatchStatus == MatchStatus.Finished) { if (hasSnapshot) UpdatePlayback(); return; }
             if (Application.isFocused && !network.ClientResuming && !menuOpen) UpdateLocalAim();
@@ -771,6 +775,16 @@ namespace EachOneCoin.Networking
             float meanInterval = diagnosticSnapshotCount > 0 ? diagnosticSnapshotIntervalSum / diagnosticSnapshotCount * 1000f : 0f;
             Debug.Log($"[LAN Movement Diagnostics] role={(NetworkServer.active ? "host" : "client")}; input-to-visible samples={diagnosticResponseCount} p50={p50:F1}ms p95={p95:F1}ms; RTT={NetworkTime.rtt * 1000d:F1}ms; snapshot interval mean={meanInterval:F1}ms max={diagnosticSnapshotIntervalMax * 1000f:F1}ms count={diagnosticSnapshotCount}; playback backlog={backlog * 1000d:F1}ms; frame={Time.unscaledDeltaTime * 1000f:F1}ms", this);
             diagnosticSnapshotIntervalSum = 0f; diagnosticSnapshotIntervalMax = 0f; diagnosticSnapshotCount = 0;
+            if (diagnosticCorrectionCount > 0)
+            {
+                var sorted = new float[diagnosticCorrectionCount];
+                System.Array.Copy(diagnosticCorrections, sorted, diagnosticCorrectionCount);
+                System.Array.Sort(sorted);
+                float p50Correction = sorted[Mathf.CeilToInt(sorted.Length * 0.5f) - 1];
+                float p95Correction = sorted[Mathf.CeilToInt(sorted.Length * 0.95f) - 1];
+                Debug.Log($"[LAN Correction Diagnostics] samples={diagnosticCorrectionsTotal} p50={p50Correction:F4} p95={p95Correction:F4} max={diagnosticCorrectionMax:F4} units; snaps={diagnosticCorrectionSnaps}; pending={pendingInputs.Count}; blocked={predictionBlocked}", this);
+            }
+            diagnosticCorrectionCount = 0; diagnosticCorrectionsTotal = 0; diagnosticCorrectionSnaps = 0; diagnosticCorrectionMax = 0f;
         }
 
         private void TickServerMovement(int slot, Vector3 direction, bool sprint, bool active, float deltaTime)
@@ -836,16 +850,29 @@ namespace EachOneCoin.Networking
             int acknowledged = 0;
             while (acknowledged < pendingInputs.Count && pendingInputs[acknowledged].sequence <= state.processedInput) acknowledged++;
             if (acknowledged > 0) pendingInputs.RemoveRange(0, acknowledged);
-            if (!predictionReady || state.knockedBack || predictionBlocked) pendingInputs.Clear();
+            bool snap = !predictionReady || state.knockedBack || predictionBlocked || respawnPending[slot];
+            if (snap) pendingInputs.Clear();
             predictedStamina = state.stamina;
             predictedExhausted = state.exhausted;
             predictionBlocked = state.knockedBack;
             predictionReady = true;
             respawnPending[slot] = false;
             var character = match.Characters[slot];
+            Vector3 previousPosition = character.transform.position;
             character.RestoreNetworkMovement(position, state.velocity);
             if (!predictionBlocked)
                 for (int i = 0; i < pendingInputs.Count; i++) SimulatePredictedInput(pendingInputs[i], true);
+            Vector3 correction = character.transform.position - previousPosition;
+            bool snapped = character.OffsetNetworkPresentation(correction, snap);
+            if (movementDiagnostics && !snap)
+            {
+                float magnitude = correction.magnitude;
+                diagnosticCorrections[diagnosticCorrectionsTotal % diagnosticCorrections.Length] = magnitude;
+                diagnosticCorrectionsTotal++;
+                diagnosticCorrectionCount = Mathf.Min(diagnosticCorrectionCount + 1, diagnosticCorrections.Length);
+                diagnosticCorrectionMax = Mathf.Max(diagnosticCorrectionMax, magnitude);
+                if (snapped) diagnosticCorrectionSnaps++;
+            }
         }
 
         public void SendMovementState(NetworkConnectionToClient connection = null)

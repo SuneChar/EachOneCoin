@@ -33,6 +33,12 @@ namespace EachOneCoin.Gameplay
         private float attackKnockbackTime;
         private Vector3 lastMovement;
         private Vector3 movementVelocity;
+        private const float NetworkCorrectionSmoothSpeed = 18f;
+        private const float NetworkCorrectionSnapDistance = 1f;
+        private Transform[] presentationChildren;
+        private Vector3 networkPresentationOffset;
+        public Vector3 NetworkPresentationOffset => networkPresentationOffset;
+        public Vector3 LocalNetworkPresentationOffset => transform.InverseTransformVector(networkPresentationOffset);
         private SpriteRenderer[] sprites;
         private Color[] spriteColors;
         private bool flashing;
@@ -86,6 +92,8 @@ namespace EachOneCoin.Gameplay
             attackVisual = gameObject.AddComponent<AttackVisual>();
             attackVisual.Initialize(coordinator, visual);
             if (nameplate != null) nameplate.Initialize(coordinator.NameplateFont, controller.height * 0.5f + 1.6f);
+            presentationChildren = new Transform[transform.childCount];
+            for (int i = 0; i < presentationChildren.Length; i++) presentationChildren[i] = transform.GetChild(i);
             if (characterSprite != null && characterSprite.transform.Find("Outline Outer") == null)
             {
                 CreateOutline(characterSprite, "Outline Outer", new Color(0.07f, 0.08f, 0.1f), 1.22f, -2);
@@ -191,6 +199,7 @@ namespace EachOneCoin.Gameplay
             visuallyActive = active;
             if (groundShadow != null) groundShadow.SetVisible(active);
             if (nameplate != null) nameplate.SetVisible(active);
+            if (!active) ResetNetworkPresentation();
             if (!active && attackVisual != null) attackVisual.Clear();
             if (!active) { touching.Clear(); movementVelocity = Vector3.zero; pendingKnockback = Vector3.zero; knockbackTime = 0f; attackKnockbackRemaining = Vector3.zero; attackKnockbackTime = 0f; obstacleProtection = 0f; SetFlash(false); }
             if (controller != null) controller.enabled = active;
@@ -200,6 +209,7 @@ namespace EachOneCoin.Gameplay
 
         public void BeginFall()
         {
+            ResetNetworkPresentation();
             movementVelocity = Vector3.zero;
             pendingKnockback = Vector3.zero; knockbackTime = 0f;
             attackKnockbackRemaining = Vector3.zero; attackKnockbackTime = 0f;
@@ -212,12 +222,12 @@ namespace EachOneCoin.Gameplay
 
         public void SetFallProgress(float progress)
         {
-            if (visual != null) visual.localPosition = visualRestPosition + Vector3.down * (2f * Mathf.Clamp01(progress));
+            if (visual != null) visual.localPosition = visualRestPosition + LocalNetworkPresentationOffset + Vector3.down * (2f * Mathf.Clamp01(progress));
         }
 
         public void ResetFallVisual()
         {
-            if (visual != null) visual.localPosition = visualRestPosition;
+            if (visual != null) visual.localPosition = visualRestPosition + LocalNetworkPresentationOffset;
         }
 
         public void SetDisplayName(string value)
@@ -247,6 +257,7 @@ namespace EachOneCoin.Gameplay
 
         public void Teleport(Vector3 position)
         {
+            ResetNetworkPresentation();
             LastTeleportFrame = Time.frameCount;
             controller.enabled = false;
             // CellToWorld returns ground height; leave room for the controller's skin.
@@ -304,6 +315,27 @@ namespace EachOneCoin.Gameplay
             transform.position = position;
             if (wasEnabled) controller.enabled = true;
             movementVelocity = velocity;
+        }
+
+        // Keep presentation continuous while the simulation root is corrected immediately.
+        public bool OffsetNetworkPresentation(Vector3 correction, bool snap)
+        {
+            Vector3 next = networkPresentationOffset - correction;
+            bool reset = snap || correction.sqrMagnitude > NetworkCorrectionSnapDistance * NetworkCorrectionSnapDistance ||
+                next.sqrMagnitude > NetworkCorrectionSnapDistance * NetworkCorrectionSnapDistance;
+            if (reset) next = Vector3.zero;
+            SetNetworkPresentationOffset(next);
+            return reset;
+        }
+
+        public void ResetNetworkPresentation() => SetNetworkPresentationOffset(Vector3.zero);
+
+        private void SetNetworkPresentationOffset(Vector3 value)
+        {
+            Vector3 localChange = transform.InverseTransformVector(value - networkPresentationOffset);
+            networkPresentationOffset = value;
+            if (presentationChildren == null) return;
+            foreach (var child in presentationChildren) if (child != null) child.localPosition += localChange;
         }
 
         public void Move(Vector3 delta)
@@ -566,6 +598,11 @@ namespace EachOneCoin.Gameplay
 
         private void LateUpdate()
         {
+            if (networkPresentationOffset.sqrMagnitude > 0f)
+            {
+                Vector3 next = networkPresentationOffset * Mathf.Exp(-NetworkCorrectionSmoothSpeed * Time.unscaledDeltaTime);
+                SetNetworkPresentationOffset(next.sqrMagnitude < 0.00000001f ? Vector3.zero : next);
+            }
             if (match != null && !match.IsPaused && match.Model != null && match.Model.Status == MatchStatus.Playing && controller != null && controller.enabled && knockbackTime > 0f)
             {
                 lastKnockbackFrame = Time.frameCount;

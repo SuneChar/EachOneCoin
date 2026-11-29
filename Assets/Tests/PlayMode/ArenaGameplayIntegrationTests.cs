@@ -657,6 +657,67 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator NetworkCorrection_SmoothsPresentationWithoutMovingSimulation()
+        {
+            var character = Character(0);
+            var visual = character.transform.Find("Root");
+            var camera = character.transform.Find("Main Camera");
+            Vector3 visualBefore = visual.position;
+            Vector3 cameraBefore = camera.position;
+            Vector3 correction = Vector3.right * 0.2f;
+            character.transform.position += correction;
+            Vector3 simulation = character.transform.position;
+            Call(character, "OffsetNetworkPresentation", correction, false);
+            Assert.That(Vector3.Distance(visual.position, visualBefore), Is.LessThan(0.0001f));
+            Assert.That(Vector3.Distance(camera.position, cameraBefore), Is.LessThan(0.0001f));
+            Assert.That(character.transform.position, Is.EqualTo(simulation));
+            var attack = character.GetComponent(Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true));
+            Call(attack, "Clear");
+            Assert.That(Vector3.Distance(visual.position, visualBefore), Is.LessThan(0.0001f));
+            yield return null;
+            Assert.That(((Vector3)Get(character, "NetworkPresentationOffset")).magnitude, Is.LessThan(0.2f));
+            Assert.That(character.transform.position, Is.EqualTo(simulation));
+            Call(character, "ResetNetworkPresentation");
+            Assert.That((Vector3)Get(character, "NetworkPresentationOffset"), Is.EqualTo(Vector3.zero));
+            Assert.That(Vector3.Distance(visual.localPosition, Vector3.zero), Is.LessThan(0.0001f));
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkCorrection_LargeOrExplicitSnapClearsVisualOffset()
+        {
+            var character = Character(0);
+            Call(character, "OffsetNetworkPresentation", Vector3.right * 0.2f, false);
+            Assert.That(((Vector3)Get(character, "NetworkPresentationOffset")).magnitude, Is.GreaterThan(0f));
+            Call(character, "OffsetNetworkPresentation", Vector3.right * 2f, false);
+            Assert.That((Vector3)Get(character, "NetworkPresentationOffset"), Is.EqualTo(Vector3.zero));
+            Call(character, "OffsetNetworkPresentation", Vector3.right * 0.2f, false);
+            Call(character, "OffsetNetworkPresentation", Vector3.zero, true);
+            Assert.That((Vector3)Get(character, "NetworkPresentationOffset"), Is.EqualTo(Vector3.zero));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator NetworkCorrection_AlternatingCorrectionsDoNotAccumulateAndDeactivateResets()
+        {
+            var character = Character(0);
+            var visual = character.transform.Find("Root");
+            Vector3 start = visual.position;
+            for (int i = 0; i < 20; i++)
+            {
+                Vector3 correction = Vector3.right * (i % 2 == 0 ? 0.1f : -0.1f);
+                character.transform.position += correction;
+                Call(character, "OffsetNetworkPresentation", correction, false);
+            }
+            Assert.That(Vector3.Distance(visual.position, start), Is.LessThan(0.0001f));
+            Assert.That(((Vector3)Get(character, "NetworkPresentationOffset")).magnitude, Is.LessThan(0.0001f));
+            Call(character, "OffsetNetworkPresentation", Vector3.right * 0.2f, false);
+            Call(character, "SetActiveState", false);
+            Assert.That((Vector3)Get(character, "NetworkPresentationOffset"), Is.EqualTo(Vector3.zero));
+            Call(character, "SetActiveState", true);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator PredictedMovement_ReplayMatchesMovementWithoutPainting()
         {
             var character = Character(0);
