@@ -9,6 +9,9 @@ public class GroundTrapProgressView : MonoBehaviour
     [SerializeField, Min(0f)] private float cornerRadius = 0.12f;
     [SerializeField] private Color activeColor = new Color(1f, 0.3f, 0.15f);
     [SerializeField] private Color inactiveColor = new Color(1f, 0.8f, 0.15f);
+    // Countdown arc while the spikes are out. It stays in the danger family but a step brighter
+    // than the ring, otherwise the arc merges into the red ring and the remaining time is lost.
+    [SerializeField] private Color activeProgressColor = new Color(1f, 0.55f, 0.42f);
 
     private const int SegmentsPerCorner = 6;
     private Vector3[] points;
@@ -44,12 +47,15 @@ public class GroundTrapProgressView : MonoBehaviour
     private void LateUpdate()
     {
         if (trap == null || background == null || progress == null || points == null) return;
-        Color currentColor = trap.IsActive ? activeColor : inactiveColor;
-        Color nextColor = trap.IsActive ? inactiveColor : activeColor;
-        background.startColor = currentColor;
-        background.endColor = currentColor;
-        progress.startColor = nextColor;
-        progress.endColor = nextColor;
+        // While the spikes are out the whole marker stays in the danger colour, so the countdown
+        // arc no longer reads as "safe"; the brighter arc keeps the remaining time visible.
+        bool active = trap.IsActive;
+        Color ringColor = active ? activeColor : inactiveColor;
+        background.startColor = ringColor;
+        background.endColor = ringColor;
+        Color arcColor = active ? activeProgressColor : activeColor;
+        progress.startColor = arcColor;
+        progress.endColor = arcColor;
         float length = (1f - trap.RemainingFraction) * totalLength;
         progress.enabled = length > 0f;
         if (!progress.enabled) return;
