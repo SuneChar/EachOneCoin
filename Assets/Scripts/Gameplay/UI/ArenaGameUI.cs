@@ -536,7 +536,7 @@ namespace EachOneCoin.Gameplay
             int time = Mathf.CeilToInt(model.RemainingTime);
             if (time != lastTime)
             {
-                if (lastTime > time && time > 0 && time <= 10 && gameAudio != null) gameAudio.PlayCountdown();
+                if (lastTime > time && time > 0 && time <= 10 && gameAudio != null && (!match.IsReplay || !match.ReplayHasRecordedAudio)) gameAudio.PlayCountdown();
                 lastTime = time;
             }
             if (clockAndMineView != null) clockAndMineView.SetTime(time);

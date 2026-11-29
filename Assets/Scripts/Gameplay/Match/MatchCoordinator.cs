@@ -391,12 +391,16 @@ namespace EachOneCoin.Gameplay
             }
         }
 
-        public bool TryGetReplayAim(int slot, out Vector3 direction)
+        public bool TryGetReplayAim(int slot, out Vector3 direction, out float charge)
         {
-            if (IsNetworkMovementTest && NetworkController != null) return NetworkController.TryGetReplayAim(slot, out direction);
+            if (IsNetworkMovementTest && NetworkController != null) return NetworkController.TryGetReplayAim(slot, out direction, out charge);
             direction = aimDirection;
+            charge = CombatController.NormalizeCharge(attackChargeHeld, combat.FullChargeSeconds);
             return slot == 0 && aiming;
         }
+
+        internal GameAudio ReplayAudio => gameAudio;
+        internal bool ReplayHasRecordedAudio { get; set; }
 
         public void SetReplayParticipantName(int slot, string name)
         {

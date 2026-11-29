@@ -38,17 +38,50 @@ public class GameAudio : MonoBehaviour
         if (source != null && clip != null) source.PlayOneShot(clip, scale);
     }
 
-    public void PlayConfirm() => Play(confirmClip);
-    public void PlayCoin() => Play(coinClip);
-    public void PlayWin() => Play(winClip);
-    public void PlayLose() => Play(loseClip);
-    public void PlayCountdown() => Play(countdownClip);
-    public void PlayObstacleHit() => Play(obstacleHitClip, obstacleHitVolume);
+    public event System.Action<int, int> SoundPlayed;
+
+    public void PlayReplaySound(int sound, int variant)
+    {
+        switch (sound)
+        {
+            case 0: Play(confirmClip); break;
+            case 1: Play(coinClip); break;
+            case 2: Play(winClip); break;
+            case 3: Play(loseClip); break;
+            case 4: Play(countdownClip); break;
+            case 5: Play(obstacleHitClip, obstacleHitVolume); break;
+            case 6:
+                if (footstepClips != null && variant >= 0 && variant < footstepClips.Length)
+                    Play(footstepClips[variant], footstepVolume);
+                break;
+        }
+    }
+
+    public void SetReplayPaused(bool paused)
+    {
+        if (source == null) return;
+        if (paused) source.Pause(); else source.UnPause();
+    }
+
+    private void PlayRecorded(AudioClip clip, int sound, int variant = 0, float scale = 1f)
+    {
+        if (source == null || clip == null) return;
+        Play(clip, scale);
+        SoundPlayed?.Invoke(sound, variant);
+    }
+
+    public void PlayConfirm() => PlayRecorded(confirmClip, 0);
+    public void PlayCoin() => PlayRecorded(coinClip, 1);
+    public void PlayWin() => PlayRecorded(winClip, 2);
+    public void PlayLose() => PlayRecorded(loseClip, 3);
+    public void PlayCountdown() => PlayRecorded(countdownClip, 4);
+    public void PlayObstacleHit() => PlayRecorded(obstacleHitClip, 5, 0, obstacleHitVolume);
 
     public void PlayFootstep()
     {
         if (footstepClips == null || footstepClips.Length == 0) return;
-        Play(footstepClips[Random.Range(0, footstepClips.Length)], footstepVolume);
+        int index = Random.Range(0, footstepClips.Length);
+        PlayRecorded(footstepClips[index], 6, index, footstepVolume);
     }
 
     public void PlayRestart()
