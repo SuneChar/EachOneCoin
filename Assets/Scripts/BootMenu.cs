@@ -87,7 +87,7 @@ public class BootMenu : MonoBehaviour
     private void InitializeJoystickModeOption()
     {
         if (joystickModeToggle == null) return;
-        joystickModeToggle.gameObject.SetActive(TouchSettings.TouchControlsAvailable);
+            joystickModeToggle.gameObject.SetActive(false);
         joystickModeLabel = joystickModeToggle.GetComponentInChildren<TMP_Text>(true);
         joystickModeToggle.SetIsOnWithoutNotify(TouchSettings.JoystickMode == TouchJoystickMode.Floating);
         RefreshJoystickModeLabel();

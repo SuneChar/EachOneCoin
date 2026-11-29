@@ -12,6 +12,15 @@ namespace EachOneCoin.Gameplay
 
         public TouchLayoutControl Control => control;
         public void Initialize(TouchLayoutEditorPanel panel) { owner = panel; }
+        public void SetPreviewAlpha(float alpha)
+        {
+            var group = GetComponent<CanvasGroup>();
+            if (group != null)
+            {
+                group.alpha = alpha;
+                group.blocksRaycasts = alpha >= 0.999f;
+            }
+        }
         public void OnPointerDown(PointerEventData eventData)
         {
             pointerOffset = RectTransformUtility.WorldToScreenPoint(eventData.pressEventCamera, transform.position) - eventData.position;

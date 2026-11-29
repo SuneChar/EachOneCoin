@@ -89,6 +89,7 @@ namespace EachOneCoin.Gameplay
         private HudProceduralIcons statusBannerIcons;
         private bool networkStatusStateInitialized;
         private bool lastBannerResuming;
+        private bool networkSpectatingInitialized, networkSpectating;
         private bool lastBannerSpectating;
         private int lastBannerSpectateSlot = -2;
         private ParticipantStatus lastBannerLocalStatus;
@@ -326,7 +327,7 @@ namespace EachOneCoin.Gameplay
         private void InitializeJoystickModeOption()
         {
             if (touchControls == null || joystickModeToggle == null) return;
-            joystickModeToggle.gameObject.SetActive(true);
+            joystickModeToggle.gameObject.SetActive(false);
             joystickModeLabel = joystickModeToggle.GetComponentInChildren<TMP_Text>(true);
             joystickModeToggle.SetIsOnWithoutNotify(touchControls.JoystickMode == TouchJoystickMode.Floating);
             RefreshJoystickModeLabel();
@@ -652,6 +653,14 @@ namespace EachOneCoin.Gameplay
             }
 
             int slot = network.LocalSlot;
+            if (!networkSpectatingInitialized || networkSpectating != state.IsSpectating)
+            {
+                networkSpectatingInitialized = true;
+                networkSpectating = state.IsSpectating;
+                var pauseButton = hudPanel != null ? hudPanel.transform.Find("PauseButton") : null;
+                if (pauseButton != null) pauseButton.gameObject.SetActive(!networkSpectating);
+                RefreshPanels();
+            }
             EnsureHudViews(true);
             HandleMinimapToggleInput();
 
@@ -884,7 +893,7 @@ namespace EachOneCoin.Gameplay
                 {
                     message = spectateSlot < 0
                         ? "已淘汰，等待其他参与者结束"
-                        : "已淘汰 · 观战 " + ResolveParticipantName(spectateSlot) + "（Tab / RB 切换）";
+                        : "已淘汰 · 观战 " + ResolveParticipantName(spectateSlot);
                 }
                 else if (matchStatus == MatchStatus.Playing &&
                          (localStatus == ParticipantStatus.Won || localStatus == ParticipantStatus.Lost))
@@ -1317,7 +1326,7 @@ namespace EachOneCoin.Gameplay
                 GamepadNavigation.Configure(CurrentNavigationPanel());
                 GamepadNavigation.EnsureFocus(CurrentNavigationPanel(), usingGamepad);
             }
-            if (promptImages != null) promptImages.Refresh(showPrompts && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, !paused && !resultShown, paused || settingsOpen);
+            if (promptImages != null) promptImages.Refresh(showPrompts && !networkSpectating && (match == null || !match.IsReplay) && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, !paused && !resultShown, paused || settingsOpen);
         }
 
         public void Pause() { if (match == null || resultShown) return; if (touchControls != null) touchControls.Cancel(); if (match.IsReplay) { var replay = match.GetComponent<Replay.ReplayPlayer>(); if (replay != null) replay.TogglePause(); return; } if (match.IsNetworkMovementTest) networkMenuOpen = true; else match.Pause(); RefreshPanels(); }
@@ -1351,7 +1360,7 @@ namespace EachOneCoin.Gameplay
         private void OnTouchLayoutClosed(bool saved)
         {
             touchLayoutOpen = false;
-            if (saved && touchControls != null) touchControls.RefreshLayout();
+            if (saved && touchControls != null) touchControls.SetJoystickMode(TouchSettings.JoystickMode);
             RefreshPanels();
         }
         public void CloseSettings() { settingsOpen = false; RefreshPanels(); }

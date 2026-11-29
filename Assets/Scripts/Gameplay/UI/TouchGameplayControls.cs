@@ -170,7 +170,7 @@ namespace EachOneCoin.Gameplay
                 }
             }
             else available = available && match.Model.Status == MatchStatus.Playing && match.Model.Participants[0].Status == ParticipantStatus.Active;
-            SetVisible(available, spectating);
+            SetVisible(available && !spectating && !match.IsReplay, false);
         }
 
         private void SetVisible(bool visible, bool spectating)

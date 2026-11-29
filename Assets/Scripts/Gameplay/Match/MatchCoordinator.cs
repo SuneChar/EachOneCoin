@@ -351,6 +351,8 @@ namespace EachOneCoin.Gameplay
                 foreach (var root in gameObject.scene.GetRootGameObjects())
                     foreach (var obstacle in root.GetComponentsInChildren<ObstacleBehaviour>(true)) obstacle.SetRunning(false);
                 gameObject.AddComponent<Replay.ReplayPlayer>().Initialize(this, replay);
+                RefreshOverheadHealthBarVisibility();
+                SyncOverheadHealthBars(true);
                 return;
             }
             if (!IsNetworkMovementTest) BeginReplayRecording(false);
@@ -393,7 +395,7 @@ namespace EachOneCoin.Gameplay
 
         private int ResolveHiddenHealthBarSlot()
         {
-            return hideHealthBarOnViewTarget ? CurrentViewSlot : -1;
+            return hideHealthBarOnViewTarget && !IsReplay && !(NetworkController != null && NetworkController.IsSpectating) ? CurrentViewSlot : -1;
         }
 
         private void RefreshOverheadHealthBarVisibility()

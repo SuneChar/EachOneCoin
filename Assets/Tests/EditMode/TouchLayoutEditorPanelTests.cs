@@ -34,8 +34,21 @@ namespace EachOneCoin.Tests
                     if (name == "handles") Assert.That(new SerializedObject(obj).FindProperty("control").enumValueIndex, Is.EqualTo(i));
                 }
             }
-            foreach (string name in new[] { "sizeSlider", "selectedLabel", "statusLabel", "resetButton", "saveButton", "cancelButton" })
+            foreach (string name in new[] { "sizeSlider", "selectedLabel", "statusLabel", "resetButton", "saveButton", "cancelButton", "joystickModeToggle", "joystickModeLabel" })
                 Assert.That(so.FindProperty(name).objectReferenceValue, Is.Not.Null, name);
+        }
+
+        [Test]
+        public void PanelPrefab_HasNonInteractiveHudPreviewAndFadeGroups()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>(PanelPath);
+            var preview = prefab.transform.Find("HUDPreview");
+            Assert.That(preview, Is.Not.Null);
+            Assert.That(preview.GetComponent<CanvasGroup>().blocksRaycasts, Is.False);
+            foreach (string name in new[] { "ArenaMinimap", "ParticipantHudStrip", "LocalCoinCounter", "MatchClockAndMine", "HealthHearts" })
+                Assert.That(preview.Find(name), Is.Not.Null, name);
+            for (int i = 0; i < 5; i++)
+                Assert.That(prefab.transform.Find("Handle" + i).GetComponent<CanvasGroup>(), Is.Not.Null);
         }
 
         [TestCase("Assets/Scenes/BootScene.unity", "BootMenu")]

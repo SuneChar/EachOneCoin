@@ -15,6 +15,11 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private TMP_Text selectedLabel;
         [SerializeField] private TMP_Text statusLabel;
         [SerializeField] private Button resetButton, saveButton, cancelButton;
+        [SerializeField] private Toggle joystickModeToggle;
+        [SerializeField] private TMP_Text joystickModeLabel;
+        [SerializeField, Range(0f, 1f)] private float unselectedAlpha = 0.35f;
+
+        private TouchJoystickMode draftJoystickMode;
 
         private TouchLayoutData draft;
         private int selected;
@@ -35,12 +40,14 @@ namespace EachOneCoin.Gameplay
             resetButton.onClick.AddListener(ResetDraft);
             saveButton.onClick.AddListener(Save);
             cancelButton.onClick.AddListener(Cancel);
+            if (joystickModeToggle != null) joystickModeToggle.onValueChanged.AddListener(SetJoystickMode);
         }
 
         public void Open()
         {
             gameObject.SetActive(true);
             draft = TouchLayoutSettings.Load().Copy();
+            draftJoystickMode = TouchSettings.JoystickMode;
             selected = 0;
             statusLabel.text = "选择控件并拖动；浮动摇杆位置由触点决定。";
             Canvas.ForceUpdateCanvases();
@@ -82,6 +89,13 @@ namespace EachOneCoin.Gameplay
             Refresh();
         }
 
+        private void SetJoystickMode(bool floating)
+        {
+            if (draft == null) return;
+            draftJoystickMode = floating ? TouchJoystickMode.Floating : TouchJoystickMode.Fixed;
+            Refresh();
+        }
+
         private void ResetDraft()
         {
             draft = new TouchLayoutData();
@@ -92,6 +106,7 @@ namespace EachOneCoin.Gameplay
         private void Save()
         {
             if (!TouchLayoutSettings.Save(draft)) { statusLabel.text = "布局无效，未保存。"; return; }
+            TouchSettings.JoystickMode = draftJoystickMode;
             Close(true);
         }
 
@@ -118,8 +133,14 @@ namespace EachOneCoin.Gameplay
             var entry = EntryForPreview(selected);
             selectedLabel.text = Names[selected] + "  " + Mathf.RoundToInt(entry.scale * 100f) + "%";
             sizeSlider.SetValueWithoutNotify(entry.scale);
-            for (int i = 0; i < handles.Length; i++) handles[i].gameObject.SetActive(i == selected);
-            PositionHandle(selected, entry);
+            if (joystickModeToggle != null) joystickModeToggle.SetIsOnWithoutNotify(draftJoystickMode == TouchJoystickMode.Floating);
+            if (joystickModeLabel != null) joystickModeLabel.text = TouchSettings.JoystickModeLabel(draftJoystickMode);
+            for (int i = 0; i < handles.Length; i++)
+            {
+                handles[i].gameObject.SetActive(true);
+                handles[i].SetPreviewAlpha(i == selected ? 1f : unselectedAlpha);
+                PositionHandle(i, EntryForPreview(i));
+            }
             previousSafeArea = Screen.safeArea;
             previousScreenSize = new Vector2Int(Screen.width, Screen.height);
         }
