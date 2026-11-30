@@ -45,7 +45,7 @@ namespace EachOneCoin.Editor
             new BootAudioSpec(BootAudioKeys.TabSwitch, "sfx_tab_switch.wav", 0.90f)
         };
 
-        [MenuItem("EachOneCoin/Setup/Setup Boot Menu Audio Definitions")]
+        // 已在 BootMainMenuSetupUtility.WireBootScene 中自动调用，保留静态入口不再单独占用顶层 Setup 菜单。
         public static void SetupBootMenuAudioDefinitions()
         {
             try

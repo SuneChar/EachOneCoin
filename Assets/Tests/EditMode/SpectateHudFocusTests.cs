@@ -142,20 +142,20 @@ namespace EachOneCoin.Tests
             bool Animating(int index) => (bool)isSlotAnimating.Invoke(hearts, new object[] { index });
 
             // 1. Initial sync for local player slot 0 (3/3): static, zero animation.
-            syncHealth.Invoke(arenaUi, new object[] { 0, 3, 3, ParticipantStatus.Active, false, false });
+            syncHealth.Invoke(arenaUi, new object[] { 0, 3, 3, true, false });
             Assert.That(State(0), Is.EqualTo("Full"));
             Assert.That(State(1), Is.EqualTo("Full"));
             Assert.That(State(2), Is.EqualTo("Full"));
             Assert.That(Animating(0) || Animating(1) || Animating(2), Is.False);
 
             // 2. Local player slot 0 loses max health (3/3 -> 2/2): real shatter animation starts on heart 2.
-            syncHealth.Invoke(arenaUi, new object[] { 0, 2, 2, ParticipantStatus.Active, false, false });
+            syncHealth.Invoke(arenaUi, new object[] { 0, 2, 2, true, false });
             Assert.That(State(2), Is.EqualTo("Broken"));
             Assert.That(Animating(2), Is.True);
 
             // 3. Local player dies and enters spectate of slot 2 (1/2) while heart 2 was still mid-shatter:
             //    Hearts MUST snap immediately to slot 2's state (Full, Dim, Broken) with ALL animations cancelled.
-            syncHealth.Invoke(arenaUi, new object[] { 2, 1, 2, ParticipantStatus.Active, false, false });
+            syncHealth.Invoke(arenaUi, new object[] { 2, 1, 2, true, false });
             Assert.That(State(0), Is.EqualTo("Full"));
             Assert.That(State(1), Is.EqualTo("Dim"));
             Assert.That(State(2), Is.EqualTo("Broken"));
@@ -164,18 +164,18 @@ namespace EachOneCoin.Tests
             Assert.That(Animating(2), Is.False);
 
             // 4. While remaining on spectated slot 2, slot 2 genuinely takes damage (1/2 -> 0/2): real blink plays.
-            syncHealth.Invoke(arenaUi, new object[] { 2, 0, 2, ParticipantStatus.Respawning, false, false });
+            syncHealth.Invoke(arenaUi, new object[] { 2, 0, 2, true, false });
             Assert.That(State(0), Is.EqualTo("Dim"));
             Assert.That(Animating(0), Is.True);
 
             // 5. While remaining on spectated slot 2, slot 2 loses max health (0/2 -> 0/1): real shatter plays on heart 1.
-            syncHealth.Invoke(arenaUi, new object[] { 2, 0, 1, ParticipantStatus.Respawning, false, false });
+            syncHealth.Invoke(arenaUi, new object[] { 2, 0, 1, true, false });
             Assert.That(State(1), Is.EqualTo("Broken"));
             Assert.That(Animating(1), Is.True);
 
             // 6. Spectator presses Tab to switch from slot 2 to slot 3 (3/3):
             //    No heal-pop / shatter / blink animations may play on the switch.
-            syncHealth.Invoke(arenaUi, new object[] { 3, 3, 3, ParticipantStatus.Active, false, false });
+            syncHealth.Invoke(arenaUi, new object[] { 3, 3, 3, true, false });
             Assert.That(State(0), Is.EqualTo("Full"));
             Assert.That(State(1), Is.EqualTo("Full"));
             Assert.That(State(2), Is.EqualTo("Full"));
@@ -184,13 +184,64 @@ namespace EachOneCoin.Tests
             Assert.That(Animating(2), Is.False);
 
             // 7. Switching to slot 1 who has fewer hearts (1/2) must NOT falsely play blink or shatter.
-            syncHealth.Invoke(arenaUi, new object[] { 1, 1, 2, ParticipantStatus.Active, false, false });
+            syncHealth.Invoke(arenaUi, new object[] { 1, 1, 2, true, false });
             Assert.That(State(0), Is.EqualTo("Full"));
             Assert.That(State(1), Is.EqualTo("Dim"));
             Assert.That(State(2), Is.EqualTo("Broken"));
             Assert.That(Animating(0), Is.False);
             Assert.That(Animating(1), Is.False);
             Assert.That(Animating(2), Is.False);
+        }
+
+        [Test]
+        public void SyncObservedNetworkHealth_WaitsForCombatReplicaEvenWhenParticipantAlreadyWonOrLost()
+        {
+            var root = Track(new GameObject("NetworkCombatReplicaGateRoot", typeof(RectTransform)));
+            root.SetActive(false);
+
+            Component arenaUi = root.AddComponent(arenaGameUiType);
+            var heartsObj = new GameObject("HealthHearts", typeof(RectTransform));
+            heartsObj.transform.SetParent(root.transform, false);
+            Component hearts = heartsObj.AddComponent(healthHeartsType);
+            healthHeartsType.GetMethod("Initialize", new[] { typeof(int) }).Invoke(hearts, new object[] { 3 });
+
+            arenaGameUiType.GetField("healthHeartsView", PrivateInstance).SetValue(arenaUi, hearts);
+
+            MethodInfo syncHealth = arenaGameUiType.GetMethod("SyncObservedNetworkHealth", PrivateInstance);
+            MethodInfo resolveHealth = arenaGameUiType.GetMethod("ResolveNetworkParticipantHealth", PrivateStatic);
+            FieldInfo syncedField = arenaGameUiType.GetField("networkHealthSynced", PrivateInstance);
+            MethodInfo getSlotState = healthHeartsType.GetMethod("GetSlotState", new[] { typeof(int) });
+            MethodInfo isSlotAnimating = healthHeartsType.GetMethod("IsSlotAnimating", new[] { typeof(int) });
+
+            string State(int index) => getSlotState.Invoke(hearts, new object[] { index }).ToString();
+            bool Animating(int index) => (bool)isSlotAnimating.Invoke(hearts, new object[] { index });
+
+            // Before first CombatState arrives (hasCombatState == false), default 0/0 replica values must NOT overwrite 3/3 hearts.
+            syncHealth.Invoke(arenaUi, new object[] { 0, 0, 0, false, false });
+            Assert.That((bool)syncedField.GetValue(arenaUi), Is.False);
+            Assert.That(State(0), Is.EqualTo("Full"));
+            Assert.That(State(1), Is.EqualTo("Full"));
+            Assert.That(State(2), Is.EqualTo("Full"));
+            Assert.That(Animating(0) || Animating(1) || Animating(2), Is.False);
+
+            // Participant strip health helper falls back to initialMaxHealth before first combat replica arrives.
+            object[] beforeArgs = { false, 3, 0, 0 };
+            resolveHealth.Invoke(null, beforeArgs);
+            Assert.That(beforeArgs[2], Is.EqualTo(3));
+            Assert.That(beforeArgs[3], Is.EqualTo(3));
+
+            // Once first CombatState arrives (hasCombatState == true), real values sync silently without false animation.
+            syncHealth.Invoke(arenaUi, new object[] { 0, 2, 3, true, false });
+            Assert.That((bool)syncedField.GetValue(arenaUi), Is.True);
+            Assert.That(State(0), Is.EqualTo("Full"));
+            Assert.That(State(1), Is.EqualTo("Full"));
+            Assert.That(State(2), Is.EqualTo("Dim"));
+            Assert.That(Animating(0) || Animating(1) || Animating(2), Is.False);
+
+            object[] afterArgs = { true, 3, 0, 0 };
+            resolveHealth.Invoke(null, afterArgs);
+            Assert.That(afterArgs[2], Is.EqualTo(0));
+            Assert.That(afterArgs[3], Is.EqualTo(0));
         }
 
         [Test]

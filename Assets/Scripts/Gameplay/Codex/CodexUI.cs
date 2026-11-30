@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using EachOneCoin.Gameplay.Boot;
 using QFramework;
@@ -41,8 +42,11 @@ namespace EachOneCoin.Gameplay.Codex
 
         private readonly List<CodexEntryCardView> spawnedCards = new List<CodexEntryCardView>();
         private readonly List<EntryRecord> currentEntries = new List<EntryRecord>();
-        private BootMenu menu;
-        private BootMenuNavigator navigator;
+        private IBootUiAudioService audioService;
+        private IBootTransitionHost transitionHost;
+        private ArenaMapCatalog fallbackMapCatalog;
+        private Action<bool> onOpenChanged;
+        private Func<bool> usingGamepadProvider;
         private CodexCatalog catalog;
         private BootMenuThemeConfig theme;
         private CodexCategory activeCategory = CodexCategory.Achievements;
@@ -51,15 +55,37 @@ namespace EachOneCoin.Gameplay.Codex
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
 
-        public void Initialize(BootMenu owner, BootMenuNavigator nav, CodexCatalog codexCatalog, BootMenuThemeConfig themeConfig)
+        public void Initialize(
+            IBootUiAudioService audio,
+            IBootTransitionHost host,
+            CodexCatalog codexCatalog,
+            BootMenuThemeConfig themeConfig,
+            ArenaMapCatalog mapCatalog = null,
+            Action<bool> openChangedCallback = null,
+            Func<bool> gamepadStateProvider = null)
         {
-            menu = owner;
-            navigator = nav;
+            audioService = audio;
+            transitionHost = host;
             catalog = codexCatalog;
             theme = themeConfig;
+            fallbackMapCatalog = mapCatalog;
+            onOpenChanged = openChangedCallback;
+            usingGamepadProvider = gamepadStateProvider;
             BindListeners();
             ApplyCobaltTheme();
             if (panel != null) panel.SetActive(false);
+        }
+
+        public void Initialize(BootMenu owner, BootMenuNavigator nav, CodexCatalog codexCatalog, BootMenuThemeConfig themeConfig)
+        {
+            Initialize(
+                owner,
+                nav,
+                codexCatalog,
+                themeConfig,
+                owner != null ? owner.MapCatalog : null,
+                owner != null ? (Action<bool>)owner.SetCodexOpen : null,
+                owner != null ? (Func<bool>)(() => owner.UsingGamepad) : null);
         }
 
         private void OnDestroy()
@@ -73,17 +99,17 @@ namespace EachOneCoin.Gameplay.Codex
             BindListeners();
             ApplyCobaltTheme();
             panel.SetActive(true);
-            if (menu != null) menu.SetCodexOpen(true);
+            onOpenChanged?.Invoke(true);
             SelectCategory(activeCategory);
             GamepadNavigation.Configure(panel);
-            GamepadNavigation.EnsureFocus(panel, menu != null && menu.UsingGamepad);
+            GamepadNavigation.EnsureFocus(panel, usingGamepadProvider != null && usingGamepadProvider());
         }
 
         public void Close()
         {
-            if (navigator != null)
+            if (transitionHost != null)
             {
-                navigator.RequestCloseCodex(CloseImmediate);
+                transitionHost.RequestCloseCodex(CloseImmediate);
             }
             else
             {
@@ -94,7 +120,7 @@ namespace EachOneCoin.Gameplay.Codex
         public void CloseImmediate()
         {
             if (panel != null) panel.SetActive(false);
-            if (menu != null) menu.SetCodexOpen(false);
+            onOpenChanged?.Invoke(false);
         }
 
         public void SelectCategory(CodexCategory category)
@@ -264,7 +290,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void BuildMapEntries(Color accent)
         {
-            var mapCatalog = catalog != null ? catalog.MapCatalog : (menu != null ? menu.MapCatalog : null);
+            var mapCatalog = catalog != null && catalog.MapCatalog != null ? catalog.MapCatalog : fallbackMapCatalog;
             var maps = mapCatalog != null ? mapCatalog.Maps : null;
             int count = maps != null ? maps.Length : 0;
             for (int i = 0; i < count; i++)
@@ -317,7 +343,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void HandleCardSelected(string entryId)
         {
-            if (IsOpen && menu != null) menu.PlayUiSound(BootAudioKeys.TabSwitch);
+            if (IsOpen) audioService?.PlayUiSound(BootAudioKeys.TabSwitch);
             for (int i = 0; i < currentEntries.Count; i++)
             {
                 if (currentEntries[i].Id == entryId)
@@ -336,16 +362,16 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void HandleTabButtonClicked(CodexCategory category)
         {
-            if (category != activeCategory && IsOpen && menu != null)
+            if (category != activeCategory && IsOpen)
             {
-                menu.PlayUiSound(BootAudioKeys.TabSwitch);
+                audioService?.PlayUiSound(BootAudioKeys.TabSwitch);
             }
             SelectCategory(category);
         }
 
         private void HandleReturnFoldHover(bool hovering)
         {
-            if (hovering && IsOpen && menu != null) menu.PlayUiSound(BootAudioKeys.FoldHop);
+            if (hovering && IsOpen) audioService?.PlayUiSound(BootAudioKeys.FoldHop);
         }
 
         private void BindListeners()

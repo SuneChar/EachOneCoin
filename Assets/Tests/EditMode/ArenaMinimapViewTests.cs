@@ -407,5 +407,149 @@ namespace EachOneCoin.Tests
             Assert.That(RefreshCount, Is.EqualTo(refreshBefore));
             Assert.That(root.transform.childCount, Is.EqualTo(childCountBefore));
         }
+
+        [Test]
+        public void ShowTerritoryToggle_RefreshesConnectedBuffersWhenGridChangedWhileHidden()
+        {
+            var rules = TestMatchArchitecture.Interface.GetSystem<MatchSystem>();
+            FieldInfo showTerritoryField = viewType.GetField("showTerritory", BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(showTerritoryField, Is.Not.Null);
+
+            // Establish connected territory at (3,1) via (2,1).
+            rules.TryPaint(0, new GridPosition(2, 1));
+            rules.TryPaint(0, new GridPosition(3, 1));
+            refreshGridOnlyMethod.Invoke(view, null);
+            Color32 connectedPixel = PixelAt(3, 1);
+
+            // Hide territory layer, cut connection at (2,1) while hidden, refresh once (advancing lastGridRevision).
+            showTerritoryField.SetValue(view, false);
+            rules.TryPaint(1, new GridPosition(2, 1));
+            refreshGridOnlyMethod.Invoke(view, null);
+
+            // Re-enable territory layer without further grid revisions: connected buffers must refresh instead of using stale state.
+            showTerritoryField.SetValue(view, true);
+            refreshGridOnlyMethod.Invoke(view, null);
+            Color32 disconnectedPixel = PixelAt(3, 1);
+
+            Assert.That(connectedPixel.r, Is.GreaterThan(disconnectedPixel.r + 50));
+        }
+
+        [Test]
+        public void ReInitialize_RebuildsDynamicObstacleMarkersWithoutStaleDuplicates()
+        {
+            Type spikeType = Type.GetType("TimedSpikeTrap, Assembly-CSharp", true);
+            Type patrolType = Type.GetType("LinearPatrolObstacle, Assembly-CSharp", true);
+            FieldInfo spikesField = viewType.GetField("spikeTraps", BindingFlags.NonPublic | BindingFlags.Instance);
+            FieldInfo patrolsField = viewType.GetField("patrolObstacles", BindingFlags.NonPublic | BindingFlags.Instance);
+            MethodInfo setupCoreMethod = viewType.GetMethod("SetupCore", BindingFlags.NonPublic | BindingFlags.Instance);
+
+            var trap0 = new GameObject("TempSpike0");
+            var trap1 = new GameObject("TempSpike1");
+            var patrol0 = new GameObject("TempPatrol0");
+            try
+            {
+                trap0.transform.position = new Vector3(-2f, 0f, -2f);
+                trap1.transform.position = new Vector3(2f, 0f, 2f);
+                patrol0.transform.position = new Vector3(0f, 0f, 3f);
+
+                Component s0 = trap0.AddComponent(spikeType);
+                Component s1 = trap1.AddComponent(spikeType);
+                Component p0 = patrol0.AddComponent(patrolType);
+
+                Array twoSpikes = Array.CreateInstance(spikeType, 2);
+                twoSpikes.SetValue(s0, 0);
+                twoSpikes.SetValue(s1, 1);
+                Array onePatrol = Array.CreateInstance(patrolType, 1);
+                onePatrol.SetValue(p0, 0);
+
+                spikesField.SetValue(view, twoSpikes);
+                patrolsField.SetValue(view, onePatrol);
+                setupCoreMethod.Invoke(view, new object[] { grid, spawns, mines });
+
+                Assert.That(root.transform.Find("Spike_0"), Is.Not.Null);
+                Assert.That(root.transform.Find("Spike_1"), Is.Not.Null);
+                Assert.That(root.transform.Find("Patrol_0"), Is.Not.Null);
+
+                // Re-initialize with fewer dynamic obstacles: old markers must be destroyed and replaced cleanly.
+                Array oneSpike = Array.CreateInstance(spikeType, 1);
+                oneSpike.SetValue(s0, 0);
+                Array zeroPatrols = Array.CreateInstance(patrolType, 0);
+
+                spikesField.SetValue(view, oneSpike);
+                patrolsField.SetValue(view, zeroPatrols);
+                setupCoreMethod.Invoke(view, new object[] { grid, spawns, mines });
+
+                Assert.That(root.transform.Find("Spike_0"), Is.Not.Null);
+                Assert.That(root.transform.Find("Spike_1"), Is.Null);
+                Assert.That(root.transform.Find("Patrol_0"), Is.Null);
+
+                // Verify rebuilt Spike_0 stays layered after Spawn_3 and before Mine_0.
+                int spawnIndex = root.transform.Find("Spawn_3").GetSiblingIndex();
+                int spikeIndex = root.transform.Find("Spike_0").GetSiblingIndex();
+                int mineIndex = root.transform.Find("Mine_0").GetSiblingIndex();
+                Assert.That(spikeIndex, Is.GreaterThan(spawnIndex));
+                Assert.That(spikeIndex, Is.LessThan(mineIndex));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(trap0);
+                UnityEngine.Object.DestroyImmediate(trap1);
+                UnityEngine.Object.DestroyImmediate(patrol0);
+            }
+        }
+
+        [Test]
+        public void ScanSceneObstacles_SkipsInactiveStaticObstaclesAndMarksMultiCellColliderBounds()
+        {
+            Type coordinatorType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
+            Type gridViewType = Type.GetType("EachOneCoin.Gameplay.ArenaGridView, Assembly-CSharp", true);
+            Type wallType = Type.GetType("EachOneCoin.Gameplay.ArenaWall, Assembly-CSharp", true);
+            MethodInfo scanMethod = viewType.GetMethod("ScanSceneObstacles", BindingFlags.NonPublic | BindingFlags.Instance);
+            FieldInfo maskField = viewType.GetField("staticObstacleMask", BindingFlags.NonPublic | BindingFlags.Instance);
+
+            var coordGo = new GameObject("TempCoordinatorForMinimapScan");
+            var gridGo = new GameObject("TempGridViewForMinimapScan");
+            var activeMultiWall = new GameObject("ActiveMultiCellWall", typeof(BoxCollider));
+            var inactiveWall = new GameObject("InactiveStaticWall", typeof(BoxCollider));
+            try
+            {
+                coordGo.SetActive(false);
+                Component coordinator = coordGo.AddComponent(coordinatorType);
+                Component gridView = gridGo.AddComponent(gridViewType);
+                FieldInfo gridField = coordinatorType.GetField("grid", BindingFlags.NonPublic | BindingFlags.Instance);
+                Assert.That(gridField, Is.Not.Null, "MatchCoordinator 应包含私有字段 grid");
+                gridField.SetValue(coordinator, gridView);
+
+                // 2x1 wall spanning cells (10,10) and (11,10) on a 21x21 grid (center x=0.5, z=0, size=(2,1,1)).
+                activeMultiWall.transform.position = new Vector3(0.5f, 0.5f, 0f);
+                var activeBox = activeMultiWall.GetComponent<BoxCollider>();
+                activeBox.size = new Vector3(2f, 1f, 1f);
+                activeMultiWall.AddComponent(wallType);
+
+                // Inactive wall at cell (5,5) -> world (-5, 0.5, -5) must be ignored.
+                inactiveWall.transform.position = new Vector3(-5f, 0.5f, -5f);
+                inactiveWall.GetComponent<BoxCollider>().size = Vector3.one;
+                inactiveWall.AddComponent(wallType);
+                inactiveWall.SetActive(false);
+
+                scanMethod.Invoke(view, new object[] { coordinator });
+
+                var mask = (bool[,])maskField.GetValue(view);
+                Assert.That(mask[10, 10], Is.True);
+                Assert.That(mask[11, 10], Is.True);
+                Assert.That(mask[9, 10], Is.False);
+                Assert.That(mask[12, 10], Is.False);
+                Assert.That(mask[10, 9], Is.False);
+                Assert.That(mask[10, 11], Is.False);
+                Assert.That(mask[5, 5], Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(activeMultiWall);
+                UnityEngine.Object.DestroyImmediate(inactiveWall);
+                UnityEngine.Object.DestroyImmediate(gridGo);
+                UnityEngine.Object.DestroyImmediate(coordGo);
+            }
+        }
     }
 }

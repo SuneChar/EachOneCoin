@@ -330,16 +330,24 @@ namespace EachOneCoin.Tests
             // 2. StartPanel.prefab
             GameObject startPrefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/StartPanel.prefab");
             Assert.That(startPrefab, Is.Not.Null);
-            Assert.That(startPrefab.transform.Find("PreviousMapButton"), Is.Null, SetupMenuHint);
-            Assert.That(startPrefab.transform.Find("MapName"), Is.Null, SetupMenuHint);
-            Assert.That(startPrefab.transform.Find("NextMapButton"), Is.Null, SetupMenuHint);
+            Assert.That(FindDescendantByName(startPrefab.transform, "PreviousMapButton"), Is.Null, SetupMenuHint);
+            Assert.That(FindDescendantByName(startPrefab.transform, "MapName"), Is.Null, SetupMenuHint);
+            Assert.That(FindDescendantByName(startPrefab.transform, "NextMapButton"), Is.Null, SetupMenuHint);
             Assert.That(startPrefab.GetComponentsInChildren<Text>(true).Length, Is.EqualTo(0), "StartPanel 不应包含旧版 UnityEngine.UI.Text");
 
-            foreach (string preserved in new[] { "StartButton", "LanRoomButton", "WardrobeButton", "ReplayButton", "SettingsButton", "QuitButton" })
+            foreach (string directChild in new[] { "LanRoomButton", "WardrobeButton", "ReplayButton" })
             {
-                Transform child = startPrefab.transform.Find(preserved);
-                Assert.That(child, Is.Not.Null, "StartPanel 应保留直接子节点: " + preserved);
-                Assert.That(child.GetComponent<Button>(), Is.Not.Null, "StartPanel 按钮组件缺失: " + preserved);
+                Transform child = startPrefab.transform.Find(directChild);
+                Assert.That(child, Is.Not.Null, "StartPanel 应保留直接子节点: " + directChild);
+                Assert.That(child.GetComponent<Button>(), Is.Not.Null, "StartPanel 按钮组件缺失: " + directChild);
+            }
+
+            foreach (string menuColumnButton in new[] { "StartButton", "SettingsButton", "QuitButton" })
+            {
+                string path = "StageBox/MenuColumn/" + menuColumnButton;
+                Transform child = startPrefab.transform.Find(path);
+                Assert.That(child, Is.Not.Null, "StartPanel 缺少菜单列按钮: " + path);
+                Assert.That(child.GetComponent<Button>(), Is.Not.Null, "StartPanel 按钮组件缺失: " + path);
             }
 
             // 3. LanRoomPanel.prefab
@@ -455,6 +463,19 @@ namespace EachOneCoin.Tests
             var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
             go.transform.SetParent(parent, false);
             return go.GetComponent<Button>();
+        }
+
+        private static Transform FindDescendantByName(Transform root, string targetName)
+        {
+            if (root == null || string.IsNullOrEmpty(targetName)) return null;
+            for (int i = 0; i < root.childCount; i++)
+            {
+                Transform child = root.GetChild(i);
+                if (child.name == targetName) return child;
+                Transform nested = FindDescendantByName(child, targetName);
+                if (nested != null) return nested;
+            }
+            return null;
         }
     }
 }
