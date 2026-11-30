@@ -180,12 +180,7 @@ public class BootMenu : MonoBehaviour
             else if (settingsOpen) CloseSettings();
         }
     }
-    public void SetReplayOpen(bool open)
-    {
-        if (open && !replayOpen && navigator != null) navigator.PlayReplaySound();
-        replayOpen = open;
-        Refresh();
-    }
+    public void SetReplayOpen(bool open) { replayOpen = open; Refresh(); }
     public void SetLanRoomOpen(bool open) { lanRoomOpen = open; Refresh(); }
     public void SetCodexOpen(bool open)
     {
@@ -255,8 +250,7 @@ public class BootMenu : MonoBehaviour
     }
     public void OpenSettings()
     {
-        if (quitOpen || wardrobeOpen || lanRoomOpen || codexOpen || replayOpen || singlePlayerOpen) return;
-        if (navigator != null) navigator.PlaySettingsSound();
+        if (quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen) return;
         settingsOpen = true;
         float volume = gameAudio != null ? gameAudio.Volume : 0.7f;
         if (volumeSlider != null) volumeSlider.SetValueWithoutNotify(volume);
@@ -296,15 +290,7 @@ public class BootMenu : MonoBehaviour
         PlayerPrefs.Save();
         Refresh();
     }
-    public void OpenQuitConfirmation()
-    {
-        if (!settingsOpen && !wardrobeOpen && !lanRoomOpen && !codexOpen && !replayOpen && !singlePlayerOpen)
-        {
-            if (navigator != null) navigator.PlayExitSound();
-            quitOpen = true;
-            Refresh();
-        }
-    }
+    public void OpenQuitConfirmation() { if (!settingsOpen && !wardrobeOpen && !lanRoomOpen && !replayOpen && !singlePlayerOpen) { quitOpen = true; Refresh(); } }
     public void CancelQuit()
     {
         quitOpen = false;

@@ -31,13 +31,11 @@ namespace EachOneCoin.Gameplay.Boot
         [SerializeField] private BootCornerFoldView wardrobeCornerFold;
         [SerializeField] private BootCornerFoldView codexCornerFold;
         [SerializeField] private GameObject versionStampObject;
-        [SerializeField] private BootMenuAudioPlayer audioPlayer;
 
         private Coroutine modeLaunchCoroutine;
         private bool initialized;
 
         public BootMenuThemeConfig ThemeConfig => themeConfig;
-        public BootMenuAudioPlayer AudioPlayer => audioPlayer;
         public BootPlayMode CurrentPlayMode => startModeToggle != null ? startModeToggle.CurrentMode : BootPlayMode.Solo;
         public bool IsTransitionLocked => transitionGate != null && transitionGate.IsLocked;
 
@@ -131,22 +129,11 @@ namespace EachOneCoin.Gameplay.Boot
             // 悬停时不触发沙盘倒转或静默，避免来回滑过按钮造成 4 个移动单位轨迹抽搐
         }
 
-        public void PlayReplaySound() => audioPlayer?.PlayReplay();
-        public void PlaySettingsSound() => audioPlayer?.PlaySettings();
-        public void PlayExitSound() => audioPlayer?.PlayExit();
-        public void PlayTabSwitchSound() => audioPlayer?.PlayTabSwitch();
-        public void PlayWardrobeFactionSound() => audioPlayer?.PlayWardrobeFaction();
-
         public void RequestStartCurrentMode()
         {
             if (IsTransitionLocked || bootMenu == null) return;
             BootPlayMode mode = CurrentPlayMode;
 
-            if (audioPlayer != null)
-            {
-                if (mode == BootPlayMode.Lan) audioPlayer.PlayStartLan();
-                else audioPlayer.PlayStartSolo();
-            }
             if (coinWidget != null) coinWidget.PlayStartFastSpin();
             if (orbitApparatus != null) orbitApparatus.TriggerStartBurst(mode);
             if (screenFx != null && mode == BootPlayMode.Solo)
@@ -167,8 +154,6 @@ namespace EachOneCoin.Gameplay.Boot
         public void RequestOpenWardrobe()
         {
             if (IsTransitionLocked || bootMenu == null || wardrobeUi == null) return;
-            audioPlayer?.PlayFoldHop();
-            audioPlayer?.PlayPageTurnOpen();
             if (screenFx != null) screenFx.SpawnFoldBurst(Input.mousePosition, false);
             if (pageFlipTransition != null)
             {
@@ -195,7 +180,6 @@ namespace EachOneCoin.Gameplay.Boot
         public void RequestCloseWardrobe(System.Action closeAction)
         {
             if (closeAction == null) return;
-            audioPlayer?.PlayPageTurnClose();
             if (pageFlipTransition != null)
             {
                 Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
@@ -219,8 +203,6 @@ namespace EachOneCoin.Gameplay.Boot
         public void RequestOpenCodex()
         {
             if (IsTransitionLocked || bootMenu == null || codexUi == null) return;
-            audioPlayer?.PlayFoldHop();
-            audioPlayer?.PlayPageTurnOpen();
             if (screenFx != null) screenFx.SpawnFoldBurst(Input.mousePosition, true);
             if (pageFlipTransition != null)
             {
@@ -245,7 +227,6 @@ namespace EachOneCoin.Gameplay.Boot
         public void RequestCloseCodex(System.Action closeAction)
         {
             if (closeAction == null) return;
-            audioPlayer?.PlayPageTurnClose();
             if (pageFlipTransition != null)
             {
                 Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
@@ -268,7 +249,6 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void HandleCoinClicked()
         {
-            audioPlayer?.PlayCoin();
             if (orbitApparatus != null) orbitApparatus.TriggerGoldRipple();
             if (screenFx != null && coinWidget != null) screenFx.SpawnStartGoldShockwave(coinWidget.ScreenCenterPosition);
             if (sandboardBackground != null) sandboardBackground.TriggerCheerAt(new Vector2(0.5f, 0.5f));
@@ -276,22 +256,12 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void HandlePlayModeChanged(BootPlayMode mode)
         {
-            audioPlayer?.PlayModeSwitch(mode == BootPlayMode.Lan);
             if (orbitApparatus != null) orbitApparatus.SetPlayMode(mode);
             if (sandboardBackground != null) sandboardBackground.TriggerWave(mode == BootPlayMode.Lan, new Vector2(0.5f, 0.5f));
         }
 
-        private void HandleWardrobeHover(bool hovering)
-        {
-            if (hovering) audioPlayer?.PlayPaperRustle();
-            SetHoverAction(hovering ? BootHoverAction.Wardrobe : BootHoverAction.None);
-        }
-
-        private void HandleCodexHover(bool hovering)
-        {
-            if (hovering) audioPlayer?.PlayPaperRustle();
-            SetHoverAction(hovering ? BootHoverAction.Codex : BootHoverAction.None);
-        }
+        private void HandleWardrobeHover(bool hovering) => SetHoverAction(hovering ? BootHoverAction.Wardrobe : BootHoverAction.None);
+        private void HandleCodexHover(bool hovering) => SetHoverAction(hovering ? BootHoverAction.Codex : BootHoverAction.None);
 
         private IEnumerator LaunchModeAfterBriefBeat(BootPlayMode mode)
         {

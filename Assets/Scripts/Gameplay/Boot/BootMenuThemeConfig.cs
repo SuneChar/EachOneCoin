@@ -44,23 +44,6 @@ namespace EachOneCoin.Gameplay.Boot
         public Sprite cornerFoldBlueSprite;
         public Sprite coinSealSprite;
 
-        [Header("主界面纸艺音效（Assets/Media/Audio/Boot/）")]
-        public AudioClip sfxPaperRustle;
-        public AudioClip sfxPaperPop;
-        public AudioClip sfxFoldHop;
-        public AudioClip sfxCoin;
-        public AudioClip sfxStartSolo;
-        public AudioClip sfxStartLan;
-        public AudioClip sfxWardrobeFaction;
-        public AudioClip sfxReplay;
-        public AudioClip sfxSettings;
-        public AudioClip sfxExit;
-        public AudioClip sfxModeToLan;
-        public AudioClip sfxModeToSolo;
-        public AudioClip sfxPageTurnOpen;
-        public AudioClip sfxPageTurnClose;
-        public AudioClip sfxTabSwitch;
-
         public Color GetFactionColor(int factionIndex)
         {
             int idx = ((factionIndex % 4) + 4) % 4;

@@ -243,7 +243,6 @@ public sealed class WardrobeUI : MonoBehaviour
 
         var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
         if (progression != null) progression.RecordWardrobeChange();
-        if (navigator != null) navigator.PlayTabSwitchSound();
 
         RefreshPreview();
     }
@@ -262,7 +261,6 @@ public sealed class WardrobeUI : MonoBehaviour
     {
         if (colorIndex < 0 || colorIndex >= FactionPreviewColors.Length) return;
         previewColorIndex = colorIndex;
-        if (navigator != null) navigator.PlayWardrobeFactionSound();
         RefreshPreview();
     }
 
