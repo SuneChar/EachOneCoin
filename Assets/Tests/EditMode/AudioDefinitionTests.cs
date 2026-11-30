@@ -28,7 +28,7 @@ namespace EachOneCoin.Tests
                 else Assert.That(clip, Is.Not.Null, key);
                 Assert.That(volume, Is.InRange(0f, 1f), key);
             }
-            Assert.That(keys.Count, Is.EqualTo(16));
+            Assert.That(keys.Count, Is.EqualTo(31));
         }
 
         [Test]
@@ -103,6 +103,84 @@ namespace EachOneCoin.Tests
                 Assert.That(data.FindProperty("music").GetArrayElementAtIndex(0).objectReferenceValue.name, Is.EqualTo("BgmPlaceholder"));
             }
             finally { if (opened) EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        [Test]
+        public void BootScene_HasBootUiAudioDefinitionsAssigned()
+        {
+            var keysType = Type.GetType("BootAudioKeys, Assembly-CSharp", true);
+            var expectedKeys = (string[])keysType.GetField("All").GetValue(null);
+            var scene = SceneManager.GetSceneByPath("Assets/Scenes/BootScene.unity");
+            bool opened = !scene.isLoaded;
+            if (opened) scene = EditorSceneManager.OpenScene("Assets/Scenes/BootScene.unity", OpenSceneMode.Additive);
+            try
+            {
+                var audioType = Type.GetType("GameAudio, Assembly-CSharp", true);
+                Component audio = null;
+                foreach (var root in scene.GetRootGameObjects())
+                    foreach (var item in root.GetComponentsInChildren(audioType, true)) audio = item;
+                Assert.That(audio, Is.Not.Null);
+                var uiSounds = new SerializedObject(audio).FindProperty("uiSounds");
+                Assert.That(uiSounds, Is.Not.Null);
+                Assert.That(uiSounds.arraySize, Is.EqualTo(expectedKeys.Length));
+                var assignedKeys = new HashSet<string>();
+                for (int i = 0; i < uiSounds.arraySize; i++)
+                {
+                    var asset = uiSounds.GetArrayElementAtIndex(i).objectReferenceValue;
+                    Assert.That(asset, Is.Not.Null, "uiSounds[" + i + "]");
+                    var data = new SerializedObject(asset);
+                    var key = data.FindProperty("key").stringValue;
+                    Assert.That(key, Is.Not.Empty);
+                    Assert.That(assignedKeys.Add(key), Is.True, key);
+                    Assert.That(data.FindProperty("clip").objectReferenceValue, Is.Not.Null, key);
+                }
+                foreach (var expected in expectedKeys)
+                    Assert.That(assignedKeys.Contains(expected), Is.True, expected);
+            }
+            finally { if (opened) EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        [Test]
+        public void GameAudio_PlaySoundUsesRegisteredUiSounds()
+        {
+            var go = new GameObject("UI Sound Test");
+            ScriptableObject definition = null;
+            AudioClip clip = null;
+            try
+            {
+                var audioType = Type.GetType("GameAudio, Assembly-CSharp", true);
+                var defType = Type.GetType("AudioDefinition, Assembly-CSharp", true);
+                var audio = go.AddComponent(audioType);
+                var source = go.GetComponent<AudioSource>();
+                if (source != null) source.mute = true;
+                clip = AudioClip.Create("BootTestClip", 128, 1, 44100, false);
+                definition = ScriptableObject.CreateInstance(defType);
+
+                var defData = new SerializedObject(definition);
+                defData.FindProperty("key").stringValue = "BootTestCue";
+                defData.FindProperty("clip").objectReferenceValue = clip;
+                defData.FindProperty("volume").floatValue = 0.8f;
+                defData.ApplyModifiedPropertiesWithoutUndo();
+
+                var audioData = new SerializedObject(audio);
+                var uiSounds = audioData.FindProperty("uiSounds");
+                uiSounds.arraySize = 1;
+                uiSounds.GetArrayElementAtIndex(0).objectReferenceValue = definition;
+                audioData.ApplyModifiedPropertiesWithoutUndo();
+
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                audioType.GetMethod("Awake", flags).Invoke(audio, null);
+
+                var playSound = audioType.GetMethod("PlaySound");
+                Assert.That(playSound.Invoke(audio, new object[] { "BootTestCue" }), Is.EqualTo(true));
+                Assert.That(playSound.Invoke(audio, new object[] { "BootMissingCue" }), Is.EqualTo(false));
+            }
+            finally
+            {
+                if (definition != null) UnityEngine.Object.DestroyImmediate(definition);
+                if (clip != null) UnityEngine.Object.DestroyImmediate(clip);
+                UnityEngine.Object.DestroyImmediate(go);
+            }
         }
     }
 }

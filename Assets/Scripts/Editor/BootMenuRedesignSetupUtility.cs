@@ -7,6 +7,7 @@ using TMPro;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 
@@ -141,6 +142,136 @@ namespace EachOneCoin.Editor
             }
         }
 
+        [MenuItem("EachOneCoin/Setup/Optimize Boot UI Canvas Layering")]
+        public static void OptimizeBootUiCanvasLayering()
+        {
+            try
+            {
+                // 1. 清理 BootMenuThemeConfig 中未被渲染的 1920x1080 废弃贴图引用（释放常驻显存）
+                var theme = AssetDatabase.LoadAssetAtPath<BootMenuThemeConfig>(ThemeConfigPath);
+                if (theme != null)
+                {
+                    var themeSo = new SerializedObject(theme);
+                    var titleSpriteProp = themeSo.FindProperty("titleCardSprite");
+                    if (titleSpriteProp != null && titleSpriteProp.objectReferenceValue != null)
+                    {
+                        titleSpriteProp.objectReferenceValue = null;
+                        themeSo.ApplyModifiedPropertiesWithoutUndo();
+                        EditorUtility.SetDirty(theme);
+                    }
+                }
+
+                // 2. BootPaperBackdrop.prefab -> DynamicExtras 拆出独立子 Canvas（隔离静态纸底与凹凸层）
+                ApplySubCanvasToPrefab(PaperBackdropPrefabPath, "DynamicExtras", false, false);
+
+                // 3. StartPanel.prefab -> StageBox/CoinSandboardZone 拆出独立子 Canvas（隔离沙盘与右侧静态按钮）
+                ApplySubCanvasToPrefab(StartPanelPath, "StageBox/CoinSandboardZone", false, false);
+
+                // 4. BootOrbitApparatus.prefab -> 根节点拆出独立子 Canvas + GraphicRaycaster（保留金币点击与 TMP 通道）
+                ApplySubCanvasToPrefab(OrbitApparatusPrefabPath, null, true, true);
+
+                // 5. BootScene.unity -> BootScreenFxOverlay & BootPageFlipOverlay 各自独立子 Canvas
+                ApplySubCanvasToBootSceneOverlays();
+
+                AssetDatabase.SaveAssets();
+                AssetDatabase.Refresh();
+                Debug.Log("[BootMenuRedesignSetup] 主界面 UI Sub-Canvas 动静分层与废弃贴图清理完成。");
+            }
+            catch (Exception ex)
+            {
+                Debug.LogError("[BootMenuRedesignSetup] Sub-Canvas 分层优化失败: " + ex);
+                throw;
+            }
+        }
+
+        private static void ApplySubCanvasToPrefab(string prefabPath, string childPath, bool needsRaycaster, bool needsTmpShaderChannels)
+        {
+            if (!File.Exists(prefabPath)) return;
+            GameObject root = PrefabUtility.LoadPrefabContents(prefabPath);
+            try
+            {
+                Transform target = string.IsNullOrEmpty(childPath) ? root.transform : root.transform.Find(childPath);
+                if (target != null)
+                {
+                    EnsureSubCanvas(target.gameObject, needsRaycaster, needsTmpShaderChannels);
+                    PrefabUtility.SaveAsPrefabAsset(root, prefabPath);
+                }
+            }
+            finally
+            {
+                PrefabUtility.UnloadPrefabContents(root);
+            }
+        }
+
+        private static void ApplySubCanvasToBootSceneOverlays()
+        {
+            if (!File.Exists(BootScenePath)) return;
+            Scene scene = SceneManager.GetSceneByPath(BootScenePath);
+            bool openedAdditively = !scene.isLoaded;
+            if (openedAdditively)
+            {
+                scene = EditorSceneManager.OpenScene(BootScenePath, OpenSceneMode.Additive);
+            }
+
+            try
+            {
+                bool changed = false;
+                GameObject[] roots = scene.GetRootGameObjects();
+                for (int i = 0; i < roots.Length; i++)
+                {
+                    var bootMenu = roots[i].GetComponentInChildren<BootMenu>(true);
+                    if (bootMenu == null) continue;
+                    Transform canvasTr = bootMenu.transform;
+                    Transform fxTr = canvasTr.Find("BootScreenFxOverlay");
+                    if (fxTr != null)
+                    {
+                        EnsureSubCanvas(fxTr.gameObject, false, false);
+                        changed = true;
+                    }
+                    Transform flipTr = canvasTr.Find("BootPageFlipOverlay");
+                    if (flipTr != null)
+                    {
+                        EnsureSubCanvas(flipTr.gameObject, false, false);
+                        changed = true;
+                    }
+                    break;
+                }
+
+                if (changed)
+                {
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    EditorSceneManager.SaveScene(scene);
+                }
+            }
+            finally
+            {
+                if (openedAdditively && scene.isLoaded)
+                {
+                    EditorSceneManager.CloseScene(scene, true);
+                }
+            }
+        }
+
+        private static void EnsureSubCanvas(GameObject go, bool needsRaycaster, bool needsTmpShaderChannels)
+        {
+            if (go == null) return;
+            var subCanvas = go.GetComponent<Canvas>();
+            if (subCanvas == null) subCanvas = go.AddComponent<Canvas>();
+            subCanvas.overrideSorting = false;
+            subCanvas.pixelPerfect = false;
+            if (needsTmpShaderChannels)
+            {
+                subCanvas.additionalShaderChannels |= AdditionalCanvasShaderChannels.TexCoord1
+                    | AdditionalCanvasShaderChannels.Normal
+                    | AdditionalCanvasShaderChannels.Tangent;
+            }
+            if (needsRaycaster && go.GetComponent<GraphicRaycaster>() == null)
+            {
+                go.AddComponent<GraphicRaycaster>();
+            }
+            EditorUtility.SetDirty(go);
+        }
+
         private static TMP_FontAsset EnsureDynamicTmpFontAsset(string sourceOtfPath, string targetSdfPath)
         {
             var existing = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(targetSdfPath);
@@ -265,7 +396,7 @@ namespace EachOneCoin.Editor
             asset.halftoneCodexMaterial = AssetDatabase.LoadAssetAtPath<Material>(MatDir + "/Mat_HalftoneCodex.mat");
 
             asset.paperGrainSprite = LoadBootSprite("PaperBase_1920x1080.png");
-            asset.titleCardSprite = LoadBootSprite("BgDecorations_1920x1080.png");
+            asset.titleCardSprite = null; // 矢量背景已替代 BgDecorations_1920x1080，避免无用 1080p 贴图常驻显存
             asset.startButtonSprite = LoadBootSprite("HexStartButton_Base.png");
             asset.modeCapsuleSprite = LoadBootSprite("ModeCapsule_Base.png");
             asset.coinSealSprite = LoadBootSprite("Coin_Base.png");
@@ -284,9 +415,10 @@ namespace EachOneCoin.Editor
             paperImg.raycastTarget = false;
             StretchFull(paperImg.rectTransform);
 
-            // 2. 高清矢量加深加粗版：2 组桌游盲压印暗纹 + 3 条跨屏贝塞尔曲线 + 4 颗追逐珠 + 24 枚剪纸彩屑
+            // 2. 高清矢量加深加粗版：2 组桌游盲压印暗纹 + 3 条跨屏贝塞尔曲线 + 4 颗追逐珠 + 24 枚剪纸彩屑（独立子 Canvas 隔离静态底纸）
             var extrasGo = new GameObject("DynamicExtras", typeof(RectTransform), typeof(CanvasRenderer), typeof(BootDynamicBackdropExtrasGraphic));
             extrasGo.transform.SetParent(root.transform, false);
+            EnsureSubCanvas(extrasGo, false, false);
             var extras = extrasGo.GetComponent<BootDynamicBackdropExtrasGraphic>();
             extras.raycastTarget = false;
             StretchFull(extras.rectTransform);
@@ -340,6 +472,7 @@ namespace EachOneCoin.Editor
         private static GameObject UpsertOrbitApparatusPrefab(GameObject diamondTagPrefab, Sprite coinBaseSprite, Sprite coinCrownSprite)
         {
             var root = new GameObject("BootOrbitApparatus", typeof(RectTransform), typeof(BootOrbitApparatusView));
+            EnsureSubCanvas(root, true, true);
             var rt = root.GetComponent<RectTransform>();
             rt.sizeDelta = new Vector2(560f, 560f);
 
@@ -926,9 +1059,10 @@ namespace EachOneCoin.Editor
                     0.55f,
                     2.5f);
 
-                // ===== 0. 局部金币处纸面抢币沙盘（在 1280×720 下视觉放大 25%，严格局限金币区域）=====
+                // ===== 0. 局部金币处纸面抢币沙盘（在 1280×720 下视觉放大 25%，独立子 Canvas 隔离右侧静态菜单）=====
                 var sandboardGo = new GameObject("CoinSandboardZone", typeof(RectTransform), typeof(CanvasRenderer), typeof(BootSandboardBackgroundView));
                 sandboardGo.transform.SetParent(stageGo.transform, false);
+                EnsureSubCanvas(sandboardGo, false, false);
                 var sandRt = sandboardGo.GetComponent<RectTransform>();
                 sandRt.anchorMin = new Vector2(0.5f, 0.5f);
                 sandRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -1305,14 +1439,15 @@ namespace EachOneCoin.Editor
             versionTxt.rectTransform.anchoredPosition = new Vector2(24f, 18f);
             versionTxt.rectTransform.sizeDelta = new Vector2(140f, 24f);
 
-            // Layer 3.5: Top Screen FX Overlay
+            // Layer 3.5: Top Screen FX Overlay（独立子 Canvas）
             var fxGo = new GameObject("BootScreenFxOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(BootScreenFxGraphic));
             fxGo.transform.SetParent(canvasTr, false);
+            EnsureSubCanvas(fxGo, false, false);
             StretchFull(fxGo.GetComponent<RectTransform>());
             var screenFx = fxGo.GetComponent<BootScreenFxGraphic>();
             screenFx.raycastTarget = false;
 
-            // Layer 4: PageFlip Overlay
+            // Layer 4: PageFlip Overlay（独立子 Canvas）
             Transform flipTr = canvasTr.Find("BootPageFlipOverlay");
             if (flipTr == null)
             {
@@ -1321,6 +1456,7 @@ namespace EachOneCoin.Editor
                 StretchFull(go.GetComponent<RectTransform>());
                 flipTr = go.transform;
             }
+            EnsureSubCanvas(flipTr.gameObject, false, false);
             var flipGraphic = flipTr.GetComponent<BootPageFlipGraphic>();
             flipGraphic.raycastTarget = false;
             var flipTransition = flipTr.GetComponent<BootPageFlipTransition>();
@@ -1412,6 +1548,12 @@ namespace EachOneCoin.Editor
             for (int i = 0; i < fitters.Length; i++) fitters[i].Apply();
             var followers = canvasTr.GetComponentsInChildren<BootAnchorFollower>(true);
             for (int i = 0; i < followers.Length; i++) followers[i].SyncNow();
+
+            var sceneGameAudio = UnityEngine.Object.FindObjectOfType<GameAudio>(true);
+            if (sceneGameAudio != null)
+            {
+                BootAudioSetupUtility.BindBootSceneGameAudio(sceneGameAudio, BootAudioSetupUtility.EnsureBootAudioDefinitions());
+            }
 
             EditorUtility.SetDirty(parallax);
             EditorUtility.SetDirty(navigator);

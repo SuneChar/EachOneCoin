@@ -91,6 +91,10 @@ namespace EachOneCoin.Gameplay.Boot
         private readonly int[] _candidateDirs = new int[4];
         private readonly Vector2[] _ringOuterScratch = new Vector2[WaveRingSegments];
         private readonly Vector2[] _ringInnerScratch = new Vector2[WaveRingSegments];
+        private readonly float[] _cellMaskCache = new float[MaxCols * MaxRows];
+        private readonly float[] _vLineMaskCache = new float[(MaxCols + 1) * (GridLineSubdivisions + 1)];
+        private readonly float[] _hLineMaskCache = new float[(MaxRows + 1) * (GridLineSubdivisions + 1)];
+        private float _cachedGridStep = -1f;
 
         private bool _initialized;
         private bool _paused;
@@ -273,21 +277,60 @@ namespace EachOneCoin.Gameplay.Boot
         {
             float w = Mathf.Max(rect.width, 64f);
             float h = Mathf.Max(rect.height, 64f);
-            if (Mathf.Abs(w - _cachedWidth) < 0.5f && Mathf.Abs(h - _cachedHeight) < 0.5f && _activeCols > 0)
+            float step = Mathf.Max(_gridStep, 12f);
+            if (Mathf.Abs(w - _cachedWidth) < 0.5f && Mathf.Abs(h - _cachedHeight) < 0.5f && Mathf.Abs(step - _cachedGridStep) < 0.01f && _activeCols > 0)
             {
                 return;
             }
 
             _cachedWidth = w;
             _cachedHeight = h;
+            _cachedGridStep = step;
 
-            float step = Mathf.Max(_gridStep, 12f);
             _activeCols = Mathf.Clamp(Mathf.CeilToInt(w / step), 8, MaxCols);
             _activeRows = Mathf.Clamp(Mathf.CeilToInt(h / step), 6, MaxRows);
 
             Vector2 center = rect.center;
             _originX = center.x - _activeCols * step * 0.5f;
             _originY = center.y - _activeRows * step * 0.5f;
+
+            // 预计算格子与网格线椭圆羽化遮罩，消除每帧数百次 Sqrt
+            for (int gy = 0; gy < _activeRows; gy++)
+            {
+                float cy = _originY + (gy + 0.5f) * step;
+                int rowOffset = gy * _activeCols;
+                for (int gx = 0; gx < _activeCols; gx++)
+                {
+                    float cx = _originX + (gx + 0.5f) * step;
+                    _cellMaskCache[rowOffset + gx] = EvaluateCellMask(rect, cx, cy);
+                }
+            }
+
+            float xStart = _originX;
+            float xEnd = _originX + _activeCols * step;
+            float yStart = _originY;
+            float yEnd = _originY + _activeRows * step;
+            int stride = GridLineSubdivisions + 1;
+            for (int c = 0; c <= _activeCols; c++)
+            {
+                float x = xStart + c * step;
+                int row = c * stride;
+                for (int s = 0; s <= GridLineSubdivisions; s++)
+                {
+                    float y = Mathf.Lerp(yStart, yEnd, s / (float)GridLineSubdivisions);
+                    _vLineMaskCache[row + s] = EvaluateCellMask(rect, x, y);
+                }
+            }
+            for (int r = 0; r <= _activeRows; r++)
+            {
+                float y = yStart + r * step;
+                int row = r * stride;
+                for (int s = 0; s <= GridLineSubdivisions; s++)
+                {
+                    float x = Mathf.Lerp(xStart, xEnd, s / (float)GridLineSubdivisions);
+                    _hLineMaskCache[row + s] = EvaluateCellMask(rect, x, y);
+                }
+            }
 
             for (int i = 0; i < FactionCount; i++)
             {
@@ -366,19 +409,23 @@ namespace EachOneCoin.Gameplay.Boot
 
                 Vector2 origin = _waves[w].LocalOrigin;
                 bool cobalt = _waves[w].CobaltBlue;
+                float prevRSq = prevR * prevR;
+                float nextRSq = nextR * nextR;
 
                 for (int gy = 0; gy < _activeRows; gy++)
                 {
                     float cy = _originY + (gy + 0.5f) * step;
                     float dy = cy - origin.y;
+                    float dySq = dy * dy;
+                    int rowOffset = gy * _activeCols;
                     for (int gx = 0; gx < _activeCols; gx++)
                     {
                         float cx = _originX + (gx + 0.5f) * step;
                         float dx = cx - origin.x;
-                        float dist = Mathf.Sqrt(dx * dx + dy * dy);
-                        if (dist >= prevR && dist < nextR)
+                        float distSq = dx * dx + dySq;
+                        if (distSq >= prevRSq && distSq < nextRSq)
                         {
-                            float mask = EvaluateCellMask(rect, cx, cy);
+                            float mask = _cellMaskCache[rowOffset + gx];
                             if (mask > 0.08f)
                             {
                                 int fi = cobalt ? 1 : ((gx + gy) & 3);
@@ -713,22 +760,23 @@ namespace EachOneCoin.Gameplay.Boot
         private void DrawEllipticalFeatheredGrid(VertexHelper vh, Rect rect, float step, float masterAlpha)
         {
             float halfW = _gridLineWidth * 0.5f;
-            float baseAlpha = _gridMaxAlpha * masterAlpha;
+            float baseAlpha = _gridMaxAlpha * masterAlpha * 255f;
             float xStart = _originX;
             float xEnd = _originX + _activeCols * step;
             float yStart = _originY;
             float yEnd = _originY + _activeRows * step;
+            int stride = GridLineSubdivisions + 1;
 
-            // 垂直线（沿长度分段计算椭圆羽化 Alpha）
+            // 垂直线（直接查缓存羽化系数，零每帧 Sqrt）
             for (int c = 0; c <= _activeCols; c++)
             {
                 float x = xStart + c * step;
                 int baseIdx = vh.currentVertCount;
+                int row = c * stride;
                 for (int s = 0; s <= GridLineSubdivisions; s++)
                 {
                     float y = Mathf.Lerp(yStart, yEnd, s / (float)GridLineSubdivisions);
-                    float m = EvaluateCellMask(rect, x, y);
-                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(baseAlpha * m * 255f), 0, 255);
+                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(baseAlpha * _vLineMaskCache[row + s]), 0, 255);
                     Color32 col = new Color32(PencilGray.r, PencilGray.g, PencilGray.b, a);
                     vh.AddVert(new Vector3(x - halfW, y, 0f), col, Vector4.zero);
                     vh.AddVert(new Vector3(x + halfW, y, 0f), col, Vector4.zero);
@@ -747,11 +795,11 @@ namespace EachOneCoin.Gameplay.Boot
             {
                 float y = yStart + r * step;
                 int baseIdx = vh.currentVertCount;
+                int row = r * stride;
                 for (int s = 0; s <= GridLineSubdivisions; s++)
                 {
                     float x = Mathf.Lerp(xStart, xEnd, s / (float)GridLineSubdivisions);
-                    float m = EvaluateCellMask(rect, x, y);
-                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(baseAlpha * m * 255f), 0, 255);
+                    byte a = (byte)Mathf.Clamp(Mathf.RoundToInt(baseAlpha * _hLineMaskCache[row + s]), 0, 255);
                     Color32 col = new Color32(PencilGray.r, PencilGray.g, PencilGray.b, a);
                     vh.AddVert(new Vector3(x, y - halfW, 0f), col, Vector4.zero);
                     vh.AddVert(new Vector3(x, y + halfW, 0f), col, Vector4.zero);
@@ -773,7 +821,6 @@ namespace EachOneCoin.Gameplay.Boot
             for (int gy = 0; gy < _activeRows; gy++)
             {
                 float y0 = _originY + gy * step;
-                float cy = y0 + step * 0.5f;
                 int rowOffset = gy * _activeCols;
 
                 for (int gx = 0; gx < _activeCols; gx++)
@@ -784,21 +831,22 @@ namespace EachOneCoin.Gameplay.Boot
                         continue;
                     }
 
-                    float x0 = _originX + gx * step;
-                    float cx = x0 + step * 0.5f;
-                    float mask = EvaluateCellMask(rect, cx, cy);
+                    float mask = _cellMaskCache[rowOffset + gx];
                     if (mask <= 0.02f)
                     {
                         continue;
                     }
 
+                    float x0 = _originX + gx * step;
                     float norm = Mathf.Clamp01(cell.Life / Mathf.Max(cell.MaxLife, 0.01f));
                     float flash = flashStrength > 0f
                         ? 0.14f * Mathf.Abs(Mathf.Sin(_elapsedTime * 28f + (gx + gy) * 0.9f)) * flashStrength
                         : 0f;
 
-                    float fillAlpha = Mathf.Min(0.32f, (cell.PeakAlpha * Mathf.Pow(norm, 1.32f) + flash) * mask * masterAlpha);
-                    float strokeAlpha = Mathf.Min(0.56f, (0.48f * Mathf.Pow(norm, 1.15f) + flash) * mask * masterAlpha);
+                    float normFill = norm * Mathf.Lerp(norm, Mathf.Sqrt(norm), 0.36f);
+                    float normStroke = norm * Mathf.Lerp(1f, norm, 0.15f);
+                    float fillAlpha = Mathf.Min(0.32f, (cell.PeakAlpha * normFill + flash) * mask * masterAlpha);
+                    float strokeAlpha = Mathf.Min(0.56f, (0.48f * normStroke + flash) * mask * masterAlpha);
 
                     Color32 fc = FactionColors[cell.FactionIndex & 3];
                     byte aFill = (byte)Mathf.Clamp(Mathf.RoundToInt(fillAlpha * 255f), 0, 255);

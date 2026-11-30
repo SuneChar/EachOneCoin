@@ -25,7 +25,10 @@ namespace EachOneCoin.Gameplay.Boot
         [SerializeField] private float hoverScale = 1.20f;
 
         private bool hovered;
+        private bool closedVisual;
+        private bool visualDirty = true;
         private float hoverProgress;
+        private float closedProgress;
         private float swayTime;
         private float hopTimer;
         private Vector2 mascotShownPos;
@@ -60,22 +63,42 @@ namespace EachOneCoin.Gameplay.Boot
         private void OnDisable()
         {
             hovered = false;
+            closedVisual = false;
             hopTimer = 0f;
             hoverProgress = 0f;
+            closedProgress = 0f;
             ApplyImmediate(0f);
+            visualDirty = false;
+        }
+
+        public void SetClosedVisual(bool closed)
+        {
+            if (closedVisual == closed) return;
+            closedVisual = closed;
+            visualDirty = true;
         }
 
         private void Update()
         {
+            if (!visualDirty && !hovered && !closedVisual && hoverProgress <= 0f && closedProgress <= 0f && hopTimer <= 0f)
+            {
+                return;
+            }
+
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
-            float target = hovered ? 1f : 0f;
+            float target = (hovered && !closedVisual) ? 1f : 0f;
             hoverProgress = Mathf.Lerp(hoverProgress, target, 1f - Mathf.Exp(-14f * dt));
             if (Mathf.Abs(hoverProgress - target) < 0.002f) hoverProgress = target;
+
+            float closedTarget = closedVisual ? 1f : 0f;
+            closedProgress = Mathf.Lerp(closedProgress, closedTarget, 1f - Mathf.Exp(-12f * dt));
+            if (Mathf.Abs(closedProgress - closedTarget) < 0.002f) closedProgress = closedTarget;
 
             if (hopTimer > 0f) hopTimer = Mathf.Max(0f, hopTimer - dt);
 
             float hopBoost = hopTimer > 0f ? Mathf.Sin((hopTimer / 0.38f) * Mathf.PI) * 0.09f : 0f;
-            float scale = Mathf.Lerp(restScale, hoverScale, hoverProgress) + hopBoost;
+            float baseRest = Mathf.Lerp(restScale, restScale * 0.90f, closedProgress);
+            float scale = Mathf.Lerp(baseRest, hoverScale, hoverProgress) + hopBoost;
             if (foldScaler != null)
             {
                 foldScaler.localScale = new Vector3(scale, scale, 1f);
@@ -95,7 +118,7 @@ namespace EachOneCoin.Gameplay.Boot
             if (peekMascot != null && mascotCaptured)
             {
                 swayTime += dt * 3.6f;
-                float swayDeg = hovered ? Mathf.Sin(swayTime) * 5.5f : 0f;
+                float swayDeg = (hovered && !closedVisual) ? Mathf.Sin(swayTime) * 5.5f : 0f;
                 peekMascot.anchoredPosition = Vector2.Lerp(mascotShownPos + mascotHiddenOffset, mascotShownPos, hoverProgress);
                 float ms = Mathf.Lerp(0.84f, 1f, hoverProgress) + hopBoost * 1.5f;
                 peekMascot.localScale = new Vector3(ms, ms, 1f);
@@ -105,6 +128,11 @@ namespace EachOneCoin.Gameplay.Boot
             if (peekMascotGroup != null)
             {
                 peekMascotGroup.alpha = hoverProgress;
+            }
+
+            if (!hovered && hoverProgress <= 0f && Mathf.Approximately(closedProgress, closedTarget) && hopTimer <= 0f)
+            {
+                visualDirty = false;
             }
         }
 
@@ -122,12 +150,14 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (hovered == value) return;
             hovered = value;
+            visualDirty = true;
             HoverChanged?.Invoke(value);
         }
 
         private void HandleClick()
         {
             hopTimer = 0.38f;
+            visualDirty = true;
             Clicked?.Invoke();
         }
 

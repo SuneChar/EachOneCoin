@@ -167,14 +167,14 @@ namespace EachOneCoin.Gameplay.Boot
                 vh.AddTriangle(baseIdx, baseIdx + i, baseIdx + i + 1);
             }
 
-            // 细腻点阵网屏（控制在性能安全顶点数内）
+            // 细腻点阵网屏（收紧步长与顶点上限，避免移动端翻页顶点尖峰）
             if (_drawRevealDots && _revealDotColor.a > 0.004f)
             {
                 Color dc = _revealDotColor;
                 dc.a *= alphaScale;
                 Color32 dotCol = dc;
-                float step = Mathf.Max(22f, Mathf.Min(w, h) / 36f);
-                float dotR = step * 0.095f;
+                float step = Mathf.Max(40f, Mathf.Min(w, h) / 18f);
+                float dotR = step * 0.085f;
                 float maxU = Mathf.Min(w, d - dotR);
                 for (float u = step * 0.5f; u < maxU; u += step)
                 {

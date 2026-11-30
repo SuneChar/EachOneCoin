@@ -549,6 +549,7 @@ GameObject:
   - component: {fileID: 258630450}
   - component: {fileID: 258630452}
   - component: {fileID: 258630451}
+  - component: {fileID: 258630453}
   m_Layer: 0
   m_Name: BootScreenFxOverlay
   m_TagString: Untagged
@@ -603,6 +604,29 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 258630449}
   m_CullTransparentMesh: 1
+--- !u!223 &258630453
+Canvas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 258630449}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_RenderMode: 2
+  m_Camera: {fileID: 0}
+  m_PlaneDistance: 100
+  m_PixelPerfect: 0
+  m_ReceivesEvents: 1
+  m_OverrideSorting: 0
+  m_OverridePixelPerfect: 0
+  m_SortingBucketNormalizedSize: 0
+  m_VertexColorAlwaysGammaSpace: 0
+  m_AdditionalShaderChannelsFlag: 0
+  m_UpdateRectTransformForStandalone: 0
+  m_SortingLayerID: 0
+  m_SortingOrder: 0
+  m_TargetDisplay: 0
 --- !u!114 &282882441 stripped
 MonoBehaviour:
   m_CorrespondingSourceObject: {fileID: 1662614602688511011, guid: 0bb406554f959c148acba31bd201e308,
@@ -1975,6 +1999,7 @@ GameObject:
   - component: {fileID: 1005744303}
   - component: {fileID: 1005744302}
   - component: {fileID: 1005744301}
+  - component: {fileID: 1005744304}
   m_Layer: 0
   m_Name: BootPageFlipOverlay
   m_TagString: Untagged
@@ -2044,6 +2069,29 @@ CanvasRenderer:
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1005744299}
   m_CullTransparentMesh: 1
+--- !u!223 &1005744304
+Canvas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1005744299}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_RenderMode: 2
+  m_Camera: {fileID: 0}
+  m_PlaneDistance: 100
+  m_PixelPerfect: 0
+  m_ReceivesEvents: 1
+  m_OverrideSorting: 0
+  m_OverridePixelPerfect: 0
+  m_SortingBucketNormalizedSize: 0
+  m_VertexColorAlwaysGammaSpace: 0
+  m_AdditionalShaderChannelsFlag: 0
+  m_UpdateRectTransformForStandalone: 0
+  m_SortingLayerID: 0
+  m_SortingOrder: 0
+  m_TargetDisplay: 0
 --- !u!1001 &1069960989
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -2686,6 +2734,22 @@ MonoBehaviour:
   musicSource: {fileID: 1363664444}
   music:
   - {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
+  uiSounds:
+  - {fileID: 11400000, guid: ff0b35ab9de2c2144a7ab7f10f482d12, type: 2}
+  - {fileID: 11400000, guid: c566ecb15af80f344ac056acce0dda8a, type: 2}
+  - {fileID: 11400000, guid: 044b001fa7e518048915df5e74afe996, type: 2}
+  - {fileID: 11400000, guid: a58c25528faa9e84fa7a0be2a090795a, type: 2}
+  - {fileID: 11400000, guid: 575181122560fbd4e84d1ce33463388f, type: 2}
+  - {fileID: 11400000, guid: b8741d79d79757e42a71f064053c0306, type: 2}
+  - {fileID: 11400000, guid: e16dde8b5027cea4ea19257d3f45d54b, type: 2}
+  - {fileID: 11400000, guid: 4907035a2b8115a4aa9091f25a4bca08, type: 2}
+  - {fileID: 11400000, guid: af3abad617e9cd94882e20e5f68d457c, type: 2}
+  - {fileID: 11400000, guid: 855f9aff5af64274381554fe4a51ec50, type: 2}
+  - {fileID: 11400000, guid: fc9c396fc6175bd41900b9be1aa995bd, type: 2}
+  - {fileID: 11400000, guid: 3aa43cc3cc62ab242b52b454cfb1d44a, type: 2}
+  - {fileID: 11400000, guid: 95f77070aa58e62419d6c3070a203d1e, type: 2}
+  - {fileID: 11400000, guid: 07e7cce28e1c36f4bbde74d9cc3872f1, type: 2}
+  - {fileID: 11400000, guid: fac12323bb333ce4e94720faf120300c, type: 2}
 --- !u!82 &1363664442
 AudioSource:
   m_ObjectHideFlags: 0

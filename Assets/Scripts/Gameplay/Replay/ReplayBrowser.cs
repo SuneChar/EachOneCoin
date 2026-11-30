@@ -55,7 +55,7 @@ namespace EachOneCoin.Gameplay.Replay
             messageText = panel.transform.Find("Message").GetComponent<TMP_Text>();
             confirmDelete = deleteConfirmation.transform.Find("Confirm").GetComponent<Button>();
             cancelDelete = deleteConfirmation.transform.Find("Cancel").GetComponent<Button>();
-            entryButton.onClick.AddListener(Open);
+            entryButton.onClick.AddListener(OpenFromMenuButton);
             for (int i = 0; i < rows.Length; i++)
             {
                 int index = i;
@@ -77,6 +77,17 @@ namespace EachOneCoin.Gameplay.Replay
 
         private void PreviousPage() { page--; Refresh(); }
         private void NextPage() { page++; Refresh(); }
+
+        private void OpenFromMenuButton()
+        {
+            if (Mirror.NetworkClient.active || Mirror.NetworkServer.active) return;
+            if (menu != null)
+            {
+                menu.RequestOpenReplay(Open);
+                return;
+            }
+            Open();
+        }
 
         public void Open()
         {

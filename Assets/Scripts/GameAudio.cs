@@ -16,6 +16,7 @@ public class GameAudio : MonoBehaviour
     private bool chargeActive, chargeFullPlayed;
     [SerializeField] private AudioSource musicSource;
     [SerializeField] private AudioDefinition[] music;
+    [SerializeField] private AudioDefinition[] uiSounds;
     private readonly Dictionary<string, AudioDefinition> definitions = new Dictionary<string, AudioDefinition>();
     private float currentMusicVolume = 1f;
 
@@ -35,6 +36,7 @@ public class GameAudio : MonoBehaviour
         RegisterDefinition(attackHitLight); RegisterDefinition(attackHitHeavy); RegisterDefinition(knockout);
         if (chargeSource != null) { chargeSource.playOnAwake = false; chargeSource.loop = true; }
         if (music != null) foreach (var item in music) RegisterDefinition(item);
+        if (uiSounds != null) foreach (var item in uiSounds) RegisterDefinition(item);
         if (musicSource != null) { musicSource.playOnAwake = false; musicSource.loop = true; }
         if (source != null) source.volume = volume;
         if (spatialSources != null)

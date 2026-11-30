@@ -32,7 +32,7 @@ MonoBehaviour:
   halftoneCodexMaterial: {fileID: 2100000, guid: 98297b7a389a31844ba7cfd44935aee1,
     type: 2}
   paperGrainSprite: {fileID: 21300000, guid: 4587695e51b5a7b46bba862ade0acae7, type: 3}
-  titleCardSprite: {fileID: 21300000, guid: ce3a47cf9ca607f48876c7fa5b6ab25c, type: 3}
+  titleCardSprite: {fileID: 0}
   startButtonSprite: {fileID: 21300000, guid: e9ca5c42d4e44d541a6386e79a107cc6, type: 3}
   secondaryPillSprite: {fileID: 0}
   diamondBadgeSprite: {fileID: 0}

@@ -148,6 +148,8 @@ public sealed class WardrobeUI : MonoBehaviour
             {
                 returnCornerFold.Clicked -= Close;
                 returnCornerFold.Clicked += Close;
+                returnCornerFold.HoverChanged -= HandleReturnFoldHover;
+                returnCornerFold.HoverChanged += HandleReturnFoldHover;
             }
         }
         if (halftoneBackground != null && themeConfig != null && themeConfig.halftoneWardrobeMaterial != null)
@@ -244,6 +246,7 @@ public sealed class WardrobeUI : MonoBehaviour
         var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
         if (progression != null) progression.RecordWardrobeChange();
 
+        if (IsOpen && menu != null) menu.PlayUiSound(BootAudioKeys.TabSwitch);
         RefreshPreview();
     }
 
@@ -260,8 +263,15 @@ public sealed class WardrobeUI : MonoBehaviour
     public void SelectPreviewColor(int colorIndex)
     {
         if (colorIndex < 0 || colorIndex >= FactionPreviewColors.Length) return;
+        bool changed = previewColorIndex != colorIndex;
         previewColorIndex = colorIndex;
+        if (changed && IsOpen && menu != null) menu.PlayUiSound(BootAudioKeys.WardrobeFaction);
         RefreshPreview();
+    }
+
+    private void HandleReturnFoldHover(bool hovering)
+    {
+        if (hovering && IsOpen && menu != null) menu.PlayUiSound(BootAudioKeys.FoldHop);
     }
 
     public void RefreshPreview()
@@ -348,6 +358,19 @@ public sealed class WardrobeUI : MonoBehaviour
             currentHalftoneColor = target;
             halftoneInitialized = true;
             halftoneBackground.color = target;
+            return;
+        }
+        float diff = Mathf.Abs(currentHalftoneColor.r - target.r)
+            + Mathf.Abs(currentHalftoneColor.g - target.g)
+            + Mathf.Abs(currentHalftoneColor.b - target.b)
+            + Mathf.Abs(currentHalftoneColor.a - target.a);
+        if (diff <= 0.001f)
+        {
+            if (currentHalftoneColor != target)
+            {
+                currentHalftoneColor = target;
+                halftoneBackground.color = target;
+            }
             return;
         }
         float speed = themeConfig != null ? themeConfig.colorLerpSpeed : 8f;
@@ -497,7 +520,11 @@ public sealed class WardrobeUI : MonoBehaviour
         if (prevButton != null) prevButton.onClick.RemoveListener(SelectPrevious);
         if (nextButton != null) nextButton.onClick.RemoveListener(SelectNext);
         if (backButton != null) backButton.onClick.RemoveListener(Close);
-        if (returnCornerFold != null) returnCornerFold.Clicked -= Close;
+        if (returnCornerFold != null)
+        {
+            returnCornerFold.Clicked -= Close;
+            returnCornerFold.HoverChanged -= HandleReturnFoldHover;
+        }
         if (playerNameView != null) playerNameView.UnbindListeners();
 
         if (presetButtons != null && presetCallbacks != null)

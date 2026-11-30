@@ -34,6 +34,7 @@ public class BootMenu : MonoBehaviour
     private bool codexOpen;
     private bool replayOpen;
     private bool singlePlayerOpen;
+    private bool initialized;
     private EachOneCoin.Gameplay.Boot.BootMenuNavigator navigator;
     private EachOneCoin.Gameplay.Codex.CodexUI codexUi;
     [SerializeField] private EachOneCoin.Gameplay.Replay.ReplayBrowser replayBrowser;
@@ -82,6 +83,7 @@ public class BootMenu : MonoBehaviour
         if (touchLayoutPanel != null) touchLayoutPanel.Closed += OnTouchLayoutClosed;
         Refresh();
         if (replayBrowser != null) replayBrowser.Initialize(this);
+        initialized = true;
     }
 
     private void OnDestroy()
@@ -180,7 +182,23 @@ public class BootMenu : MonoBehaviour
             else if (settingsOpen) CloseSettings();
         }
     }
-    public void SetReplayOpen(bool open) { replayOpen = open; Refresh(); }
+    public bool PlayUiSound(string key) => gameAudio != null && gameAudio.PlaySound(key);
+    public void RequestOpenReplay(System.Action openAction)
+    {
+        if (openAction == null || settingsOpen || quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
+        if (navigator != null)
+        {
+            navigator.RequestOpenReplay(openAction);
+            return;
+        }
+        if (initialized) PlayUiSound(BootAudioKeys.Replay);
+        openAction();
+    }
+    public void SetReplayOpen(bool open)
+    {
+        replayOpen = open;
+        Refresh();
+    }
     public void SetLanRoomOpen(bool open) { lanRoomOpen = open; Refresh(); }
     public void SetCodexOpen(bool open)
     {
@@ -250,7 +268,18 @@ public class BootMenu : MonoBehaviour
     }
     public void OpenSettings()
     {
-        if (quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen) return;
+        if (settingsOpen || quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
+        if (navigator != null)
+        {
+            navigator.RequestOpenSettings(OpenSettingsImmediate);
+            return;
+        }
+        PlayUiSound(BootAudioKeys.Settings);
+        OpenSettingsImmediate();
+    }
+    public void OpenSettingsImmediate()
+    {
+        if (settingsOpen || quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
         settingsOpen = true;
         float volume = gameAudio != null ? gameAudio.Volume : 0.7f;
         if (volumeSlider != null) volumeSlider.SetValueWithoutNotify(volume);
@@ -290,7 +319,23 @@ public class BootMenu : MonoBehaviour
         PlayerPrefs.Save();
         Refresh();
     }
-    public void OpenQuitConfirmation() { if (!settingsOpen && !wardrobeOpen && !lanRoomOpen && !replayOpen && !singlePlayerOpen) { quitOpen = true; Refresh(); } }
+    public void OpenQuitConfirmation()
+    {
+        if (quitOpen || settingsOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
+        if (navigator != null)
+        {
+            navigator.RequestOpenQuitConfirmation(OpenQuitConfirmationImmediate);
+            return;
+        }
+        PlayUiSound(BootAudioKeys.Exit);
+        OpenQuitConfirmationImmediate();
+    }
+    public void OpenQuitConfirmationImmediate()
+    {
+        if (quitOpen || settingsOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
+        quitOpen = true;
+        Refresh();
+    }
     public void CancelQuit()
     {
         quitOpen = false;
