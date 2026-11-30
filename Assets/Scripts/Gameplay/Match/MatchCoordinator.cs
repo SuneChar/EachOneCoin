@@ -736,6 +736,10 @@ namespace EachOneCoin.Gameplay
         public void RaiseNetworkFeedEvent(MatchFeedEvent feedEvent)
         {
             FeedEventRaised?.Invoke(feedEvent);
+            if (feedEvent.Type == MatchFeedEventType.CoinCollected && (IsReplay || (IsNetworkMovementTest && !Mirror.NetworkServer.active)))
+                PlayCoinAt(feedEvent.PrimarySlot);
+            if (IsReplay && feedEvent.Type == MatchFeedEventType.PlayerEliminated && feedEvent.Reason == EliminationReason.Obstacle)
+                PlayObstacleAt(feedEvent.PrimarySlot);
         }
 
         public string GetParticipantDisplayName(int id)
@@ -806,7 +810,7 @@ namespace EachOneCoin.Gameplay
 
         public void CoinCollected(int id)
         {
-            if (id == 0 && gameAudio != null) gameAudio.PlayCoin();
+            PlayCoinAt(id);
             if (!IsFeedAuthority) return;
             EmitFeedEvent(MatchFeedEvent.CreateCoinCollected(id, 1));
             if (Model == null || id < 0 || id >= Model.Participants.Count) return;
@@ -823,11 +827,21 @@ namespace EachOneCoin.Gameplay
         }
 
         public void PlayFootstep() { if (gameAudio != null) gameAudio.PlayFootstep(); }
+        public void PlayFootstepAt(int id) { if (TrySoundPosition(id, out var position)) gameAudio.PlayFootstepAt(position); }
+        private void PlayCoinAt(int id) { if (TrySoundPosition(id, out var position)) gameAudio.PlayCoinAt(position); }
+        private void PlayObstacleAt(int id) { if (TrySoundPosition(id, out var position)) gameAudio.PlayObstacleHitAt(position); }
+        private bool TrySoundPosition(int id, out Vector3 position)
+        {
+            position = Vector3.zero;
+            if (gameAudio == null || Characters == null || id < 0 || id >= Characters.Length || Characters[id] == null) return false;
+            position = Characters[id].transform.position;
+            return true;
+        }
 
         public bool HitObstacle(int id, Collider source = null)
         {
             if (IsPaused || !Rules.TryObstacleContact(id)) return false;
-            if (id == 0 && gameAudio != null) gameAudio.PlayObstacleHit();
+            PlayObstacleAt(id);
             ObstacleHit?.Invoke(id);
             if (IsNetworkMovementTest && Mirror.NetworkServer.active && NetworkController != null)
                 NetworkController.BroadcastDamage(id, true);
@@ -855,7 +869,7 @@ namespace EachOneCoin.Gameplay
         public bool HitObstacleWhileKnockedBack(int id, Collider source = null)
         {
             if (IsPaused || !Rules.TryDamage(id, 1, 1, out int dropped)) return false;
-            if (id == 0 && gameAudio != null) gameAudio.PlayObstacleHit();
+            PlayObstacleAt(id);
             ObstacleHit?.Invoke(id);
             if (IsNetworkMovementTest && Mirror.NetworkServer.active && NetworkController != null)
                 NetworkController.BroadcastDamage(id, true);
@@ -1012,7 +1026,7 @@ namespace EachOneCoin.Gameplay
         {
             if (obstacle)
             {
-                if (gameAudio != null) gameAudio.PlayObstacleHit();
+                PlayObstacleAt(id);
                 ObstacleHit?.Invoke(id);
             }
             else AttackHit?.Invoke(id);

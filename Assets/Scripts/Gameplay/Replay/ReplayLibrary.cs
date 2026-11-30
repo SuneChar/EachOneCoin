@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using Newtonsoft.Json;
 using UnityEngine;
 
 namespace EachOneCoin.Gameplay.Replay
@@ -12,15 +13,20 @@ namespace EachOneCoin.Gameplay.Replay
         public const int MaximumRecordings = 50;
         public const int MaximumFavorites = 10;
         private const string Pattern = "*.replay.json";
+        internal static readonly object StorageLock = new object();
         private readonly string directory;
         private string MetadataPath => Path.Combine(directory, "favorites.json");
 
         [Serializable] private sealed class Metadata { public int version = 1; public string[] favorites = Array.Empty<string>(); }
-        [Serializable] private sealed class Timestamp { public string recordedUtc; }
 
         public ReplayLibrary(string directoryPath) { directory = directoryPath; }
 
         public bool TryList(out string[] paths, out HashSet<string> favorites, out string error)
+        {
+            lock (StorageLock) return TryListLocked(out paths, out favorites, out error);
+        }
+
+        private bool TryListLocked(out string[] paths, out HashSet<string> favorites, out string error)
         {
             paths = Array.Empty<string>(); favorites = null; error = null;
             try
@@ -28,7 +34,17 @@ namespace EachOneCoin.Gameplay.Replay
                 if (!ReadFavorites(out favorites, out error)) return false;
                 if (!Directory.Exists(directory)) return true;
                 paths = Directory.GetFiles(directory, Pattern);
-                Array.Sort(paths, (a, b) => { int order = RecordingTime(b).CompareTo(RecordingTime(a)); return order != 0 ? order : string.CompareOrdinal(b, a); });
+                var timestamps = new DateTime[paths.Length];
+                for (int i = 0; i < paths.Length; i++) timestamps[i] = RecordingTime(paths[i]);
+                Array.Sort(timestamps, paths, Comparer<DateTime>.Create((a, b) => b.CompareTo(a)));
+                // Array.Sort is not stable; preserve deterministic filename ordering for equal timestamps.
+                for (int start = 0; start < paths.Length;)
+                {
+                    int end = start + 1;
+                    while (end < paths.Length && timestamps[end] == timestamps[start]) end++;
+                    Array.Sort(paths, start, end - start, Comparer<string>.Create((a, b) => string.CompareOrdinal(b, a)));
+                    start = end;
+                }
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
@@ -42,10 +58,23 @@ namespace EachOneCoin.Gameplay.Replay
             {
                 try
                 {
-                    var data = JsonUtility.FromJson<Timestamp>(File.ReadAllText(path, Encoding.UTF8));
-                    if (data != null && DateTime.TryParse(data.recordedUtc, null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var time)) return time.ToUniversalTime();
+                    // Replay headers precede the large frame arrays. Stream to the top-level field
+                    // rather than loading and parsing the entire recording on every comparison.
+                    using (var text = new StreamReader(path, Encoding.UTF8, true, 4096))
+                    using (var reader = new JsonTextReader(text) { DateParseHandling = DateParseHandling.None })
+                    {
+                        if (reader.Read() && reader.TokenType == JsonToken.StartObject)
+                            while (reader.Read() && reader.TokenType == JsonToken.PropertyName)
+                            {
+                                string name = (string)reader.Value;
+                                if (!reader.Read()) break;
+                                if (name == "recordedUtc" && reader.TokenType == JsonToken.String &&
+                                    DateTime.TryParse((string)reader.Value, null, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var time)) return time.ToUniversalTime();
+                                reader.Skip();
+                            }
+                    }
                 }
-                catch (ArgumentException) { }
+                catch (Exception e) when (e is ArgumentException || e is JsonException) { }
             }
             return info.LastWriteTimeUtc;
         }
@@ -80,13 +109,27 @@ namespace EachOneCoin.Gameplay.Replay
             try
             {
                 File.WriteAllText(temp, JsonUtility.ToJson(new Metadata { favorites = values }), Encoding.UTF8);
-                if (File.Exists(MetadataPath)) File.Replace(temp, MetadataPath, null);
+                if (File.Exists(MetadataPath))
+                {
+                    // Windows can transiently deny replacement while another process inspects the file.
+                    // Retry only while the temporary file still exists; never fall back to delete-then-move.
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try { File.Replace(temp, MetadataPath, null); break; }
+                        catch (IOException) when (attempt < 3 && File.Exists(temp)) { System.Threading.Thread.Sleep(10 * (attempt + 1)); }
+                    }
+                }
                 else File.Move(temp, MetadataPath);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
 
         public bool TrySetFavorite(string path, bool favorite, out string error)
+        {
+            lock (StorageLock) return TrySetFavoriteLocked(path, favorite, out error);
+        }
+
+        private bool TrySetFavoriteLocked(string path, bool favorite, out string error)
         {
             error = null;
             try
@@ -104,6 +147,11 @@ namespace EachOneCoin.Gameplay.Replay
 
         public bool TryDelete(string path, out string error)
         {
+            lock (StorageLock) return TryDeleteLocked(path, out error);
+        }
+
+        private bool TryDeleteLocked(string path, out string error)
+        {
             error = null;
             try
             {
@@ -120,6 +168,18 @@ namespace EachOneCoin.Gameplay.Replay
         // The new recording is retained even if cleanup fails. Never delete a favorite.
         public bool TryTrim(string newPath, out string error)
         {
+            lock (StorageLock) return TryTrimLocked(newPath, out error);
+        }
+
+        private bool TryTrimLocked(string newPath, out string error)
+        {
+            if (!ReadFavorites(out _, out error)) return false;
+            try
+            {
+                if (!Directory.Exists(directory) || Directory.GetFiles(directory, Pattern).Length <= MaximumRecordings) return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
+            { error = "无法读取录像目录：" + e.Message; return false; }
             if (!TryList(out var paths, out var favorites, out error)) return false;
             int excess = paths.Length - MaximumRecordings;
             for (int i = paths.Length - 1; i >= 0 && excess > 0; i--)

@@ -13,6 +13,7 @@ namespace EachOneCoin.Gameplay.Replay
         private LinearPatrolObstacle[] patrols;
         private TimedSpikeTrap[] spikes;
         private readonly ReplayParticipantState[] participantBuffer = new ReplayParticipantState[4];
+        private readonly float[] replayFootstepTimers = new float[4];
         private ReplayCoin[] lastCoins;
         private int frameIndex, eventIndex;
         private float elapsed;
@@ -62,16 +63,49 @@ namespace EachOneCoin.Gameplay.Replay
             if (failed || data == null) return;
             if (Input.GetKeyDown(KeyCode.Escape)) TogglePause();
             if (!paused) elapsed = Mathf.Min(Duration, elapsed + Time.unscaledDeltaTime * playbackSpeed);
+            bool wasFinished = data.frames[frameIndex].matchStatus == (int)MatchStatus.Finished;
             while (frameIndex + 1 < data.frames.Length && data.frames[frameIndex + 1].time <= elapsed)
             {
                 frameIndex++;
                 if (!ApplyFrame(data.frames[frameIndex])) return;
             }
+            if (!wasFinished && data.frames[frameIndex].matchStatus == (int)MatchStatus.Finished && viewSlot >= 0 && viewSlot < 4 && match.ReplayAudio != null)
+            {
+                if (data.frames[frameIndex].participants[viewSlot].status == (int)ParticipantStatus.Won) match.ReplayAudio.PlayWin();
+                else match.ReplayAudio.PlayLose();
+            }
             ApplyEvents();
             ApplyInterpolatedPositions();
+            if (!paused) TickReplayFootsteps(Time.unscaledDeltaTime * playbackSpeed);
             if (freeView) MoveFreeCamera(controls != null ? controls.PanInput : Vector2.zero, Time.unscaledDeltaTime);
             if (controls != null) controls.Refresh(elapsed, paused, failed);
             match.Coins.Tick(paused ? 0f : Time.unscaledDeltaTime * playbackSpeed);
+        }
+
+        internal static bool IsReplayWalking(ReplayParticipant a, ReplayParticipant b, float interval)
+        {
+            if (!a.participating || !a.visible || !b.visible || a.status != (int)ParticipantStatus.Active || a.status != b.status || interval <= 0f || interval > 0.5f) return false;
+            Vector3 delta = b.position - a.position;
+            delta.y = 0f;
+            float distance = delta.magnitude;
+            return distance > interval * 0.03f && distance <= Mathf.Max(0.3f, interval * 12f);
+        }
+
+        private void TickReplayFootsteps(float deltaTime)
+        {
+            var a = data.frames[frameIndex];
+            var b = data.frames[Math.Min(frameIndex + 1, data.frames.Length - 1)];
+            float interval = b.time - a.time;
+            for (int i = 0; i < replayFootstepTimers.Length; i++)
+            {
+                if (!IsReplayWalking(a.participants[i], b.participants[i], interval)) { replayFootstepTimers[i] = 0f; continue; }
+                replayFootstepTimers[i] -= deltaTime;
+                if (replayFootstepTimers[i] <= 0f)
+                {
+                    match.PlayFootstepAt(i);
+                    replayFootstepTimers[i] = 0.35f;
+                }
+            }
         }
 
         private void ApplyInterpolatedPositions()
@@ -116,6 +150,7 @@ namespace EachOneCoin.Gameplay.Replay
             frameIndex = FrameAt(data.frames, elapsed);
             eventIndex = EventAfter(data.events, elapsed);
             if (match.ReplayAudio != null) match.ReplayAudio.StopReplaySounds();
+            Array.Clear(replayFootstepTimers, 0, replayFootstepTimers.Length);
             match.ClearReplayCorpses();
             foreach (var character in match.Characters) if (character != null) character.ClearReplayAttackPresentation();
             lastCoins = null;
@@ -203,8 +238,6 @@ namespace EachOneCoin.Gameplay.Replay
                         evt.charge > 0f ? Mathf.Clamp01(evt.charge) : 1f);
                 else if (evt.type == "corpse" && evt.actor >= 0 && evt.actor < 4)
                     match.SpawnReplayCorpse(evt.actor, new Vector3(evt.value / 100f, 0f, evt.detail / 100f), evt.direction, evt.charge);
-                else if (evt.type == "sound" && match.ReplayAudio != null)
-                    match.ReplayAudio.PlayReplaySound(evt.value, evt.detail);
                 else if (evt.type == "feed" && evt.detail >= 0 && evt.detail <= (int)MatchFeedEventType.PlayerRespawned)
                     match.RaiseNetworkFeedEvent(ToFeed(evt));
             }

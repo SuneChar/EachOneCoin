@@ -17,7 +17,6 @@ namespace EachOneCoin.Gameplay.Replay
         private MatchCoordinator match;
         private LinearPatrolObstacle[] patrols;
         private TimedSpikeTrap[] spikes;
-        private GameAudio[] audioSources;
         private bool networkMatch, closed;
         private float startTime, nextSample;
         private int sequence;
@@ -33,16 +32,12 @@ namespace EachOneCoin.Gameplay.Replay
             onSaved = saved;
             var patrolList = new List<LinearPatrolObstacle>();
             var spikeList = new List<TimedSpikeTrap>();
-            var audioList = new List<GameAudio>();
             foreach (var root in gameObject.scene.GetRootGameObjects())
             {
                 patrolList.AddRange(root.GetComponentsInChildren<LinearPatrolObstacle>(true));
                 spikeList.AddRange(root.GetComponentsInChildren<TimedSpikeTrap>(true));
-                audioList.AddRange(root.GetComponentsInChildren<GameAudio>(true));
             }
             patrols = patrolList.ToArray(); spikes = spikeList.ToArray();
-            audioSources = audioList.ToArray();
-            foreach (var audio in audioSources) audio.SoundPlayed += OnSound;
             startTime = Time.time;
             match.FeedEventRaised += OnFeed;
             Capture(0f);
@@ -59,16 +54,9 @@ namespace EachOneCoin.Gameplay.Replay
                 value = Mathf.RoundToInt(position.x * 100f), detail = Mathf.RoundToInt(position.z * 100f) });
         }
 
-        private void OnSound(int sound, int variant)
-        {
-            AddEvent(new ReplayEvent { type = "sound", value = sound, detail = variant });
-        }
-
         private void Unsubscribe()
         {
             if (match != null) match.FeedEventRaised -= OnFeed;
-            if (audioSources != null) foreach (var audio in audioSources)
-                if (audio != null) audio.SoundPlayed -= OnSound;
         }
 
         private void OnFeed(MatchFeedEvent evt)
@@ -144,17 +132,28 @@ namespace EachOneCoin.Gameplay.Replay
             frames.Add(frame);
         }
 
-        private void Finish()
+        private async void Finish()
         {
             if (closed) return;
             closed = true;
             Unsubscribe();
             var data = new ReplayData { formatVersion = ReplayData.CurrentFormat, gameVersion = Application.version, matchId = Guid.NewGuid().ToString("N"),
-                recordedUtc = DateTime.UtcNow.ToString("o"), networkMatch = networkMatch, complete = true, hasRecordedAudio = true, mapFingerprint = mapFingerprint,
+                recordedUtc = DateTime.UtcNow.ToString("o"), networkMatch = networkMatch, complete = true, hasRecordedAudio = false, mapFingerprint = mapFingerprint,
                 coinsToWin = match.Model.CoinsToWin, duration = match.InitialDurationSeconds,
                 frames = frames.ToArray(), events = events.ToArray() };
-            if (ReplayStorage.TrySave(data, out var path, out var error)) { SavedPath = path; if (!string.IsNullOrEmpty(error)) Debug.LogWarning(error); onSaved?.Invoke(path); }
-            else Debug.LogWarning("录像保存失败：" + error);
+            Action<string> completion = onSaved;
+            if (networkMatch && Mirror.NetworkManager.singleton is LanNetworkManager lan)
+                completion = lan.CaptureReplaySender() ?? completion;
+            try
+            {
+                // data and its arrays are detached from gameplay and never mutated after capture.
+                // The awaited continuation returns to Unity's synchronization context even if this scene is closed.
+                var result = await ReplayStorage.SaveAsync(data);
+                ReplayStorage.ReportSaveResult(result);
+                if (result.success) { SavedPath = result.path; if (!string.IsNullOrEmpty(result.error)) Debug.LogWarning(result.error); completion?.Invoke(result.path); }
+                else Debug.LogWarning("录像保存失败：" + result.error);
+            }
+            catch (Exception e) { Debug.LogWarning("录像保存或分发失败：" + e.Message); }
         }
 
         private void Abort(string reason)

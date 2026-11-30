@@ -664,7 +664,7 @@ namespace EachOneCoin.Networking
         public void ReceiveDamageEvent(DamageEvent message)
         {
             if (NetworkServer.active || !started || match == null || network == null || network.ClientResuming ||
-                message.slot >= RoomState.Capacity || message.kind > 1 || message.slot != network.LocalSlot) return;
+                message.slot >= RoomState.Capacity || message.kind > 1) return;
             match.NotifyNetworkDamage(message.slot, message.kind == 0);
         }
 

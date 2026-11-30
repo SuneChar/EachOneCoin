@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Threading.Tasks;
 using UnityEngine;
 
 namespace EachOneCoin.Gameplay.Replay
@@ -126,24 +127,58 @@ namespace EachOneCoin.Gameplay.Replay
         private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
         private static bool Finite(Vector3 value) => Finite(value.x) && Finite(value.y) && Finite(value.z);
 
+        public sealed class SaveResult
+        {
+            public bool success;
+            public string path;
+            public string error;
+        }
+
+        // The recording must be a detached snapshot and must not be changed after this call.
+        public static Task<SaveResult> SaveAsync(ReplayData data)
+        {
+            string version = Application.version;
+            string directory = DirectoryPath;
+            return Task.Run(() =>
+            {
+                var result = new SaveResult();
+                result.success = TrySaveToDirectory(data, version, directory, out result.path, out result.error);
+                return result;
+            });
+        }
+
+        public static void ReportSaveResult(SaveResult result)
+        {
+            if (result != null && result.success) LastSaveWarning = result.error;
+        }
+
         public static bool TrySave(ReplayData data, out string path, out string error)
         {
+            bool success = TrySaveToDirectory(data, Application.version, DirectoryPath, out path, out error);
+            if (success) LastSaveWarning = error;
+            return success;
+        }
+
+        internal static bool TrySaveToDirectory(ReplayData data, string version, string directory, out string path, out string error)
+        {
             path = null;
-            if (!Validate(data, Application.version, out error)) return false;
+            if (!Validate(data, version, out error)) return false;
             string temp = null;
             try
             {
                 byte[] bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(data));
                 if (bytes.Length > MaximumBytes) { error = "录像文件过大"; return false; }
-                Directory.CreateDirectory(DirectoryPath);
-                string destination = Path.Combine(DirectoryPath, data.matchId + ".replay.json");
-                temp = Path.Combine(DirectoryPath, data.matchId + "." + Guid.NewGuid().ToString("N") + ".tmp");
+                Directory.CreateDirectory(directory);
+                string destination = Path.Combine(directory, data.matchId + ".replay.json");
+                temp = Path.Combine(directory, data.matchId + "." + Guid.NewGuid().ToString("N") + ".tmp");
                 File.WriteAllBytes(temp, bytes);
-                // Never replace an existing recording; a duplicate ID is an error.
-                File.Move(temp, destination);
-                path = destination;
-                LastSaveWarning = null;
-                if (!new ReplayLibrary(DirectoryPath).TryTrim(destination, out var warning)) error = LastSaveWarning = warning;
+                // Serialize with favorite changes and other saves: never replace an existing recording.
+                lock (ReplayLibrary.StorageLock)
+                {
+                    File.Move(temp, destination);
+                    path = destination;
+                    if (!new ReplayLibrary(directory).TryTrim(destination, out var warning)) error = warning;
+                }
                 return true;
             }
             catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
@@ -156,6 +191,11 @@ namespace EachOneCoin.Gameplay.Replay
 
         public static bool TryLoad(string path, out ReplayData data, out string error)
         {
+            return TryLoadForVersion(path, Application.version, out data, out error);
+        }
+
+        internal static bool TryLoadForVersion(string path, string version, out ReplayData data, out string error)
+        {
             data = null;
             error = null;
             try
@@ -163,7 +203,7 @@ namespace EachOneCoin.Gameplay.Replay
                 var file = new FileInfo(path);
                 if (!file.Exists || file.Length <= 0 || file.Length > MaximumBytes) { error = "录像文件不存在或大小无效"; return false; }
                 data = JsonUtility.FromJson<ReplayData>(File.ReadAllText(path, Encoding.UTF8));
-                if (Validate(data, Application.version, out error)) return true;
+                if (Validate(data, version, out error)) return true;
                 data = null;
                 return false;
             }

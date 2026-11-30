@@ -24,6 +24,20 @@ namespace EachOneCoin.Gameplay.Replay
         private GameObject deleteConfirmation;
         private TMP_Text confirmationText, messageText;
         private Button confirmDelete, cancelDelete;
+        private sealed class RowSummary
+        {
+            public long length;
+            public DateTime modifiedUtc;
+            public bool valid;
+            public string label;
+        }
+        private sealed class LoadedReplay
+        {
+            public ReplayData data;
+            public string error;
+            public bool valid;
+        }
+        private readonly Dictionary<string, RowSummary> summaries = new Dictionary<string, RowSummary>(StringComparer.OrdinalIgnoreCase);
         private string[] paths = Array.Empty<string>();
         private HashSet<string> favorites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private ReplayLibrary library;
@@ -68,6 +82,7 @@ namespace EachOneCoin.Gameplay.Replay
         {
             if (Mirror.NetworkClient.active || Mirror.NetworkServer.active) return;
             page = 0;
+            summaries.Clear();
             panel.SetActive(true);
             menu.SetReplayOpen(true);
             Reload(ReplayStorage.LastSaveWarning);
@@ -100,18 +115,67 @@ namespace EachOneCoin.Gameplay.Replay
                 bool exists = index < paths.Length;
                 rows[i].gameObject.SetActive(exists);
                 if (!exists) continue;
-                bool valid = ReplayStorage.TryLoad(paths[index], out var data, out var error);
-                ArenaMapDefinition map = null;
-                if (valid) valid = ReplayStorage.TryResolveMap(data, menu.ReplayMaps, out map, out error);
-                rows[i].interactable = valid;
-                string recorded = valid && DateTime.TryParse(data.recordedUtc, out var time) ? time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "";
-                rows[i].transform.Find("Label").GetComponent<TMP_Text>().text = valid
-                    ? $"{recorded}   {(data.networkMatch ? "局域网" : "单机")}   {map.DisplayName}"
-                    : Path.GetFileName(paths[index]) + "  " + error;
+                var summary = GetSummary(paths[index]);
+                rows[i].interactable = summary.valid;
+                rows[i].transform.Find("Label").GetComponent<TMP_Text>().text = summary.label;
                 bool favorite = favorites.Contains(Path.GetFileName(paths[index]));
                 favoriteButtons[i].GetComponentInChildren<TMP_Text>().text = favorite ? "已收藏" : "收藏";
             }
             GamepadNavigation.Configure(panel);
+        }
+
+        private RowSummary GetSummary(string path)
+        {
+            try
+            {
+                var file = new FileInfo(path);
+                long length = file.Exists ? file.Length : -1;
+                DateTime modified = file.Exists ? file.LastWriteTimeUtc : DateTime.MinValue;
+                if (summaries.TryGetValue(path, out var cached) && cached.length == length && cached.modifiedUtc == modified) return cached;
+                var result = new RowSummary { valid = false, length = length, modifiedUtc = modified,
+                    label = Path.GetFileName(path) + (file.Exists ? "  读取中…" : "  录像文件不存在") };
+                summaries[path] = result;
+                if (file.Exists) LoadSummary(path, result, Application.version);
+                return result;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException || e is NotSupportedException)
+            { return new RowSummary { valid = false, label = Path.GetFileName(path) + "  无法读取：" + e.Message }; }
+        }
+
+        private async void LoadSummary(string path, RowSummary summary, string version)
+        {
+            try
+            {
+                var loaded = await System.Threading.Tasks.Task.Run(() =>
+                {
+                    var result = new LoadedReplay();
+                    result.valid = ReplayStorage.TryLoadForVersion(path, version, out result.data, out result.error);
+                    return result;
+                });
+                if (this == null || !summaries.TryGetValue(path, out var current) || !ReferenceEquals(current, summary)) return;
+                var file = new FileInfo(path);
+                if (!file.Exists || file.Length != summary.length || file.LastWriteTimeUtc != summary.modifiedUtc)
+                {
+                    summaries.Remove(path);
+                    if (IsOpen) Refresh();
+                    return;
+                }
+                bool valid = loaded.valid;
+                string error = loaded.error;
+                ArenaMapDefinition map = null;
+                if (valid) valid = ReplayStorage.TryResolveMap(loaded.data, menu.ReplayMaps, out map, out error);
+                string recorded = valid && DateTime.TryParse(loaded.data.recordedUtc, out var time) ? time.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss") : "";
+                summary.valid = valid;
+                summary.label = valid ? $"{recorded}   {(loaded.data.networkMatch ? "局域网" : "单机")}   {map.DisplayName}" : Path.GetFileName(path) + "  " + error;
+                if (IsOpen) Refresh();
+            }
+            catch (Exception e)
+            {
+                if (this == null || !summaries.TryGetValue(path, out var current) || !ReferenceEquals(current, summary)) return;
+                summary.valid = false;
+                summary.label = Path.GetFileName(path) + "  无法读取：" + e.Message;
+                if (IsOpen) Refresh();
+            }
         }
 
         private int RowIndex(int row) => page * PageSize + row;
@@ -122,7 +186,9 @@ namespace EachOneCoin.Gameplay.Replay
             if (index < 0 || index >= paths.Length) return;
             bool value = !favorites.Contains(Path.GetFileName(paths[index]));
             if (!library.TrySetFavorite(paths[index], value, out string error)) { Reload(error); return; }
-            Reload(value ? "已收藏" : "已取消收藏");
+            if (value) favorites.Add(Path.GetFileName(paths[index])); else favorites.Remove(Path.GetFileName(paths[index]));
+            messageText.text = value ? "已收藏" : "已取消收藏";
+            Refresh();
         }
 
         private void RequestDelete(int row)
@@ -149,7 +215,13 @@ namespace EachOneCoin.Gameplay.Replay
             CancelDelete();
             if (path == null) return;
             if (!library.TryDelete(path, out string error)) { Reload(error); return; }
-            Reload("录像已删除");
+            summaries.Remove(path);
+            favorites.Remove(Path.GetFileName(path));
+            var remaining = new List<string>(paths);
+            remaining.Remove(path);
+            paths = remaining.ToArray();
+            messageText.text = "录像已删除";
+            Refresh();
         }
 
         private void Select(int row)

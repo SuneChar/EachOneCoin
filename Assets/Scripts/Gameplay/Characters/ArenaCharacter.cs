@@ -354,7 +354,7 @@ namespace EachOneCoin.Gameplay
             }
             desiredVelocity = PlanarVelocity.Cardinal(desiredVelocity, Vector3.zero) * RegionSpeedMultiplier;
             movementVelocity = PlanarVelocity.AdvanceCardinal(movementVelocity, desiredVelocity, match.MovementAcceleration, match.MovementDeceleration, deltaTime);
-            Move(movementVelocity * Mathf.Max(0f, deltaTime));
+            MoveInternal(movementVelocity * Mathf.Max(0f, deltaTime), deltaTime);
         }
 
         // Prediction never paints cells, collects coins or applies damage. Replays suppress presentation.
@@ -378,7 +378,7 @@ namespace EachOneCoin.Gameplay
             if ((transform.position - before).sqrMagnitude > 0.000001f)
             {
                 footstepTimer -= deltaTime;
-                if (footstepTimer <= 0f) { match.PlayFootstep(); footstepTimer = 0.35f; }
+                if (footstepTimer <= 0f) { match.PlayFootstepAt(Id); footstepTimer = 0.35f; }
             }
             else footstepTimer = 0f;
         }
@@ -413,7 +413,9 @@ namespace EachOneCoin.Gameplay
             foreach (var child in presentationChildren) if (child != null) child.localPosition += localChange;
         }
 
-        public void Move(Vector3 delta)
+        public void Move(Vector3 delta) => MoveInternal(delta, Time.deltaTime);
+
+        private void MoveInternal(Vector3 delta, float deltaTime)
         {
             if (!controller.enabled || match.Model.Participants[Id].Status != ParticipantStatus.Active || IsKnockedBack) return;
             delta = PlanarVelocity.Cardinal(delta, Vector3.zero);
@@ -436,8 +438,8 @@ namespace EachOneCoin.Gameplay
             }
             if ((transform.position - before).sqrMagnitude > 0.000001f)
             {
-                footstepTimer -= Time.deltaTime;
-                if (Id == 0 && footstepTimer <= 0f) { match.PlayFootstep(); footstepTimer = 0.35f; }
+                footstepTimer -= Mathf.Max(0f, deltaTime);
+                if (footstepTimer <= 0f) { match.PlayFootstepAt(Id); footstepTimer = 0.35f; }
             }
             else footstepTimer = 0f;
         }
@@ -455,10 +457,11 @@ namespace EachOneCoin.Gameplay
                 if (match != null && match.IsNetworkMovementTest && !Mirror.NetworkServer.active)
                 {
                     var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
-                    if (network != null && Id == network.LocalSlot)
+                    if (network != null && Id != network.LocalSlot && visuallyActive && match.NetworkController != null &&
+                        match.NetworkController.StatusAt(Id) == ParticipantStatus.Active && delta.sqrMagnitude <= 1f)
                     {
                         footstepTimer -= Time.deltaTime;
-                        if (footstepTimer <= 0f) { match.PlayFootstep(); footstepTimer = 0.35f; }
+                        if (footstepTimer <= 0f) { match.PlayFootstepAt(Id); footstepTimer = 0.35f; }
                     }
                 }
             }

@@ -278,6 +278,53 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Library_SortsByRecordedTimeAndUsesFilenameForTies()
+        {
+            string directory = System.IO.Path.GetFullPath("Library/Locus/tmp/replay-library-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            try
+            {
+                System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "a.replay.json"), "{\"frames\":[{\"recordedUtc\":\"2000-01-01T00:00:00Z\"}],\"recordedUtc\":\"2024-01-02T00:00:00Z\"}");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "b.replay.json"), "{\"recordedUtc\":\"2024-01-02T00:00:00Z\"}");
+                System.IO.File.WriteAllText(System.IO.Path.Combine(directory, "c.replay.json"), "{\"recordedUtc\":\"2023-01-01T00:00:00Z\"}");
+                var type = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayLibrary, Assembly-CSharp", true);
+                var library = Activator.CreateInstance(type, directory);
+                object[] args = { null, null, null };
+                Assert.That(type.GetMethod("TryList").Invoke(library, args), Is.EqualTo(true), args[2] as string);
+                var paths = (string[])args[0];
+                Assert.That(System.IO.Path.GetFileName(paths[0]), Is.EqualTo("b.replay.json"));
+                Assert.That(System.IO.Path.GetFileName(paths[1]), Is.EqualTo("a.replay.json"));
+                Assert.That(System.IO.Path.GetFileName(paths[2]), Is.EqualTo("c.replay.json"));
+            }
+            finally { System.IO.Directory.Delete(directory, true); }
+        }
+
+        [Test]
+        public void Save_DetachedSnapshotCanBeSavedOnWorkerThread()
+        {
+            string directory = System.IO.Path.GetFullPath("Library/Locus/tmp/replay-save-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            try
+            {
+                object data = ValidData();
+                string version = Application.version;
+                var method = storageType.GetMethod("TrySaveToDirectory", BindingFlags.NonPublic | BindingFlags.Static);
+                object[] args = { data, version, directory, null, null };
+                bool success = System.Threading.Tasks.Task.Run(() => (bool)method.Invoke(null, args)).GetAwaiter().GetResult();
+                Assert.That(success, Is.True, args[4] as string);
+                Assert.That(System.IO.File.Exists((string)args[3]), Is.True);
+                var load = storageType.GetMethod("TryLoadForVersion", BindingFlags.NonPublic | BindingFlags.Static);
+                object[] readArgs = { (string)args[3], version, null, null };
+                Assert.That(System.Threading.Tasks.Task.Run(() => (bool)load.Invoke(null, readArgs)).GetAwaiter().GetResult(), Is.True, readArgs[3] as string);
+                Assert.That(Validate(readArgs[2], version), Is.True);
+                object[] duplicate = { data, version, directory, null, null };
+                Assert.That(System.Threading.Tasks.Task.Run(() => (bool)method.Invoke(null, duplicate)).GetAwaiter().GetResult(), Is.False);
+                Assert.That(System.IO.Directory.GetFiles(directory, "*.replay.json").Length, Is.EqualTo(1));
+            }
+            finally { System.IO.Directory.Delete(directory, true); }
+        }
+
+        [Test]
         public void Library_ProtectsFavoritesAndTrimsOldestUnfavorited()
         {
             string directory = System.IO.Path.GetFullPath("Library/Locus/tmp/replay-library-" + Guid.NewGuid().ToString("N"));

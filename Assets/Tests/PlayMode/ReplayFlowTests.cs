@@ -82,8 +82,10 @@ namespace EachOneCoin.Tests
             var model = (MatchModel)matchType.GetProperty("Model").GetValue(match);
             ((MatchSystem)matchType.GetProperty("Rules").GetValue(match)).AdvanceTime(model.RemainingTime);
             yield return null;
+            float deadline = Time.realtimeSinceStartup + 15f;
+            while (string.IsNullOrEmpty((string)recorderType.GetProperty("SavedPath").GetValue(recorder)) && Time.realtimeSinceStartup < deadline) yield return null;
             generatedPath = (string)recorderType.GetProperty("SavedPath").GetValue(recorder);
-            Assert.That(generatedPath, Is.Not.Null.And.Not.Empty);
+            Assert.That(generatedPath, Is.Not.Null.And.Not.Empty, "录像异步保存未在超时前完成");
             object[] args = { generatedPath, null, null };
             Assert.That(storageType.GetMethod("TryLoad").Invoke(null, args), Is.EqualTo(true), args[2] as string);
             object data = args[1];
@@ -117,8 +119,10 @@ namespace EachOneCoin.Tests
             matchType.GetMethod("SpawnCorpse").Invoke(match, new object[] { 0, new GridPosition(10, 10), Vector3.right, 2f, Enum.Parse(reasonType, "Swing") });
             rules.AdvanceTime(model.RemainingTime);
             yield return null;
+            float deadline = Time.realtimeSinceStartup + 15f;
+            while (string.IsNullOrEmpty((string)recorderType.GetProperty("SavedPath").GetValue(recorder)) && Time.realtimeSinceStartup < deadline) yield return null;
             generatedPath = (string)recorderType.GetProperty("SavedPath").GetValue(recorder);
-            Assert.That(generatedPath, Is.Not.Null.And.Not.Empty);
+            Assert.That(generatedPath, Is.Not.Null.And.Not.Empty, "录像异步保存未在超时前完成");
             object[] args = { generatedPath, null, null };
             Assert.That((bool)storageType.GetMethod("TryLoad").Invoke(null, args), Is.True, args[2] as string);
             object data = args[1];

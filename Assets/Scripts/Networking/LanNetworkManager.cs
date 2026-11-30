@@ -44,6 +44,7 @@ namespace EachOneCoin.Networking
         }
         private NetworkReplayTransfer replayTransfer;
         public void SendReplay(string path) { if (replayTransfer != null) replayTransfer.SendCompleted(path); }
+        public System.Action<string> CaptureReplaySender() => replayTransfer != null ? replayTransfer.CaptureSendCallback() : null;
         public RoomSnapshot Snapshot { get; private set; }
         public bool HasSnapshot { get; private set; }
         public string Status { get; private set; } = "未连接";
