@@ -6,8 +6,8 @@ namespace EachOneCoin.Editor
 {
     public sealed class ArenaMapEditorWindow : EditorWindow
     {
-        private enum PaintMode { Terrain, Spawn, Mine, Static, Moving, Spike, EraseObject }
-        private static readonly string[] PaintModeLabels = { "地形", "出生点", "矿点", "静态墙", "移动障碍", "尖刺陷阱", "擦除障碍" };
+        private enum PaintMode { Terrain, Spawn, Mine, Static, Moving, Spike, EraseObject, StaticHazard }
+        private static readonly string[] PaintModeLabels = { "地形", "出生点", "矿点", "静态墙", "移动障碍", "尖刺陷阱", "擦除障碍", "静止危险障碍" };
         private static readonly string[] RampLabels = { "↑", "→", "↓", "←" };
         private static readonly string[] TerrainLabels = { "普通地面", "空洞", "减速地面", "墙", "斜坡", "台阶" };
         private ArenaMapDefinition map;
@@ -16,6 +16,12 @@ namespace EachOneCoin.Editor
         private ArenaTerrain brush;
         private int brushHeight;
         private int brushDirection;
+        private int patrolDirection = 1;
+        private float patrolDistance = 4f;
+        private float patrolSpeed = 1.5f;
+        private float patrolPhase;
+        private int selectedMovingIndex = -1;
+        private string selectedMovingId;
         private int requestedWidth = 21;
         private int requestedHeight = 21;
         private Vector2 scroll;
@@ -55,7 +61,7 @@ namespace EachOneCoin.Editor
             EditorGUILayout.BeginHorizontal();
             EditorGUI.BeginChangeCheck();
             map = (ArenaMapDefinition)EditorGUILayout.ObjectField("地图", map, typeof(ArenaMapDefinition), false);
-            if (EditorGUI.EndChangeCheck() && map != null) { requestedWidth = map.Width; requestedHeight = map.Height; validationDirty = true; }
+            if (EditorGUI.EndChangeCheck()) { selectedMovingIndex = -1; if (map != null) { requestedWidth = map.Width; requestedHeight = map.Height; } validationDirty = true; }
             if (GUILayout.Button("新建", GUILayout.Width(60))) CreateMap();
             EditorGUILayout.EndHorizontal();
             if (map == null) { EditorGUILayout.HelpBox("请选择或新建地图资源。", MessageType.Info); return; }
@@ -85,7 +91,24 @@ namespace EachOneCoin.Editor
                 EditorGUILayout.HelpBox($"当前每级高度为 {map.HeightUnit:0.###} 单位。斜坡沿方向升高一级；台阶连接相邻一级高度。", MessageType.None);
             }
             else if (paintMode == PaintMode.Spawn || paintMode == PaintMode.Mine)
+            {
                 pointSlot = EditorGUILayout.IntSlider("点位编号", pointSlot + 1, 1, 4) - 1;
+                if (paintMode == PaintMode.Mine)
+                {
+                    var names = new SerializedObject(map);
+                    EditMineName(names, "mineDisplayNames", "金矿显示名称", map.MineDisplayName(pointSlot));
+                    EditMineName(names, "mineAnnouncementNames", "金矿播报名称", map.MineAnnouncementName(pointSlot));
+                }
+            }
+            else if (paintMode == PaintMode.Moving)
+            {
+                patrolDirection = EditorGUILayout.Popup("巡逻方向", patrolDirection, new[] { "北", "东", "南", "西" });
+                patrolDistance = Mathf.Max(0f, EditorGUILayout.FloatField("移动范围", patrolDistance));
+                patrolSpeed = Mathf.Max(0f, EditorGUILayout.FloatField("移动速度", patrolSpeed));
+                patrolPhase = EditorGUILayout.Slider("往返周期相位", patrolPhase, 0f, 1f);
+                EditorGUILayout.HelpBox("相位 0 为起点出发，0.5 为终点返回。点击已放置的移动障碍可选中并编辑。", MessageType.None);
+                DrawSelectedPatrol();
+            }
             if (validatedMap != map || validationDirty)
             {
                 validatedMap = map;
@@ -95,6 +118,62 @@ namespace EachOneCoin.Editor
             if (validationError != null) EditorGUILayout.HelpBox(validationError, MessageType.Error);
             else EditorGUILayout.HelpBox("地图基础校验通过。", MessageType.Info);
             DrawGrid();
+        }
+
+        private void EditMineName(SerializedObject data, string propertyName, string label, string current)
+        {
+            EditorGUI.BeginChangeCheck();
+            string value = EditorGUILayout.TextField(label, current);
+            if (!EditorGUI.EndChangeCheck()) return;
+            var names = data.FindProperty(propertyName);
+            if (names.arraySize < 4) names.arraySize = 4;
+            names.GetArrayElementAtIndex(pointSlot).stringValue = value;
+            data.ApplyModifiedProperties();
+            validationDirty = true;
+        }
+
+        private void DrawSelectedPatrol()
+        {
+            if (map.Objects == null || selectedMovingIndex < 0 || selectedMovingIndex >= map.Objects.Length || map.Objects[selectedMovingIndex].group != ArenaMapObjectGroup.Moving || map.Objects[selectedMovingIndex].id != selectedMovingId) return;
+            var item = map.Objects[selectedMovingIndex];
+            var component = item.prefab != null ? item.prefab.GetComponent<LinearPatrolObstacle>() : null;
+            if (component == null) return;
+            Vector3 offset = item.overridePatrolEndOffset ? item.patrolEndOffset : component.ConfiguredEndOffset;
+            int direction = Mathf.Abs(offset.x) > Mathf.Abs(offset.z) ? (offset.x >= 0 ? 1 : 3) : (offset.z >= 0 ? 0 : 2);
+            float speed = item.overridePatrolSpeed ? item.patrolSpeed : component.ConfiguredSpeed;
+            float phase = item.overridePatrolPhase ? item.patrolPhase : 0f;
+            EditorGUILayout.LabelField("已选移动障碍", item.id, EditorStyles.boldLabel);
+            EditorGUI.BeginChangeCheck();
+            int newDirection = EditorGUILayout.Popup("方向", direction, new[] { "北", "东", "南", "西" });
+            float distance = Mathf.Max(0f, EditorGUILayout.FloatField("范围", new Vector2(offset.x, offset.z).magnitude));
+            bool pathChanged = EditorGUI.EndChangeCheck();
+            EditorGUI.BeginChangeCheck();
+            float newSpeed = Mathf.Max(0f, EditorGUILayout.FloatField("速度", speed));
+            bool speedChanged = EditorGUI.EndChangeCheck();
+            EditorGUI.BeginChangeCheck();
+            float newPhase = EditorGUILayout.Slider("相位", phase, 0f, 1f);
+            bool phaseChanged = EditorGUI.EndChangeCheck();
+            if (!pathChanged && !speedChanged && !phaseChanged) return;
+            var data = new SerializedObject(map);
+            var target = data.FindProperty("objects").GetArrayElementAtIndex(selectedMovingIndex);
+            if (pathChanged)
+            {
+                Vector3 axis = newDirection == 0 ? Vector3.forward : newDirection == 1 ? Vector3.right : newDirection == 2 ? Vector3.back : Vector3.left;
+                target.FindPropertyRelative("overridePatrolEndOffset").boolValue = true;
+                target.FindPropertyRelative("patrolEndOffset").vector3Value = axis * distance;
+            }
+            if (speedChanged)
+            {
+                target.FindPropertyRelative("overridePatrolSpeed").boolValue = true;
+                target.FindPropertyRelative("patrolSpeed").floatValue = newSpeed;
+            }
+            if (phaseChanged)
+            {
+                target.FindPropertyRelative("overridePatrolPhase").boolValue = true;
+                target.FindPropertyRelative("patrolPhase").floatValue = newPhase;
+            }
+            data.ApplyModifiedProperties();
+            validationDirty = true;
         }
 
         private void DrawGrid()
@@ -193,12 +272,16 @@ namespace EachOneCoin.Editor
             }
             if (paintMode == PaintMode.EraseObject)
             {
-                if (existing >= 0) { objects.DeleteArrayElementAtIndex(existing); data.ApplyModifiedProperties(); }
+                if (existing >= 0) { objects.DeleteArrayElementAtIndex(existing); data.ApplyModifiedProperties(); selectedMovingIndex = -1; }
                 return;
             }
-            if (existing >= 0) return;
-            int group = paintMode == PaintMode.Static ? 0 : paintMode == PaintMode.Moving ? 1 : 2;
-            string prefabName = group == 0 ? "StaticObstacle" : group == 1 ? "MovingObstacle" : "SpikeTrap";
+            if (existing >= 0)
+            {
+                if (paintMode == PaintMode.Moving && map.Objects[existing].group == ArenaMapObjectGroup.Moving) { selectedMovingIndex = existing; selectedMovingId = map.Objects[existing].id; }
+                return;
+            }
+            int group = paintMode == PaintMode.Static || paintMode == PaintMode.StaticHazard ? 0 : paintMode == PaintMode.Moving ? 1 : 2;
+            string prefabName = paintMode == PaintMode.StaticHazard ? "StaticHazard" : group == 0 ? "StaticObstacle" : group == 1 ? "MovingObstacle" : "SpikeTrap";
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Gameplay/Obstacles/" + prefabName + ".prefab");
             if (prefab == null) { Debug.LogWarning("缺少障碍物 Prefab：" + prefabName); return; }
             objects.InsertArrayElementAtIndex(objects.arraySize);
@@ -208,13 +291,17 @@ namespace EachOneCoin.Editor
             entry.FindPropertyRelative("prefab").objectReferenceValue = prefab;
             entry.FindPropertyRelative("position").vector3Value = new Vector3(x - map.Width * 0.5f + 0.5f, group == 0 ? 0.5f : group == 2 ? 0.01f : 0f, y - map.Height * 0.5f + 0.5f);
             entry.FindPropertyRelative("rotation").vector3Value = Vector3.zero;
-            entry.FindPropertyRelative("overridePatrolSpeed").boolValue = false;
-            entry.FindPropertyRelative("patrolSpeed").floatValue = 0f;
-            entry.FindPropertyRelative("overridePatrolEndOffset").boolValue = false;
-            entry.FindPropertyRelative("patrolEndOffset").vector3Value = Vector3.zero;
+            entry.FindPropertyRelative("overridePatrolSpeed").boolValue = group == 1;
+            entry.FindPropertyRelative("patrolSpeed").floatValue = group == 1 ? patrolSpeed : 0f;
+            entry.FindPropertyRelative("overridePatrolEndOffset").boolValue = group == 1;
+            Vector3 direction = patrolDirection == 0 ? Vector3.forward : patrolDirection == 1 ? Vector3.right : patrolDirection == 2 ? Vector3.back : Vector3.left;
+            entry.FindPropertyRelative("patrolEndOffset").vector3Value = group == 1 ? direction * patrolDistance : Vector3.zero;
+            entry.FindPropertyRelative("overridePatrolPhase").boolValue = group == 1;
+            entry.FindPropertyRelative("patrolPhase").floatValue = group == 1 ? patrolPhase : 0f;
             entry.FindPropertyRelative("overrideInitiallyVisible").boolValue = false;
             entry.FindPropertyRelative("initiallyVisible").boolValue = false;
             data.ApplyModifiedProperties();
+            if (group == 1) { selectedMovingIndex = map.Objects.Length - 1; selectedMovingId = map.Objects[selectedMovingIndex].id; }
         }
 
         private static Color ColorFor(ArenaTerrain terrain)
@@ -283,7 +370,7 @@ namespace EachOneCoin.Editor
 
         private void CreateMap()
         {
-            string path = EditorUtility.SaveFilePanelInProject("新建地图", "ArenaMap", "asset", "选择地图保存位置");
+            string path = EditorUtility.SaveFilePanelInProject("新建地图", "ArenaMap", "asset", "选择地图保存位置", "Assets/Data/Maps");
             if (string.IsNullOrEmpty(path)) return;
             if (AssetDatabase.LoadMainAssetAtPath(path) != null || System.IO.File.Exists(path))
             {

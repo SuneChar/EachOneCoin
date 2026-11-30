@@ -150,7 +150,7 @@ namespace EachOneCoin.Gameplay
             foreach (var group in groups) if (group == null) throw new InvalidOperationException("An obstacle group was not found.");
             foreach (var entry in map.Objects)
             {
-                if ((entry.overridePatrolSpeed || entry.overridePatrolEndOffset) && entry.prefab.GetComponent<LinearPatrolObstacle>() == null)
+                if ((entry.overridePatrolSpeed || entry.overridePatrolEndOffset || entry.overridePatrolPhase) && entry.prefab.GetComponent<LinearPatrolObstacle>() == null)
                     throw new ArgumentException("A patrol speed override requires a patrol obstacle.");
                 if (entry.overrideInitiallyVisible && entry.prefab.GetComponent<TimedSpikeTrap>() == null)
                     throw new ArgumentException("A visibility override requires a spike trap.");
@@ -170,6 +170,7 @@ namespace EachOneCoin.Gameplay
                     instance.transform.SetPositionAndRotation(position, Quaternion.Euler(entry.rotation));
                     if (entry.overridePatrolSpeed) instance.GetComponent<LinearPatrolObstacle>().ConfigureSpeedBeforeActivation(entry.patrolSpeed);
                     if (entry.overridePatrolEndOffset) instance.GetComponent<LinearPatrolObstacle>().ConfigureEndOffsetBeforeActivation(entry.patrolEndOffset);
+                    if (entry.overridePatrolPhase) instance.GetComponent<LinearPatrolObstacle>().ConfigurePhaseBeforeActivation(entry.patrolPhase);
                     if (entry.overrideInitiallyVisible) instance.GetComponent<TimedSpikeTrap>().ConfigureInitialVisibilityBeforeStart(entry.initiallyVisible);
                     created.Add(instance);
                 }

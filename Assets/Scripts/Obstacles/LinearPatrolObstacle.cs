@@ -12,6 +12,7 @@ public class LinearPatrolObstacle : ObstacleBehaviour
     private bool headingToEnd = true;
     private bool hasReplicaPosition;
     private Vector3 replicaPosition;
+    private float initialPhase;
     public Vector3 NetworkPosition => body.position;
     public Vector3 ConfiguredEndOffset => endOffset;
     public float ConfiguredSpeed => speed;
@@ -33,6 +34,8 @@ public class LinearPatrolObstacle : ObstacleBehaviour
 
     public void ConfigureEndOffsetBeforeActivation(Vector3 value) => endOffset = value;
 
+    public void ConfigurePhaseBeforeActivation(float value) => initialPhase = Mathf.Repeat(value, 1f);
+
     public void ConfigureSpeedBeforeActivation(float value)
     {
         speed = Mathf.Max(0f, value);
@@ -43,6 +46,9 @@ public class LinearPatrolObstacle : ObstacleBehaviour
         body = GetComponent<Rigidbody>();
         startPoint = body.position;
         endPoint = startPoint + endOffset;
+        float progress = initialPhase < 0.5f ? initialPhase * 2f : (1f - initialPhase) * 2f;
+        headingToEnd = initialPhase < 0.5f;
+        body.position = Vector3.Lerp(startPoint, endPoint, progress);
     }
 
     private void FixedUpdate()

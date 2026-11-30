@@ -241,13 +241,13 @@ namespace EachOneCoin.Tests
             Assert.That(EventValue(southEvent), Is.EqualTo(3));
 
             string defaultSouthText = FormatEvent(southEvent);
-            Assert.That(defaultSouthText, Is.EqualTo("南侧刷新了 3 枚金币"));
-            Assert.That(defaultSouthText, Does.Contain("南侧"));
+            Assert.That(defaultSouthText, Is.EqualTo("矿点1刷新了 3 枚金币"));
+            Assert.That(defaultSouthText, Does.Contain("矿点1"));
             Assert.That(defaultSouthText, Does.Contain("3 枚金币"));
 
-            Assert.That(FormatEvent(CreateCoinSpawned(1, 2)), Is.EqualTo("北侧刷新了 2 枚金币"));
-            Assert.That(FormatEvent(CreateCoinSpawned(2, 4)), Is.EqualTo("西侧刷新了 4 枚金币"));
-            Assert.That(FormatEvent(CreateCoinSpawned(3, 1)), Is.EqualTo("东侧刷新了 1 枚金币"));
+            Assert.That(FormatEvent(CreateCoinSpawned(1, 2)), Is.EqualTo("矿点2刷新了 2 枚金币"));
+            Assert.That(FormatEvent(CreateCoinSpawned(2, 4)), Is.EqualTo("矿点3刷新了 4 枚金币"));
+            Assert.That(FormatEvent(CreateCoinSpawned(3, 1)), Is.EqualTo("矿点4刷新了 1 枚金币"));
             Assert.That(FormatEvent(CreateCoinSpawned(99, 2)), Is.EqualTo("矿点刷新了 2 枚金币"));
 
             string customDirectionText = FormatEvent(

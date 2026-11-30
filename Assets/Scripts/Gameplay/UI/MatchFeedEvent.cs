@@ -23,7 +23,7 @@ namespace EachOneCoin.Gameplay
     [Serializable]
     public struct MatchFeedEvent
     {
-        private static readonly string[] DefaultMineNames = { "南侧", "北侧", "西侧", "东侧" };
+        private static readonly string[] DefaultMineNames = { "矿点1", "矿点2", "矿点3", "矿点4" };
         private static readonly Color DefaultPlayerColor = Color.white;
         private static readonly Color CoinSpawnedAccentColor = new Color(0.98f, 0.78f, 0.18f, 1f);
         private static readonly Color KnockdownAccentColor = new Color(0.96f, 0.40f, 0.24f, 1f);

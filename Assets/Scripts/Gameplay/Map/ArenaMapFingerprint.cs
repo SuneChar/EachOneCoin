@@ -51,6 +51,18 @@ namespace EachOneCoin.Gameplay
                     writer.Write(item.overridePatrolEndOffset); WriteVector(writer, item.patrolEndOffset);
                     writer.Write(item.overrideInitiallyVisible); writer.Write(item.initiallyVisible);
                 }
+                // Preserve legacy fingerprints when the new settings have their default behavior.
+                bool hasExtensions = false;
+                for (int i = 0; i < 4; i++)
+                    if (map.MineDisplayName(i) != "矿点" + (i + 1) || map.MineAnnouncementName(i) != "矿点" + (i + 1)) hasExtensions = true;
+                foreach (var item in map.Objects)
+                    if (item.overridePatrolPhase && item.patrolPhase != 0f && item.patrolPhase != 1f) hasExtensions = true;
+                if (hasExtensions)
+                {
+                    writer.Write("map-extensions-v1");
+                    for (int i = 0; i < 4; i++) { writer.Write(map.MineDisplayName(i)); writer.Write(map.MineAnnouncementName(i)); }
+                    foreach (var item in map.Objects) writer.Write(item.overridePatrolPhase ? Mathf.Repeat(item.patrolPhase, 1f) : 0f);
+                }
                 writer.Flush();
                 using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(stream.ToArray())).Replace("-", "").ToLowerInvariant();
             }

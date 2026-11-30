@@ -52,13 +52,14 @@ namespace EachOneCoin.Gameplay
                 if (string.IsNullOrWhiteSpace(item.id) || !ids.Add(item.id) || item.prefab == null || !Finite(item.position) || !Finite(item.rotation) ||
                     !Enum.IsDefined(typeof(ArenaMapObjectGroup), item.group) ||
                     (item.overridePatrolSpeed && (!Finite(item.patrolSpeed) || item.patrolSpeed < 0f)) ||
-                    (item.overridePatrolEndOffset && !Finite(item.patrolEndOffset)))
+                    (item.overridePatrolEndOffset && !Finite(item.patrolEndOffset)) ||
+                    (item.overridePatrolPhase && (!Finite(item.patrolPhase) || item.patrolPhase < 0f || item.patrolPhase > 1f)))
                 { error = "地图对象 ID、资源或坐标无效"; return false; }
                 if ((item.group == ArenaMapObjectGroup.Moving && item.prefab.GetComponent<LinearPatrolObstacle>() == null) ||
                     (item.group == ArenaMapObjectGroup.Spike && item.prefab.GetComponent<TimedSpikeTrap>() == null) ||
                     (item.group == ArenaMapObjectGroup.Static && item.prefab.GetComponent<ArenaWall>() == null && item.prefab.GetComponent<LethalObstacle>() == null))
                 { error = "地图对象类型与 Prefab 不匹配"; return false; }
-                if ((item.overridePatrolSpeed || item.overridePatrolEndOffset) && item.group != ArenaMapObjectGroup.Moving)
+                if ((item.overridePatrolSpeed || item.overridePatrolEndOffset || item.overridePatrolPhase) && item.group != ArenaMapObjectGroup.Moving)
                 { error = "只有移动障碍可以配置巡逻参数"; return false; }
                 if (item.overrideInitiallyVisible && item.group != ArenaMapObjectGroup.Spike)
                 { error = "只有尖刺陷阱可以配置初始可见状态"; return false; }

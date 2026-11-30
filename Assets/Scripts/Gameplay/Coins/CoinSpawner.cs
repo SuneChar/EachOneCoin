@@ -32,7 +32,7 @@ namespace EachOneCoin.Gameplay
         private static readonly int[] Dy = { 0, 0, 1, -1 };
         private static readonly GridPosition[] DefaultMinePoints = { new GridPosition(10, 5), new GridPosition(10, 15), new GridPosition(5, 10), new GridPosition(15, 10) };
         private GridPosition[] minePoints = DefaultMinePoints;
-        private static readonly string[] MineNames = { "南侧", "北侧", "西侧", "东侧" };
+        private static readonly string[] MineNames = { "矿点1", "矿点2", "矿点3", "矿点4" };
         private static readonly Color BaseMineColor = new Color(0.75f, 0.45f, 0.06f);
         private static readonly Color PulseMineColor = new Color(1f, 0.93f, 0.35f);
         private const int MinRadius = 2;
@@ -50,7 +50,7 @@ namespace EachOneCoin.Gameplay
         private uint[] connectedRevision;
 
         public event Action<int, int> MineCoinsSpawned;
-        public string MineName(int mineIndex) => MineNames[mineIndex];
+        public string MineName(int mineIndex) => match != null && match.MapDefinition != null ? match.MapDefinition.MineAnnouncementName(mineIndex) : mineIndex >= 0 && mineIndex < MineNames.Length ? MineNames[mineIndex] : "矿点";
 
         public void Initialize(MatchCoordinator coordinator, Vector2Int[] mapMines = null)
         {
@@ -82,7 +82,9 @@ namespace EachOneCoin.Gameplay
             for (int i = 0; i < minePoints.Length; i++)
             {
                 var mine = goldMinePrefab != null ? Instantiate(goldMinePrefab, coinRoot) : GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-                mine.name = "Gold Mine " + MineNames[i];
+                mine.name = "Gold Mine " + (i + 1);
+                var label = mine.GetComponentInChildren<MineNameplate>(true);
+                if (label != null) label.SetName(match.MapDefinition != null ? match.MapDefinition.MineDisplayName(i) : MineNames[i]);
                 mine.transform.SetParent(coinRoot, false);
                 mine.transform.position = match.Grid.CellToWorld(minePoints[i]) + Vector3.up * 0.2f;
                 mine.transform.localScale = new Vector3(0.8f, 0.2f, 0.8f);

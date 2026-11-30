@@ -174,7 +174,7 @@ namespace EachOneCoin.Tests
 
             SetMineSchedule(true, 3, null, 0.3f, true, true);
 
-            Assert.That(DisplayedMineText, Is.EqualTo("东侧"));
+            Assert.That(DisplayedMineText, Is.EqualTo("矿点4"));
             Assert.That(DisplayedCountdownText, Is.EqualTo("0.3s"));
             Assert.That(IsWarningHighlighted, Is.True);
             Assert.That(IsMineConnectedIndicator, Is.True);

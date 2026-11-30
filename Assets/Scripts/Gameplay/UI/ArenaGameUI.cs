@@ -10,7 +10,7 @@ namespace EachOneCoin.Gameplay
     [DefaultExecutionOrder(-100)]
     public sealed class ArenaGameUI : MonoBehaviour
     {
-        private static readonly string[] FallbackMineNames = { "南侧", "北侧", "西侧", "东侧" };
+        private static readonly string[] FallbackMineNames = { "矿点1", "矿点2", "矿点3", "矿点4" };
         private const float MinimapStripGap = 8f;
 
         [SerializeField] private MatchCoordinator match;

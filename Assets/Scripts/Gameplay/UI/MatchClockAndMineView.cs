@@ -17,7 +17,7 @@ namespace EachOneCoin.Gameplay
         private const string MineCaptionLabel = "刷新点位";
         private const string CountdownCaptionLabel = "即将刷新";
 
-        private static readonly string[] FallbackMineNames = { "南侧", "北侧", "西侧", "东侧" };
+        private static readonly string[] FallbackMineNames = { "矿点1", "矿点2", "矿点3", "矿点4" };
         private static readonly string[] CachedWholeSecondTexts = BuildWholeSecondTexts(MaxCachedWholeSeconds);
         private static readonly string[] CachedTenthsSecondTexts = BuildTenthsSecondTexts(MaxCachedWarningTenths);
 

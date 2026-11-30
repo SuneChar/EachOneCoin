@@ -267,6 +267,60 @@ public class ArenaMapValidationTests
     }
 
     [Test]
+    public void MineNames_DefaultIndependentlyAndChangeFingerprintWhenConfigured()
+    {
+        var type = map.GetType();
+        var display = type.GetMethod("MineDisplayName");
+        var announcement = type.GetMethod("MineAnnouncementName");
+        var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+        string original = (string)fingerprint.Invoke(null, new object[] { map });
+        Assert.That(display.Invoke(map, new object[] { 0 }), Is.EqualTo("矿点1"));
+        Assert.That(announcement.Invoke(map, new object[] { 0 }), Is.EqualTo("矿点1"));
+        var names = serialized.FindProperty("mineDisplayNames");
+        names.arraySize = 4;
+        names.GetArrayElementAtIndex(0).stringValue = "水晶";
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Assert.That(display.Invoke(map, new object[] { 0 }), Is.EqualTo("水晶"));
+        Assert.That(announcement.Invoke(map, new object[] { 0 }), Is.EqualTo("矿点1"));
+        Assert.That((string)fingerprint.Invoke(null, new object[] { map }), Is.Not.EqualTo(original));
+        serialized.Update();
+        serialized.FindProperty("mineAnnouncementNames").GetArrayElementAtIndex(0).stringValue = "水晶矿";
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Assert.That(announcement.Invoke(map, new object[] { 0 }), Is.EqualTo("水晶矿"));
+    }
+
+    [Test]
+    public void EditorBrush_StaticHazardAndPatrolPhaseAreValidated()
+    {
+        var type = Type.GetType("EachOneCoin.Editor.ArenaMapEditorWindow, Assembly-CSharp-Editor", true);
+        var window = ScriptableObject.CreateInstance(type);
+        try
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            type.GetField("map", flags).SetValue(window, map);
+            var mode = type.GetField("paintMode", flags);
+            var paint = type.GetMethod("PaintCell", flags);
+            mode.SetValue(window, Enum.Parse(mode.FieldType, "StaticHazard"));
+            paint.Invoke(window, new object[] { 4, 4 });
+            Assert.That(IsValid(out var error), Is.True, error);
+            serialized.Update();
+            Assert.That(serialized.FindProperty("objects").GetArrayElementAtIndex(0).FindPropertyRelative("prefab").objectReferenceValue.name, Is.EqualTo("StaticHazard"));
+            mode.SetValue(window, Enum.Parse(mode.FieldType, "Moving"));
+            paint.Invoke(window, new object[] { 5, 5 });
+            serialized.Update();
+            var patrol = serialized.FindProperty("objects").GetArrayElementAtIndex(1);
+            patrol.FindPropertyRelative("patrolPhase").floatValue = 1.1f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(IsValid(out _), Is.False);
+            serialized.Update();
+            patrol.FindPropertyRelative("patrolPhase").floatValue = 0.75f;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(IsValid(out error), Is.True, error);
+        }
+        finally { Undo.ClearUndo(map); UnityEngine.Object.DestroyImmediate(window); }
+    }
+
+    [Test]
     public void MismatchedCellCount_IsRejected()
     {
         serialized.FindProperty("width").intValue = 22;
