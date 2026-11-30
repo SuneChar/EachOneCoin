@@ -11,6 +11,9 @@ public class GameAudio : MonoBehaviour
     [SerializeField, Range(0f, 1f)] private float volume = 0.7f;
     [SerializeField] private AudioDefinition confirm, coin, win, lose, countdown, obstacleHit;
     [SerializeField] private AudioDefinition[] footsteps;
+    [SerializeField] private AudioDefinition chargeLoop, chargeFull, attackSwing, attackHitLight, attackHitHeavy, knockout;
+    [SerializeField] private AudioSource chargeSource;
+    private bool chargeActive, chargeFullPlayed;
     [SerializeField] private AudioSource musicSource;
     [SerializeField] private AudioDefinition[] music;
     private readonly Dictionary<string, AudioDefinition> definitions = new Dictionary<string, AudioDefinition>();
@@ -28,6 +31,9 @@ public class GameAudio : MonoBehaviour
         RegisterDefinition(confirm); RegisterDefinition(coin); RegisterDefinition(win);
         RegisterDefinition(lose); RegisterDefinition(countdown); RegisterDefinition(obstacleHit);
         if (footsteps != null) foreach (var item in footsteps) RegisterDefinition(item);
+        RegisterDefinition(chargeLoop); RegisterDefinition(chargeFull); RegisterDefinition(attackSwing);
+        RegisterDefinition(attackHitLight); RegisterDefinition(attackHitHeavy); RegisterDefinition(knockout);
+        if (chargeSource != null) { chargeSource.playOnAwake = false; chargeSource.loop = true; }
         if (music != null) foreach (var item in music) RegisterDefinition(item);
         if (musicSource != null) { musicSource.playOnAwake = false; musicSource.loop = true; }
         if (source != null) source.volume = volume;
@@ -51,6 +57,7 @@ public class GameAudio : MonoBehaviour
         volume = Mathf.Clamp01(value);
         if (source != null) source.volume = volume;
         if (spatialSources != null) foreach (var voice in spatialSources) if (voice != null) voice.volume = volume;
+        if (chargeSource != null && chargeActive && chargeLoop != null) chargeSource.volume = volume * chargeLoop.Volume;
         if (musicSource != null && musicSource.clip != null) musicSource.volume = volume * currentMusicVolume;
         PlayerPrefs.SetFloat(VolumePreference, volume);
         PlayerPrefs.Save();
@@ -121,6 +128,38 @@ public class GameAudio : MonoBehaviour
         selected.transform.position = position;
         selected.PlayOneShot(definition.Clip, definition.Volume);
     }
+
+    public void BeginCharge()
+    {
+        if (chargeActive) return;
+        chargeActive = true;
+        chargeFullPlayed = false;
+        if (chargeSource == null || chargeLoop == null || chargeLoop.Clip == null) return;
+        chargeSource.clip = chargeLoop.Clip;
+        chargeSource.volume = volume * chargeLoop.Volume;
+        chargeSource.loop = true;
+        chargeSource.Play();
+    }
+
+    public void UpdateCharge(float ratio)
+    {
+        if (!chargeActive || chargeFullPlayed || float.IsNaN(ratio) || ratio < 0.999f) return;
+        chargeFullPlayed = true;
+        Play(chargeFull);
+    }
+
+    public void StopCharge()
+    {
+        chargeActive = false;
+        chargeFullPlayed = false;
+        if (chargeSource != null) chargeSource.Stop();
+    }
+
+    private void OnDisable() => StopCharge();
+
+    public void PlayAttackSwingAt(Vector3 position) => PlaySpatial(attackSwing, position);
+    public void PlayAttackHitAt(Vector3 position, bool heavy) => PlaySpatial(heavy ? attackHitHeavy : attackHitLight, position);
+    public void PlayKnockoutAt(Vector3 position) => PlaySpatial(knockout, position);
 
     public void PlayCoinAt(Vector3 position) => PlaySpatial(coin, position);
     public void PlayObstacleHitAt(Vector3 position) => PlaySpatial(obstacleHit, position);

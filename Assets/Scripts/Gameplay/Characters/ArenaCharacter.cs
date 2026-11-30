@@ -317,6 +317,7 @@ namespace EachOneCoin.Gameplay
 
         public void PlayAttack(Vector3 direction, float range, float angle, float chargeRatio = 1f)
         {
+            if (match != null) match.PlaySwingAt(Id);
             if (attackVisual != null) attackVisual.Play(direction, range, angle, chargeRatio);
             if (batVisual != null) batVisual.Play(direction, chargeRatio);
             // A short squash-stretch at the contact moment sells the effort of the swing.

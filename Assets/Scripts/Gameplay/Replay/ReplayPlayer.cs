@@ -237,7 +237,11 @@ namespace EachOneCoin.Gameplay.Replay
                     match.Characters[evt.actor].PlayAttack(evt.direction, match.Combat.AttackRange, match.Combat.AttackAngle,
                         evt.charge > 0f ? Mathf.Clamp01(evt.charge) : 1f);
                 else if (evt.type == "corpse" && evt.actor >= 0 && evt.actor < 4)
-                    match.SpawnReplayCorpse(evt.actor, new Vector3(evt.value / 100f, 0f, evt.detail / 100f), evt.direction, evt.charge);
+                {
+                    var position = new Vector3(evt.value / 100f, 0f, evt.detail / 100f);
+                    match.PlayKnockoutAt(position);
+                    match.SpawnReplayCorpse(evt.actor, position, evt.direction, evt.charge);
+                }
                 else if (evt.type == "feed" && evt.detail >= 0 && evt.detail <= (int)MatchFeedEventType.PlayerRespawned)
                     match.RaiseNetworkFeedEvent(ToFeed(evt));
             }

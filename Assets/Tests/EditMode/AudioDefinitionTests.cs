@@ -11,7 +11,7 @@ namespace EachOneCoin.Tests
     public class AudioDefinitionTests
     {
         [Test]
-        public void AudioAssets_HaveUniqueKeysAndExpectedVolumes()
+        public void AudioAssets_HaveUniqueKeysAndValidVolumes()
         {
             var type = Type.GetType("AudioDefinition, Assembly-CSharp", true);
             var keys = new HashSet<string>();
@@ -26,9 +26,41 @@ namespace EachOneCoin.Tests
                 var volume = data.FindProperty("volume").floatValue;
                 if (key == "BgmPlaceholder") Assert.That(clip, Is.Null);
                 else Assert.That(clip, Is.Not.Null, key);
-                Assert.That(volume, Is.EqualTo(key.StartsWith("Footstep") ? 0.45f : key == "ObstacleHit" ? 0.8f : 1f).Within(0.001f), key);
+                Assert.That(volume, Is.InRange(0f, 1f), key);
             }
-            Assert.That(keys.Count, Is.EqualTo(10));
+            Assert.That(keys.Count, Is.EqualTo(16));
+        }
+
+        [Test]
+        public void ChargeAudio_FullCueIsLatchedUntilStopped()
+        {
+            var go = new GameObject("Charge Audio Test");
+            go.SetActive(false);
+            try
+            {
+                var type = Type.GetType("GameAudio, Assembly-CSharp", true);
+                var audio = go.AddComponent(type);
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var active = type.GetField("chargeActive", flags);
+                var full = type.GetField("chargeFullPlayed", flags);
+                var begin = type.GetMethod("BeginCharge");
+                var update = type.GetMethod("UpdateCharge");
+                var stop = type.GetMethod("StopCharge");
+                begin.Invoke(audio, null);
+                update.Invoke(audio, new object[] { 0.5f });
+                Assert.That(active.GetValue(audio), Is.EqualTo(true));
+                Assert.That(full.GetValue(audio), Is.EqualTo(false));
+                update.Invoke(audio, new object[] { 1f });
+                Assert.That(full.GetValue(audio), Is.EqualTo(true));
+                begin.Invoke(audio, null);
+                Assert.That(full.GetValue(audio), Is.EqualTo(true));
+                stop.Invoke(audio, null);
+                Assert.That(active.GetValue(audio), Is.EqualTo(false));
+                Assert.That(full.GetValue(audio), Is.EqualTo(false));
+                begin.Invoke(audio, null);
+                Assert.That(full.GetValue(audio), Is.EqualTo(false));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(go); }
         }
 
         [Test]

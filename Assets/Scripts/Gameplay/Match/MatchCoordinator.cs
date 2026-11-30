@@ -160,6 +160,7 @@ namespace EachOneCoin.Gameplay
 
         private void OnDestroy()
         {
+            if (gameAudio != null) gameAudio.StopCharge();
             if (coins != null) coins.MineCoinsSpawned -= OnMineCoinsSpawned;
             Resume();
             if (session != null) session.ClearMatch(Model);
@@ -699,9 +700,11 @@ namespace EachOneCoin.Gameplay
                 touchReleaseAtStart = localInput.TouchAttackReleaseAtPress;
                 attackChargeHeld = 0f;
                 aiming = true;
+                BeginChargeAudio();
             }
             if (!aiming) return;
             attackChargeHeld += Time.deltaTime;
+            UpdateChargeAudio(CombatController.NormalizeCharge(attackChargeHeld, combat.FullChargeSeconds));
             if (aimUsesTouch ? localInput.TryTouchAimDirection(Camera.main, out Vector3 direction) : localInput.TryAimDirection(aimUsesGamepad, Characters[0].transform.position, Camera.main, out direction)) aimDirection = direction;
             if (aimUsesTouch ? !localInput.TouchAttackHeld : !localInput.AttackHeld(aimUsesGamepad))
             {
@@ -718,6 +721,7 @@ namespace EachOneCoin.Gameplay
 
         private void CancelAim()
         {
+            if (aiming) StopChargeAudio();
             aiming = false;
             attackChargeHeld = 0f;
             if (Characters != null && Characters.Length > 0 && Characters[0] != null)
@@ -738,8 +742,12 @@ namespace EachOneCoin.Gameplay
             FeedEventRaised?.Invoke(feedEvent);
             if (feedEvent.Type == MatchFeedEventType.CoinCollected && (IsReplay || (IsNetworkMovementTest && !Mirror.NetworkServer.active)))
                 PlayCoinAt(feedEvent.PrimarySlot);
-            if (IsReplay && feedEvent.Type == MatchFeedEventType.PlayerEliminated && feedEvent.Reason == EliminationReason.Obstacle)
-                PlayObstacleAt(feedEvent.PrimarySlot);
+            if (feedEvent.Type == MatchFeedEventType.PlayerEliminated && feedEvent.Reason == EliminationReason.Obstacle)
+            {
+                if (IsReplay) PlayObstacleAt(feedEvent.PrimarySlot);
+                if ((IsReplay || (IsNetworkMovementTest && !Mirror.NetworkServer.active)) && TrySoundPosition(feedEvent.PrimarySlot, out var position))
+                    PlayKnockoutAt(position);
+            }
         }
 
         public string GetParticipantDisplayName(int id)
@@ -826,6 +834,13 @@ namespace EachOneCoin.Gameplay
             }
         }
 
+        public void BeginChargeAudio() { if (gameAudio != null) gameAudio.BeginCharge(); }
+        public void UpdateChargeAudio(float ratio) { if (gameAudio != null) gameAudio.UpdateCharge(ratio); }
+        public void StopChargeAudio() { if (gameAudio != null) gameAudio.StopCharge(); }
+        public void PlaySwingAt(int id) { if (TrySoundPosition(id, out var position)) gameAudio.PlayAttackSwingAt(position); }
+        public void PlayKnockoutAt(Vector3 position) { if (gameAudio != null) gameAudio.PlayKnockoutAt(position); }
+        private void PlayAttackHitAt(int id, float charge) { if (TrySoundPosition(id, out var position)) gameAudio.PlayAttackHitAt(position, CombatController.IsFullCharge(charge)); }
+
         public void PlayFootstep() { if (gameAudio != null) gameAudio.PlayFootstep(); }
         public void PlayFootstepAt(int id) { if (TrySoundPosition(id, out var position)) gameAudio.PlayFootstepAt(position); }
         private void PlayCoinAt(int id) { if (TrySoundPosition(id, out var position)) gameAudio.PlayCoinAt(position); }
@@ -847,6 +862,7 @@ namespace EachOneCoin.Gameplay
                 NetworkController.BroadcastDamage(id, true);
             if (Model.Participants[id].Status == ParticipantStatus.Lost)
             {
+                if (TrySoundPosition(id, out var position)) PlayKnockoutAt(position);
                 if (Characters != null && id >= 0 && id < Characters.Length && Characters[id] != null)
                     Characters[id].SetActiveState(false);
                 if (IsFeedAuthority)
@@ -887,6 +903,7 @@ namespace EachOneCoin.Gameplay
         {
             if (IsReplay || characterCorpsePrefab == null || Characters == null || id < 0 || id >= Characters.Length || Characters[id] == null) return;
             Vector3 position = Grid != null ? Grid.CellToWorld(cell) : Characters[id].transform.position;
+            PlayKnockoutAt(position);
             CreateCorpse(id, position, direction, distance, () => OnCorpseHitObstacle(id, reason));
             if (IsNetworkMovementTest && Mirror.NetworkServer.active && NetworkController != null)
                 NetworkController.BroadcastCorpse(id, position, direction, distance, (byte)reason);
@@ -985,6 +1002,7 @@ namespace EachOneCoin.Gameplay
 
         public void NotifyAttackLanded(int attackerId, int targetId, float charge, bool knockedOut)
         {
+            PlayAttackHitAt(targetId, charge);
             // The victim never sees a crit number for the hit that knocked them out.
             if (!knockedOut || !IsLocalViewSlot(targetId)) AttackLanded?.Invoke(attackerId, targetId, charge);
             if (IsNetworkMovementTest && Mirror.NetworkServer.active && NetworkController != null)
@@ -994,6 +1012,7 @@ namespace EachOneCoin.Gameplay
         // Client entry point for an authoritative swing that landed somewhere else.
         public void RaiseAttackLanded(int attackerId, int targetId, float charge)
         {
+            PlayAttackHitAt(targetId, charge);
             AttackLanded?.Invoke(attackerId, targetId, charge);
         }
 
