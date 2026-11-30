@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 [RequireComponent(typeof(AudioSource))]
@@ -8,15 +9,12 @@ public class GameAudio : MonoBehaviour
     [SerializeField, Min(0f)] private float spatialMinDistance = 10f;
     [SerializeField, Min(0.01f)] private float spatialMaxDistance = 30f;
     [SerializeField, Range(0f, 1f)] private float volume = 0.7f;
-    [SerializeField] private AudioClip confirmClip;
-    [SerializeField] private AudioClip coinClip;
-    [SerializeField] private AudioClip winClip;
-    [SerializeField] private AudioClip loseClip;
-    [SerializeField] private AudioClip countdownClip;
-    [SerializeField] private AudioClip[] footstepClips;
-    [SerializeField, Range(0f, 1f)] private float footstepVolume = 0.45f;
-    [SerializeField] private AudioClip obstacleHitClip;
-    [SerializeField, Range(0f, 1f)] private float obstacleHitVolume = 0.8f;
+    [SerializeField] private AudioDefinition confirm, coin, win, lose, countdown, obstacleHit;
+    [SerializeField] private AudioDefinition[] footsteps;
+    [SerializeField] private AudioSource musicSource;
+    [SerializeField] private AudioDefinition[] music;
+    private readonly Dictionary<string, AudioDefinition> definitions = new Dictionary<string, AudioDefinition>();
+    private float currentMusicVolume = 1f;
 
     private const string VolumePreference = "GameAudio.Volume";
     private int nextSpatialSource;
@@ -27,6 +25,11 @@ public class GameAudio : MonoBehaviour
     {
         if (source == null) source = GetComponent<AudioSource>();
         volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumePreference, volume));
+        RegisterDefinition(confirm); RegisterDefinition(coin); RegisterDefinition(win);
+        RegisterDefinition(lose); RegisterDefinition(countdown); RegisterDefinition(obstacleHit);
+        if (footsteps != null) foreach (var item in footsteps) RegisterDefinition(item);
+        if (music != null) foreach (var item in music) RegisterDefinition(item);
+        if (musicSource != null) { musicSource.playOnAwake = false; musicSource.loop = true; }
         if (source != null) source.volume = volume;
         if (spatialSources != null)
         {
@@ -48,19 +51,56 @@ public class GameAudio : MonoBehaviour
         volume = Mathf.Clamp01(value);
         if (source != null) source.volume = volume;
         if (spatialSources != null) foreach (var voice in spatialSources) if (voice != null) voice.volume = volume;
+        if (musicSource != null && musicSource.clip != null) musicSource.volume = volume * currentMusicVolume;
         PlayerPrefs.SetFloat(VolumePreference, volume);
         PlayerPrefs.Save();
     }
 
-    private void Play(AudioClip clip, float scale = 1f)
+    private void RegisterDefinition(AudioDefinition definition)
     {
-        if (source != null && clip != null) source.PlayOneShot(clip, scale);
+        if (definition == null) return;
+        if (string.IsNullOrWhiteSpace(definition.Key)) { Debug.LogWarning($"Audio definition '{definition.name}' has an empty key.", definition); return; }
+        if (definitions.TryGetValue(definition.Key, out var existing))
+        {
+            if (existing != definition) Debug.LogWarning($"Duplicate audio key '{definition.Key}'.", definition);
+            return;
+        }
+        definitions.Add(definition.Key, definition);
     }
 
-    private void PlaySpatial(AudioClip clip, Vector3 position, float scale)
+    public bool PlaySound(string key)
     {
-        if (clip == null) return;
-        if (spatialSources == null || spatialSources.Length == 0) { Play(clip, scale); return; }
+        if (string.IsNullOrEmpty(key) || !definitions.TryGetValue(key, out var definition) ||
+            definition.Clip == null || source == null) return false;
+        Play(definition);
+        return true;
+    }
+
+    public bool PlayMusic(string key)
+    {
+        if (musicSource == null || string.IsNullOrEmpty(key) || music == null) return false;
+        AudioDefinition definition = null;
+        foreach (var item in music) if (item != null && item.Key == key) { definition = item; break; }
+        if (definition == null || definition.Clip == null) return false;
+        currentMusicVolume = definition.Volume;
+        musicSource.clip = definition.Clip;
+        musicSource.volume = volume * currentMusicVolume;
+        musicSource.loop = true;
+        musicSource.Play();
+        return true;
+    }
+
+    public void StopMusic() { if (musicSource != null) musicSource.Stop(); }
+
+    private void Play(AudioDefinition definition)
+    {
+        if (source != null && definition != null && definition.Clip != null) source.PlayOneShot(definition.Clip, definition.Volume);
+    }
+
+    private void PlaySpatial(AudioDefinition definition, Vector3 position)
+    {
+        if (definition == null || definition.Clip == null) return;
+        if (spatialSources == null || spatialSources.Length == 0) { Play(definition); return; }
         AudioSource selected = null;
         for (int i = 0; i < spatialSources.Length; i++)
         {
@@ -79,15 +119,15 @@ public class GameAudio : MonoBehaviour
             selected.Stop();
         }
         selected.transform.position = position;
-        selected.PlayOneShot(clip, scale);
+        selected.PlayOneShot(definition.Clip, definition.Volume);
     }
 
-    public void PlayCoinAt(Vector3 position) => PlaySpatial(coinClip, position, 1f);
-    public void PlayObstacleHitAt(Vector3 position) => PlaySpatial(obstacleHitClip, position, obstacleHitVolume);
+    public void PlayCoinAt(Vector3 position) => PlaySpatial(coin, position);
+    public void PlayObstacleHitAt(Vector3 position) => PlaySpatial(obstacleHit, position);
     public void PlayFootstepAt(Vector3 position)
     {
-        if (footstepClips == null || footstepClips.Length == 0) return;
-        PlaySpatial(footstepClips[Random.Range(0, footstepClips.Length)], position, footstepVolume);
+        if (footsteps == null || footsteps.Length == 0) return;
+        PlaySpatial(footsteps[Random.Range(0, footsteps.Length)], position);
     }
 
     public event System.Action<int, int> SoundPlayed;
@@ -96,15 +136,15 @@ public class GameAudio : MonoBehaviour
     {
         switch (sound)
         {
-            case 0: Play(confirmClip); break;
-            case 1: Play(coinClip); break;
-            case 2: Play(winClip); break;
-            case 3: Play(loseClip); break;
-            case 4: Play(countdownClip); break;
-            case 5: Play(obstacleHitClip, obstacleHitVolume); break;
+            case 0: Play(confirm); break;
+            case 1: Play(coin); break;
+            case 2: Play(win); break;
+            case 3: Play(lose); break;
+            case 4: Play(countdown); break;
+            case 5: Play(obstacleHit); break;
             case 6:
-                if (footstepClips != null && variant >= 0 && variant < footstepClips.Length)
-                    Play(footstepClips[variant], footstepVolume);
+                if (footsteps != null && variant >= 0 && variant < footsteps.Length)
+                    Play(footsteps[variant]);
                 break;
         }
     }
@@ -149,38 +189,38 @@ public class GameAudio : MonoBehaviour
             if (voice != null) { if (paused) voice.Pause(); else voice.UnPause(); }
     }
 
-    private void PlayRecorded(AudioClip clip, int sound, int variant = 0, float scale = 1f)
+    private void PlayRecorded(AudioDefinition definition, int sound, int variant = 0)
     {
-        if (source == null || clip == null) return;
-        Play(clip, scale);
+        if (source == null || definition == null || definition.Clip == null) return;
+        Play(definition);
         SoundPlayed?.Invoke(sound, variant);
     }
 
-    public void PlayConfirm() => PlayRecorded(confirmClip, 0);
-    public void PlayCoin() => PlayRecorded(coinClip, 1);
-    public void PlayWin() => PlayRecorded(winClip, 2);
-    public void PlayLose() => PlayRecorded(loseClip, 3);
-    public void PlayCountdown() => PlayRecorded(countdownClip, 4);
-    public void PlayObstacleHit() => PlayRecorded(obstacleHitClip, 5, 0, obstacleHitVolume);
+    public void PlayConfirm() => PlayRecorded(confirm, 0);
+    public void PlayCoin() => PlayRecorded(coin, 1);
+    public void PlayWin() => PlayRecorded(win, 2);
+    public void PlayLose() => PlayRecorded(lose, 3);
+    public void PlayCountdown() => PlayRecorded(countdown, 4);
+    public void PlayObstacleHit() => PlayRecorded(obstacleHit, 5);
 
     public void PlayFootstep()
     {
-        if (footstepClips == null || footstepClips.Length == 0) return;
-        int index = Random.Range(0, footstepClips.Length);
-        PlayRecorded(footstepClips[index], 6, index, footstepVolume);
+        if (footsteps == null || footsteps.Length == 0) return;
+        int index = Random.Range(0, footsteps.Length);
+        PlayRecorded(footsteps[index], 6, index);
     }
 
     public void PlayRestart()
     {
-        if (confirmClip == null) return;
+        if (confirm == null || confirm.Clip == null) return;
         var holder = new GameObject("Restart Sound");
         DontDestroyOnLoad(holder);
         var restartSource = holder.AddComponent<AudioSource>();
         restartSource.playOnAwake = false;
         restartSource.spatialBlend = 0f;
-        restartSource.volume = volume;
-        restartSource.clip = confirmClip;
+        restartSource.volume = volume * confirm.Volume;
+        restartSource.clip = confirm.Clip;
         restartSource.Play();
-        Destroy(holder, confirmClip.length + 0.1f);
+        Destroy(holder, confirm.Clip.length + 0.1f);
     }
 }
