@@ -14,4 +14,4 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   key: Footstep2
   clip: {fileID: 8300000, guid: 4f7837ae7ab1591409bd57cd74524318, type: 3}
-  volume: 0.45
+  volume: 0.1

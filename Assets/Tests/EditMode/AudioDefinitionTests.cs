@@ -31,6 +31,18 @@ namespace EachOneCoin.Tests
             Assert.That(keys.Count, Is.EqualTo(10));
         }
 
+        [Test]
+        public void CharacterCamera_ListenerIsAtCharacterOrigin()
+        {
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Characters/ArenaCharacter.prefab");
+            var camera = prefab.GetComponentInChildren<Camera>(true);
+            Assert.That(camera.GetComponent<AudioListener>(), Is.Null);
+            var listener = camera.GetComponentInChildren<AudioListener>(true);
+            Assert.That(listener, Is.Not.Null);
+            Assert.That(Vector3.Distance(listener.transform.position, prefab.transform.position), Is.LessThan(0.001f));
+            Assert.That(listener.transform.parent, Is.EqualTo(camera.transform));
+        }
+
         [TestCase("Assets/Scenes/BootScene.unity", false)]
         [TestCase("Assets/Scenes/ArenaScene.unity", true)]
         public void Scene_HasAudioDefinitionsAndSeparateBgmSource(string path, bool hasObstacle)

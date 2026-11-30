@@ -117,7 +117,8 @@ namespace EachOneCoin.Tests
                     var voice = voices.GetArrayElementAtIndex(i).objectReferenceValue as AudioSource;
                     Assert.That(voice, Is.Not.Null);
                     Assert.That(voice.spatialBlend, Is.EqualTo(1f));
-                    Assert.That(voice.minDistance, Is.EqualTo(10f));
+                    Assert.That(voice.minDistance, Is.EqualTo(1.5f));
+                    Assert.That(voice.rolloffMode, Is.EqualTo(AudioRolloffMode.Logarithmic));
                     Assert.That(voice.maxDistance, Is.EqualTo(30f));
                     Assert.That(voice.playOnAwake, Is.False);
                 }
