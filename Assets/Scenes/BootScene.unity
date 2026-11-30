@@ -2676,6 +2676,13 @@ MonoBehaviour:
   - {fileID: 11400000, guid: a955cf9145652344eb9f0fb4741ab3a8, type: 2}
   - {fileID: 11400000, guid: b19ef54b4bf6dfe47a1d079662ee2963, type: 2}
   - {fileID: 11400000, guid: 6231d01145d1fa7488a3526a19a7922d, type: 2}
+  chargeLoop: {fileID: 0}
+  chargeFull: {fileID: 0}
+  attackSwing: {fileID: 0}
+  attackHitLight: {fileID: 0}
+  attackHitHeavy: {fileID: 0}
+  knockout: {fileID: 0}
+  chargeSource: {fileID: 0}
   musicSource: {fileID: 1363664444}
   music:
   - {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}

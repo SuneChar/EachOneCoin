@@ -6,8 +6,8 @@ namespace EachOneCoin.Editor
 {
     public sealed class ArenaMapEditorWindow : EditorWindow
     {
-        private enum PaintMode { Terrain, Spawn, Mine, Static, Moving, Spike, EraseObject, StaticHazard }
-        private static readonly string[] PaintModeLabels = { "地形", "出生点", "矿点", "静态墙", "移动障碍", "尖刺陷阱", "擦除障碍", "静止危险障碍" };
+        private enum PaintMode { Terrain, Spawn, Mine, Moving, Spike, EraseObject, StaticHazard }
+        private static readonly string[] PaintModeLabels = { "地形", "出生点", "矿点", "移动障碍", "尖刺陷阱", "擦除障碍", "静止危险障碍" };
         private static readonly string[] RampLabels = { "↑", "→", "↓", "←" };
         private static readonly string[] TerrainLabels = { "普通地面", "空洞", "减速地面", "墙", "斜坡", "台阶" };
         private ArenaMapDefinition map;
@@ -39,6 +39,7 @@ namespace EachOneCoin.Editor
             Undo.undoRedoPerformed += InvalidateValidation;
             Undo.postprocessModifications += OnPostprocessModifications;
             EditorApplication.projectChanged += InvalidateValidation;
+            InvalidateValidation();
         }
 
         private void OnDisable()
@@ -117,6 +118,7 @@ namespace EachOneCoin.Editor
             }
             if (validationError != null) EditorGUILayout.HelpBox(validationError, MessageType.Error);
             else EditorGUILayout.HelpBox("地图基础校验通过。", MessageType.Info);
+            DrawLegend();
             DrawGrid();
         }
 
@@ -176,6 +178,37 @@ namespace EachOneCoin.Editor
             validationDirty = true;
         }
 
+        private static readonly Color LegacyWallMarkColor = new Color(0.3f, 0.3f, 0.34f);
+        private static readonly Color HazardMarkColor = new Color(0.7f, 0.16f, 0.12f);
+
+        private static void DrawLegendSwatch(Color color, string label)
+        {
+            Rect swatch = GUILayoutUtility.GetRect(14f, 14f, GUILayout.Width(14f), GUILayout.Height(14f));
+            if (Event.current.type == EventType.Repaint) EditorGUI.DrawRect(swatch, color);
+            GUILayout.Label(label, EditorStyles.miniLabel, GUILayout.Width(58f));
+        }
+
+        private static void DrawLegend()
+        {
+            EditorGUILayout.LabelField("地图图例", EditorStyles.boldLabel);
+            EditorGUILayout.BeginHorizontal();
+            DrawLegendSwatch(ColorFor(ArenaTerrain.Ground), "普通地面");
+            DrawLegendSwatch(ColorFor(ArenaTerrain.Hole), "空洞");
+            DrawLegendSwatch(ColorFor(ArenaTerrain.Slow), "减速地面");
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.BeginHorizontal();
+            DrawLegendSwatch(ColorFor(ArenaTerrain.Wall), "墙（无伤）");
+            DrawLegendSwatch(ColorFor(ArenaTerrain.Ramp), "斜坡");
+            DrawLegendSwatch(ColorFor(ArenaTerrain.Step), "台阶");
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.BeginHorizontal();
+            DrawLegendSwatch(LegacyWallMarkColor, "W 旧墙");
+            DrawLegendSwatch(HazardMarkColor, "H 危险障碍");
+            EditorGUILayout.EndHorizontal();
+            EditorGUILayout.LabelField("P1–P4 出生点   M1–M4 金矿   D 移动障碍   T 尖刺陷阱", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("箭头：斜坡上升方向；数字：非零地形高度等级。", EditorStyles.miniLabel);
+        }
+
         private void DrawGrid()
         {
             if (map.Cells == null || map.Width <= 0 || map.Height <= 0 || (long)map.Width * map.Height != map.Cells.Length) return;
@@ -204,6 +237,8 @@ namespace EachOneCoin.Editor
                     EditorGUI.DrawRect(rect, ColorFor(cell.terrain));
                     int key = x * map.Height + y;
                     string content = marks.TryGetValue(key, out string label) ? label : cell.terrain == ArenaTerrain.Ramp ? RampLabels[Mathf.Clamp(cell.direction, 0, 3)] : cell.height != 0 ? cell.height.ToString() : "";
+                    if (content == "W" || content == "H")
+                        EditorGUI.DrawRect(new Rect(rect.x + 3f, rect.y + 3f, rect.width - 6f, rect.height - 6f), content == "H" ? HazardMarkColor : LegacyWallMarkColor);
                     if (content.Length > 0) GUI.Label(rect, content, cellLabelStyle);
                 }
             }
@@ -232,7 +267,10 @@ namespace EachOneCoin.Editor
             if (map.Objects != null) foreach (var item in map.Objects)
             {
                 var cell = ArenaMapTopology.WorldToCell(map, item.position);
-                Put(new Vector2Int(cell.X, cell.Y), item.group == ArenaMapObjectGroup.Static ? "W" : item.group == ArenaMapObjectGroup.Moving ? "D" : "T");
+                string label = item.group == ArenaMapObjectGroup.Static
+                    ? item.prefab != null && item.prefab.GetComponent<LethalObstacle>() != null ? "H" : "W"
+                    : item.group == ArenaMapObjectGroup.Moving ? "D" : "T";
+                Put(new Vector2Int(cell.X, cell.Y), label);
             }
             if (map.Mines != null) for (int i = 0; i < map.Mines.Length; i++) Put(map.Mines[i], "M" + (i + 1));
             if (map.Spawns != null) for (int i = 0; i < map.Spawns.Length; i++) Put(map.Spawns[i], "P" + (i + 1));
@@ -280,8 +318,8 @@ namespace EachOneCoin.Editor
                 if (paintMode == PaintMode.Moving && map.Objects[existing].group == ArenaMapObjectGroup.Moving) { selectedMovingIndex = existing; selectedMovingId = map.Objects[existing].id; }
                 return;
             }
-            int group = paintMode == PaintMode.Static || paintMode == PaintMode.StaticHazard ? 0 : paintMode == PaintMode.Moving ? 1 : 2;
-            string prefabName = paintMode == PaintMode.StaticHazard ? "StaticHazard" : group == 0 ? "StaticObstacle" : group == 1 ? "MovingObstacle" : "SpikeTrap";
+            int group = paintMode == PaintMode.StaticHazard ? 0 : paintMode == PaintMode.Moving ? 1 : 2;
+            string prefabName = paintMode == PaintMode.StaticHazard ? "StaticHazard" : group == 1 ? "MovingObstacle" : "SpikeTrap";
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Gameplay/Obstacles/" + prefabName + ".prefab");
             if (prefab == null) { Debug.LogWarning("缺少障碍物 Prefab：" + prefabName); return; }
             objects.InsertArrayElementAtIndex(objects.arraySize);

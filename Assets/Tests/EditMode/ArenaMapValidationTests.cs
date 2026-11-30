@@ -321,6 +321,70 @@ public class ArenaMapValidationTests
     }
 
     [Test]
+    public void EditorLegend_DistinguishesLegacyWallAndStaticHazard_AndCanEraseBoth()
+    {
+        var type = Type.GetType("EachOneCoin.Editor.ArenaMapEditorWindow, Assembly-CSharp-Editor", true);
+        var window = ScriptableObject.CreateInstance(type);
+        try
+        {
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+            type.GetField("map", flags).SetValue(window, map);
+            var objects = serialized.FindProperty("objects");
+            objects.arraySize = 1;
+            var wall = objects.GetArrayElementAtIndex(0);
+            wall.FindPropertyRelative("id").stringValue = "legacy-wall";
+            wall.FindPropertyRelative("group").enumValueIndex = 0;
+            wall.FindPropertyRelative("prefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Gameplay/Obstacles/StaticObstacle.prefab");
+            wall.FindPropertyRelative("position").vector3Value = new Vector3(-6f, 0.5f, -6f);
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            var mode = type.GetField("paintMode", flags);
+            var paint = type.GetMethod("PaintCell", flags);
+            mode.SetValue(window, Enum.Parse(mode.FieldType, "StaticHazard"));
+            paint.Invoke(window, new object[] { 5, 4 });
+            Assert.That(IsValid(out var error), Is.True, error);
+            var labels = (System.Collections.Generic.Dictionary<int, string>)type.GetMethod("BuildCellLabels", flags).Invoke(window, null);
+            Assert.That(labels[4 * 21 + 4], Is.EqualTo("W"));
+            Assert.That(labels[5 * 21 + 4], Is.EqualTo("H"));
+            mode.SetValue(window, Enum.Parse(mode.FieldType, "EraseObject"));
+            paint.Invoke(window, new object[] { 4, 4 });
+            paint.Invoke(window, new object[] { 5, 4 });
+            serialized.Update();
+            Assert.That(serialized.FindProperty("objects").arraySize, Is.Zero);
+        }
+        finally { Undo.ClearUndo(map); UnityEngine.Object.DestroyImmediate(window); }
+    }
+
+    [Test]
+    public void EditorModes_RemoveStaticWallBrush_AndPreserveTerrainEnumMapping()
+    {
+        var type = Type.GetType("EachOneCoin.Editor.ArenaMapEditorWindow, Assembly-CSharp-Editor", true);
+        const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
+        var labels = (string[])type.GetField("PaintModeLabels", flags).GetValue(null);
+        var mode = type.GetNestedType("PaintMode", BindingFlags.NonPublic);
+        Assert.That(labels.Length, Is.EqualTo(Enum.GetValues(mode).Length));
+        Assert.That(labels, Does.Not.Contain("静态墙"));
+        Assert.That(labels, Does.Contain("静止危险障碍"));
+        var terrainLabels = (string[])type.GetField("TerrainLabels", flags).GetValue(null);
+        var terrain = Type.GetType("EachOneCoin.Gameplay.ArenaTerrain, Assembly-CSharp", true);
+        Assert.That(terrainLabels.Length, Is.EqualTo(Enum.GetValues(terrain).Length));
+        Assert.That(terrainLabels[Convert.ToInt32(Enum.Parse(terrain, "Wall"))], Is.EqualTo("墙"));
+        Assert.That(terrainLabels[Convert.ToInt32(Enum.Parse(terrain, "Ramp"))], Is.EqualTo("斜坡"));
+        Assert.That(terrainLabels[Convert.ToInt32(Enum.Parse(terrain, "Step"))], Is.EqualTo("台阶"));
+    }
+
+    [Test]
+    public void ShippedMaps_LegacyWallDataRemainsValid()
+    {
+        foreach (string path in new[] { "Assets/Data/Maps/DefaultArenaMap.asset", "Assets/Data/Maps/ArenaMap2.asset" })
+        {
+            var shipped = AssetDatabase.LoadAssetAtPath<ScriptableObject>(path);
+            Assert.That(shipped, Is.Not.Null, path);
+            object[] args = { shipped, null };
+            Assert.That(validate.Invoke(null, args), Is.True, path + ": " + args[1]);
+        }
+    }
+
+    [Test]
     public void MismatchedCellCount_IsRejected()
     {
         serialized.FindProperty("width").intValue = 22;
