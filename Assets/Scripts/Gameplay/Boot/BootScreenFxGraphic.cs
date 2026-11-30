@@ -47,14 +47,30 @@ namespace EachOneCoin.Gameplay.Boot
         };
         private static readonly Color32 GoldOuter = new Color32(232, 166, 34, 255);
         private static readonly Color32 GoldInner = new Color32(250, 217, 112, 255);
+        private static readonly Color32[] CodexFoldPalette =
+        {
+            new Color32(28, 94, 227, 255),
+            GoldInner,
+            new Color32(68, 133, 255, 255),
+            GoldOuter
+        };
+        private static readonly Color32[] WardrobeFoldPalette = { GoldOuter };
 
         private readonly List<ClickBurst> _bursts = new List<ClickBurst>(12);
         private readonly List<Shockwave> _shockwaves = new List<Shockwave>(4);
+        private Canvas _cachedCanvas;
 
         protected override void Awake()
         {
             base.Awake();
             raycastTarget = false;
+            _cachedCanvas = GetComponentInParent<Canvas>();
+        }
+
+        protected override void OnTransformParentChanged()
+        {
+            base.OnTransformParentChanged();
+            _cachedCanvas = GetComponentInParent<Canvas>();
         }
 
         public void SpawnEmptyPaperClickBurst(Vector2 screenPosition)
@@ -69,14 +85,18 @@ namespace EachOneCoin.Gameplay.Boot
             if (!TryScreenToLocal(screenPosition, out Vector2 local)) return;
             if (isCodex)
             {
-                Color32[] pal = { new Color32(28, 94, 227, 255), GoldInner, new Color32(68, 133, 255, 255), GoldOuter };
-                SpawnBurstInternal(local, pal, 6, 42f, false, new Color32(28, 94, 227, 185), false);
+                SpawnBurstInternal(local, CodexFoldPalette, 6, 42f, false, new Color32(28, 94, 227, 185), false);
             }
             else
             {
-                Color32[] pal = { GoldOuter };
-                SpawnBurstInternal(local, pal, 5, 42f, false, new Color32(236, 160, 20, 195), true);
+                SpawnBurstInternal(local, WardrobeFoldPalette, 5, 42f, false, new Color32(236, 160, 20, 195), true);
             }
+        }
+
+        public void SpawnMenuClickRing(Vector2 screenPosition, Color32 ringColor)
+        {
+            if (!TryScreenToLocal(screenPosition, out Vector2 local)) return;
+            SpawnBurstInternal(local, FactionPalette, 0, 44f, false, ringColor, false);
         }
 
         public void SpawnStartGoldShockwave(Vector2 screenPosition)
@@ -98,7 +118,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void SpawnBurstInternal(Vector2 local, Color32[] palette, int count, float maxR, bool dashed, Color32 ringColor, bool stars)
         {
-            var shards = new Shard[count];
+            var shards = count > 0 ? new Shard[count] : System.Array.Empty<Shard>();
             for (int i = 0; i < count; i++)
             {
                 float ang = (Mathf.PI * 2f * i) / Mathf.Max(1, count) + Random.Range(-0.3f, 0.3f);
@@ -131,8 +151,8 @@ namespace EachOneCoin.Gameplay.Boot
 
         private bool TryScreenToLocal(Vector2 screenPos, out Vector2 local)
         {
-            var canvas = GetComponentInParent<Canvas>();
-            Camera cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            if (_cachedCanvas == null) _cachedCanvas = GetComponentInParent<Canvas>();
+            Camera cam = _cachedCanvas != null && _cachedCanvas.renderMode != RenderMode.ScreenSpaceOverlay ? _cachedCanvas.worldCamera : null;
             return RectTransformUtility.ScreenPointToLocalPointInRectangle(rectTransform, screenPos, cam, out local);
         }
 
@@ -140,6 +160,7 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (_bursts.Count == 0 && _shockwaves.Count == 0) return;
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
+            float dragX = Mathf.Exp(-1.7148f * dt);
 
             for (int i = _shockwaves.Count - 1; i >= 0; i--)
             {
@@ -165,7 +186,7 @@ namespace EachOneCoin.Gameplay.Boot
                     var sh = b.Shards[s];
                     sh.Pos += sh.Vel * dt;
                     sh.Vel.y -= 130f * dt;
-                    sh.Vel.x *= Mathf.Pow(0.18f, dt);
+                    sh.Vel.x *= dragX;
                     sh.Rot += sh.VRot * dt;
                     b.Shards[s] = sh;
                 }
@@ -194,7 +215,8 @@ namespace EachOneCoin.Gameplay.Boot
             {
                 var b = _bursts[i];
                 float u = 1f - b.Life / b.MaxLife;
-                float r = b.Radius + (b.MaxRadius - b.Radius) * (1f - Mathf.Pow(1f - u, 2.2f));
+                float invU = 1f - u;
+                float r = b.Radius + (b.MaxRadius - b.Radius) * (1f - invU * invU);
                 AddRing(vh, b.Origin, r, 1.2f, 36, b.Dashed, WithAlpha(b.RingColor, (1f - u) * 0.8f));
 
                 for (int s = 0; s < b.Shards.Length; s++)

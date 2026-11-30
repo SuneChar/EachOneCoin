@@ -54,6 +54,8 @@ namespace EachOneCoin.Gameplay.Boot
         private float _swatchReveal;
         private float _replayTicksAlpha;
         private float _settingsDialAngle;
+        private float _settingsActive;
+        private float _rewindOffsetDeg;
         private float _exitFade;
         private float _soloBadgeAlpha = 1f;
         private float _pulseTime;
@@ -64,6 +66,18 @@ namespace EachOneCoin.Gameplay.Boot
         private float _rotInner = 14f;
         private float _rotMid = -26f;
         private int _pulseCursor;
+        private int _lastDirtyFrame = -1;
+
+        private void MarkVerticesDirtyOnce()
+        {
+            if (Application.isPlaying)
+            {
+                int frame = Time.frameCount;
+                if (_lastDirtyFrame == frame) return;
+                _lastDirtyFrame = frame;
+            }
+            SetVerticesDirty();
+        }
 
 #if UNITY_EDITOR
         protected override void Reset()
@@ -115,7 +129,7 @@ namespace EachOneCoin.Gameplay.Boot
                 _nodeCount = 0;
             }
 
-            SetVerticesDirty();
+            MarkVerticesDirtyOnce();
         }
 
         public void SetDisplayContext(float soloBadgeAlpha, float pulseTime, Vector2 parallaxMid, Vector2 parallaxOut)
@@ -124,7 +138,14 @@ namespace EachOneCoin.Gameplay.Boot
             _pulseTime = pulseTime;
             _parallaxMid = parallaxMid;
             _parallaxOut = parallaxOut;
-            SetVerticesDirty();
+            MarkVerticesDirtyOnce();
+        }
+
+        public void SetExtendedVisualState(float settingsActive, float rewindOffsetDeg)
+        {
+            _settingsActive = Mathf.Clamp01(settingsActive);
+            _rewindOffsetDeg = rewindOffsetDeg;
+            MarkVerticesDirtyOnce();
         }
 
         public void SpawnRadarPulse()
@@ -140,7 +161,7 @@ namespace EachOneCoin.Gameplay.Boot
                 CobaltBlue = true
             };
             _pulseCursor = (_pulseCursor + 1) % MaxPulses;
-            SetVerticesDirty();
+            MarkVerticesDirtyOnce();
         }
 
         public void SpawnGoldRipple()
@@ -156,7 +177,7 @@ namespace EachOneCoin.Gameplay.Boot
                 CobaltBlue = false
             };
             _pulseCursor = (_pulseCursor + 1) % MaxPulses;
-            SetVerticesDirty();
+            MarkVerticesDirtyOnce();
         }
 
         private void Update()
@@ -201,7 +222,7 @@ namespace EachOneCoin.Gameplay.Boot
 
             if (dirty)
             {
-                SetVerticesDirty();
+                MarkVerticesDirtyOnce();
             }
         }
 
@@ -278,16 +299,20 @@ namespace EachOneCoin.Gameplay.Boot
             Color32 inkSoft = WithAlpha(InkColor, 0.26f * globalDim);
 
             // 内轨 r=98：实弧 + 虚弧（加深加粗）
-            AddArcStroke(vh, midCenter, r1, _rotInner, _rotInner + 212f, 1.55f, 34, inkStrong);
-            AddDashedArc(vh, midCenter, r1, _rotInner + 226f, _rotInner + 345f, 3.6f, 5.0f, 1.25f, inkSoft);
+            float innerRot = _rotInner + _rewindOffsetDeg;
+            float midRot = _rotMid + _rewindOffsetDeg;
+            AddArcStroke(vh, midCenter, r1, innerRot, innerRot + 212f, 1.55f, 34, inkStrong);
+            AddDashedArc(vh, midCenter, r1, innerRot + 226f, innerRot + 345f, 3.6f, 5.0f, 1.25f, inkSoft);
 
             // 中轨 r=130：双段非对称实弧
-            AddArcStroke(vh, midCenter, r2, _rotMid, _rotMid + 166f, 1.45f, 30, inkMid);
-            AddArcStroke(vh, midCenter, r2, _rotMid + 202f, _rotMid + 310f, 1.30f, 20, inkSoft);
+            AddArcStroke(vh, midCenter, r2, midRot, midRot + 166f, 1.45f, 30, inkMid);
+            AddArcStroke(vh, midCenter, r2, midRot + 202f, midRot + 310f, 1.30f, 20, inkSoft);
 
-            // 外轨 r=162：主机械刻度弧 + 反向虚线弧
-            float dialDeg = _settingsDialAngle;
-            AddArcStroke(vh, outCenter, r3, dialDeg - 37f, dialDeg + 130f, 1.45f, 36, inkMid);
+            // 外轨 r=162：主机械刻度弧（悬停设置时加粗加深）+ 反向虚线弧
+            float dialDeg = _settingsDialAngle + _rewindOffsetDeg;
+            float outerAlpha = Mathf.Lerp(0.36f, 0.72f, _settingsActive) * globalDim;
+            float outerWidth = Mathf.Lerp(1.45f, 2.20f, _settingsActive);
+            AddArcStroke(vh, outCenter, r3, dialDeg - 37f, dialDeg + 130f, outerWidth, 36, WithAlpha(InkColor, outerAlpha));
             AddDashedArc(vh, outCenter, r3, dialDeg + 162f, dialDeg + 292f, 4.0f, 6.0f, 1.25f, inkSoft);
 
             // 两条轨道切线引出标（左下菱形端 + 左上空心环端）
@@ -297,23 +322,49 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void DrawOuterMechanicalScale(VertexHelper vh, Vector2 center, float globalDim)
         {
-            // 外圈 19 格机械刻度弧
+            // 外圈 19 格机械刻度弧（悬停设置/点击棘轮时主刻度朱红高亮伸长 + 外缘游标指针显影）
             const int tickCount = 19;
             float r3 = 162f * _orbitScale;
-            float startDeg = _settingsDialAngle - 31.5f;
+            float startDeg = _settingsDialAngle + _rewindOffsetDeg - 31.5f;
             float spanDeg = 115.2f;
+            float sAct = _settingsActive;
 
-            Color32 majorCol = WithAlpha(InkColor, 0.52f * globalDim);
-            Color32 minorCol = WithAlpha(InkColor, 0.30f * globalDim);
+            Color32 majorBase = WithAlpha(InkColor, 0.52f * globalDim);
+            Color32 majorHot = WithAlpha(RedColor, 0.94f * globalDim);
+            Color32 majorCol = Color32.Lerp(majorBase, majorHot, sAct);
+            Color32 minorCol = WithAlpha(InkColor, Mathf.Lerp(0.30f, 0.58f, sAct) * globalDim);
+
+            float majorLen = Mathf.Lerp(8.8f, 13.8f, sAct);
+            float minorLen = Mathf.Lerp(4.4f, 6.8f, sAct);
+            float majorW = Mathf.Lerp(1.50f, 2.15f, sAct);
+            float minorW = Mathf.Lerp(1.15f, 1.45f, sAct);
 
             for (int i = 0; i < tickCount; i++)
             {
                 float t = i / (float)(tickCount - 1);
                 float deg = startDeg + t * spanDeg;
                 bool isMajor = (i % 6 == 0);
-                float len = isMajor ? 8.8f : 4.4f;
-                float w = isMajor ? 1.50f : 1.15f;
-                DrawRadialTick(vh, center, r3, r3 + len, deg, w, isMajor ? majorCol : minorCol);
+                DrawRadialTick(vh, center, r3, r3 + (isMajor ? majorLen : minorLen), deg, isMajor ? majorW : minorW, isMajor ? majorCol : minorCol);
+            }
+
+            // 悬停设置时，在外圈刻度弧中点外缘浮现朱砂红三角游标指针
+            if (sAct > 0.02f)
+            {
+                float ptrDeg = startDeg + spanDeg * 0.5f;
+                float ptrRad = ptrDeg * Mathf.Deg2Rad;
+                Vector2 dir = new Vector2(Mathf.Cos(ptrRad), Mathf.Sin(ptrRad));
+                Vector2 perp = new Vector2(-dir.y, dir.x);
+                float tipR = r3 + majorLen + Mathf.Lerp(6f, 3.2f, sAct);
+                float baseR = tipR + 7.2f;
+                Vector2 tip = center + dir * tipR;
+                Vector2 b0 = center + dir * baseR + perp * 4.4f;
+                Vector2 b1 = center + dir * baseR - perp * 4.4f;
+                Color32 ptrCol = WithAlpha(RedColor, 0.92f * sAct * globalDim);
+                int idx = vh.currentVertCount;
+                vh.AddVert(new Vector3(tip.x, tip.y, 0f), ptrCol, Vector4.zero);
+                vh.AddVert(new Vector3(b0.x, b0.y, 0f), ptrCol, Vector4.zero);
+                vh.AddVert(new Vector3(b1.x, b1.y, 0f), ptrCol, Vector4.zero);
+                vh.AddTriangle(idx, idx + 1, idx + 2);
             }
         }
 
@@ -324,15 +375,16 @@ namespace EachOneCoin.Gameplay.Boot
                 return;
             }
 
-            // 12 格录像时间轴刻度点（绕外轨 r3 + 12 均布）
+            // 12 格录像时间轴刻度点（绕外轨 r3 + 12 均布，随回卷偏转）
             float r = 162f * _orbitScale + 12f;
             float alpha = _replayTicksAlpha * globalDim;
+            float rotOffsetRad = _rewindOffsetDeg * Mathf.Deg2Rad;
             Color32 redDot = WithAlpha(RedColor, alpha);
             Color32 inkDot = WithAlpha(InkColor, 0.40f * alpha);
 
             for (int i = 0; i < 12; i++)
             {
-                float rad = (i / 12f) * Mathf.PI * 2f;
+                float rad = (i / 12f) * Mathf.PI * 2f + rotOffsetRad;
                 Vector2 pt = new Vector2(center.x + Mathf.Cos(rad) * r, center.y + Mathf.Sin(rad) * r);
                 bool major = (i % 3 == 0);
                 AddFilledCircle(vh, pt, major ? 2.4f : 1.5f, 10, major ? redDot : inkDot);
@@ -411,8 +463,8 @@ namespace EachOneCoin.Gameplay.Boot
             float boost = Mathf.Clamp01(_lanBoost);
             bool solidMode = boost >= 0.12f;
 
-            float perimeterAlpha = (0.52f + boost * 0.44f) * _lanAlpha * globalDim;
-            float perimeterWidth = 1.0f + boost * 0.65f;
+            float perimeterAlpha = (solidMode ? (0.72f + boost * 0.24f) : 0.62f) * _lanAlpha * globalDim;
+            float perimeterWidth = solidMode ? (1.40f + boost * 0.50f) : 1.35f;
             Color32 perimeterCol = WithAlpha(BlueColor, perimeterAlpha);
 
             for (int i = 0; i < _nodeCount; i++)
@@ -431,7 +483,7 @@ namespace EachOneCoin.Gameplay.Boot
                 }
                 else
                 {
-                    AddDashedLine(vh, p0, p1, 4.5f, 4.5f, perimeterWidth, perimeterCol);
+                    AddDashedLine(vh, p0, p1, 5.5f, 4.5f, perimeterWidth, perimeterCol);
                 }
             }
 
@@ -439,9 +491,9 @@ namespace EachOneCoin.Gameplay.Boot
             if (_nodeCount == 4)
             {
                 Color32 diagCol = solidMode
-                    ? WithAlpha(BlueColor, 0.58f * _lanAlpha * globalDim)
-                    : WithAlpha(InkColor, 0.24f * _lanAlpha * globalDim);
-                float diagWidth = solidMode ? 1.05f : 0.85f;
+                    ? WithAlpha(BlueColor, 0.62f * _lanAlpha * globalDim)
+                    : WithAlpha(BlueColor, 0.34f * _lanAlpha * globalDim);
+                float diagWidth = solidMode ? 1.25f : 1.0f;
 
                 Vector2 d0 = center + _sortedNodes[0];
                 Vector2 d1 = center + _sortedNodes[1];
@@ -455,8 +507,8 @@ namespace EachOneCoin.Gameplay.Boot
                 }
                 else
                 {
-                    AddDashedLine(vh, d0, d2, 3.0f, 4.5f, diagWidth, diagCol);
-                    AddDashedLine(vh, d1, d3, 3.0f, 4.5f, diagWidth, diagCol);
+                    AddDashedLine(vh, d0, d2, 4.0f, 5.0f, diagWidth, diagCol);
+                    AddDashedLine(vh, d1, d3, 4.0f, 5.0f, diagWidth, diagCol);
                 }
             }
         }

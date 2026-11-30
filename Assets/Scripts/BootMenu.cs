@@ -183,9 +183,19 @@ public class BootMenu : MonoBehaviour
         }
     }
     public bool PlayUiSound(string key) => gameAudio != null && gameAudio.PlaySound(key);
+    public void RequestOpenReplay(System.Action openAction)
+    {
+        if (openAction == null || settingsOpen || quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
+        if (navigator != null)
+        {
+            navigator.RequestOpenReplay(openAction);
+            return;
+        }
+        if (initialized) PlayUiSound(BootAudioKeys.Replay);
+        openAction();
+    }
     public void SetReplayOpen(bool open)
     {
-        if (open && !replayOpen && initialized) PlayUiSound(BootAudioKeys.Replay);
         replayOpen = open;
         Refresh();
     }
@@ -258,8 +268,18 @@ public class BootMenu : MonoBehaviour
     }
     public void OpenSettings()
     {
-        if (settingsOpen || quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen) return;
+        if (settingsOpen || quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
+        if (navigator != null)
+        {
+            navigator.RequestOpenSettings(OpenSettingsImmediate);
+            return;
+        }
         PlayUiSound(BootAudioKeys.Settings);
+        OpenSettingsImmediate();
+    }
+    public void OpenSettingsImmediate()
+    {
+        if (settingsOpen || quitOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
         settingsOpen = true;
         float volume = gameAudio != null ? gameAudio.Volume : 0.7f;
         if (volumeSlider != null) volumeSlider.SetValueWithoutNotify(volume);
@@ -301,12 +321,20 @@ public class BootMenu : MonoBehaviour
     }
     public void OpenQuitConfirmation()
     {
-        if (!quitOpen && !settingsOpen && !wardrobeOpen && !lanRoomOpen && !replayOpen && !singlePlayerOpen)
+        if (quitOpen || settingsOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
+        if (navigator != null)
         {
-            PlayUiSound(BootAudioKeys.Exit);
-            quitOpen = true;
-            Refresh();
+            navigator.RequestOpenQuitConfirmation(OpenQuitConfirmationImmediate);
+            return;
         }
+        PlayUiSound(BootAudioKeys.Exit);
+        OpenQuitConfirmationImmediate();
+    }
+    public void OpenQuitConfirmationImmediate()
+    {
+        if (quitOpen || settingsOpen || wardrobeOpen || lanRoomOpen || replayOpen || singlePlayerOpen || codexOpen) return;
+        quitOpen = true;
+        Refresh();
     }
     public void CancelQuit()
     {

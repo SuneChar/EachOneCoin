@@ -75,6 +75,7 @@ Shader "Custom/UI/HalftoneDotUI"
                 float2 texcoord  : TEXCOORD0;
                 float4 screenPos : TEXCOORD1;
                 float4 mask      : TEXCOORD2;
+                float2 rotSinCos : TEXCOORD3;
                 UNITY_VERTEX_OUTPUT_STEREO
             };
 
@@ -108,6 +109,8 @@ Shader "Custom/UI/HalftoneDotUI"
                     v.vertex.xy * 2.0 - clampedRect.xy - clampedRect.zw,
                     0.25 / (0.25 * half2(_UIMaskSoftnessX, _UIMaskSoftnessY) + abs(pixelSize.xy))
                 );
+                float rad = radians(_AngleDeg);
+                OUT.rotSinCos = float2(sin(rad), cos(rad));
 
                 return OUT;
             }
@@ -120,9 +123,8 @@ Shader "Custom/UI/HalftoneDotUI"
                 float2 screenUV = IN.screenPos.xy / max(IN.screenPos.w, 1e-5);
                 float2 pixelPos = (screenUV - 0.5) * _ScreenParams.xy;
 
-                float rad = radians(_AngleDeg);
-                float s = sin(rad);
-                float c = cos(rad);
+                float s = IN.rotSinCos.x;
+                float c = IN.rotSinCos.y;
                 float2 rotPos = float2(c * pixelPos.x - s * pixelPos.y, s * pixelPos.x + c * pixelPos.y);
 
                 float spacing = max(_DotSpacing, 1.0);

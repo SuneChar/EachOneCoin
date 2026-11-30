@@ -29,6 +29,7 @@ namespace EachOneCoin.Gameplay.Boot
         private static readonly Color Vermilion = new Color(0.878f, 0.196f, 0.275f, 1f);
 
         private BootMenuNavigator navigator;
+        private BootAnchorFollower anchorFollower;
         private bool hovered;
         private bool pressed;
         private float hoverBlend;
@@ -39,6 +40,7 @@ namespace EachOneCoin.Gameplay.Boot
         private void Awake()
         {
             if (animRoot == null) animRoot = transform as RectTransform;
+            anchorFollower = GetComponent<BootAnchorFollower>();
             CaptureBases();
         }
 
@@ -105,6 +107,7 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (baseCaptured) return;
             baseCaptured = true;
+            if (anchorFollower == null) anchorFollower = GetComponent<BootAnchorFollower>();
             if (textPairRoot != null) baseTextPos = textPairRoot.anchoredPosition;
             if (animRoot != null) baseAnimPos = animRoot.anchoredPosition;
         }
@@ -117,12 +120,17 @@ namespace EachOneCoin.Gameplay.Boot
                 if (animRoot != null)
                 {
                     float scale = pressed ? 0.97f : Mathf.Lerp(1f, 1.035f, t);
-                    animRoot.localScale = new Vector3(scale, scale, 1f);
+                    if (anchorFollower != null) anchorFollower.SetScaleMultiplier(scale);
+                    else animRoot.localScale = new Vector3(scale, scale, 1f);
                 }
                 return;
             }
 
-            if (animRoot != null)
+            if (anchorFollower != null)
+            {
+                anchorFollower.SetScaleMultiplier(pressed ? 0.97f : 1f);
+            }
+            else if (animRoot != null)
             {
                 float scale = pressed ? 0.97f : 1f;
                 animRoot.localScale = new Vector3(scale, scale, 1f);

@@ -19,6 +19,7 @@ namespace EachOneCoin.Gameplay.Boot
         private Vector2 _smoothPointer;
         private Vector2 _bgBasePos;
         private bool _bgBaseCaptured;
+        private bool _hasAppliedParallax;
         private bool _mainVisible = true;
 
         public void SetMainVisible(bool visible)
@@ -29,6 +30,7 @@ namespace EachOneCoin.Gameplay.Boot
             {
                 _smoothPointer = Vector2.zero;
                 ApplyParallax(Vector2.zero);
+                _hasAppliedParallax = true;
             }
         }
 
@@ -62,9 +64,26 @@ namespace EachOneCoin.Gameplay.Boot
                 }
             }
 
-            float k = Mathf.Min(1f, dt * 6.5f);
-            _smoothPointer = Vector2.Lerp(_smoothPointer, target, k);
-            ApplyParallax(_smoothPointer);
+            Vector2 prevPointer = _smoothPointer;
+            if ((_smoothPointer - target).sqrMagnitude < 1e-6f)
+            {
+                _smoothPointer = target;
+            }
+            else
+            {
+                float k = Mathf.Min(1f, dt * 6.5f);
+                _smoothPointer = Vector2.Lerp(_smoothPointer, target, k);
+                if ((_smoothPointer - target).sqrMagnitude < 1e-6f)
+                {
+                    _smoothPointer = target;
+                }
+            }
+
+            if (!_hasAppliedParallax || (_smoothPointer - prevPointer).sqrMagnitude > 1e-8f)
+            {
+                ApplyParallax(_smoothPointer);
+                _hasAppliedParallax = true;
+            }
 
             // 主界面空白纸面点击彩蛋
             if (Input.GetMouseButtonDown(0) && screenFx != null && !IsPointerOverInteractiveUi(Input.mousePosition))

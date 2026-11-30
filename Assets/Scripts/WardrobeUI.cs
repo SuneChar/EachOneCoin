@@ -360,6 +360,19 @@ public sealed class WardrobeUI : MonoBehaviour
             halftoneBackground.color = target;
             return;
         }
+        float diff = Mathf.Abs(currentHalftoneColor.r - target.r)
+            + Mathf.Abs(currentHalftoneColor.g - target.g)
+            + Mathf.Abs(currentHalftoneColor.b - target.b)
+            + Mathf.Abs(currentHalftoneColor.a - target.a);
+        if (diff <= 0.001f)
+        {
+            if (currentHalftoneColor != target)
+            {
+                currentHalftoneColor = target;
+                halftoneBackground.color = target;
+            }
+            return;
+        }
         float speed = themeConfig != null ? themeConfig.colorLerpSpeed : 8f;
         currentHalftoneColor = Color.Lerp(currentHalftoneColor, target, 1f - Mathf.Exp(-speed * Time.unscaledDeltaTime));
         halftoneBackground.color = currentHalftoneColor;

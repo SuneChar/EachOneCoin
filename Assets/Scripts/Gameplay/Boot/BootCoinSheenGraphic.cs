@@ -9,6 +9,12 @@ namespace EachOneCoin.Gameplay.Boot
         // 严格收紧到金币内盘金属区，绝不压脏外圈深棕描边
         [SerializeField] private float coinRadiusRatio = 0.382f;
 
+        private static readonly float[] RadialRFracs = { 0f, 0.25f, 0.50f, 0.75f, 1.0f };
+        private static readonly float[] RadialAFracs = { 1f, 0.72f, 0.36f, 0.11f, 0f };
+        private static readonly float[] BandVFracs = { -1f, -0.72f, 0f, 0.72f, 1f };
+        private static readonly float[] BandVFeather = { 0f, 0.78f, 1f, 0.78f, 0f };
+
+        private readonly int[] _ringStarts = new int[5];
         private Vector2 _parallaxOffset;
         private float _autoSweepT = -1f; // [0..1] during 4s sweep, <0 when idle
 
@@ -20,6 +26,18 @@ namespace EachOneCoin.Gameplay.Boot
 
         public void SetLightingState(Vector2 parallaxOffset, float autoSweepProgress)
         {
+            bool wasSweeping = _autoSweepT >= 0f && _autoSweepT <= 1f;
+            bool isSweeping = autoSweepProgress >= 0f && autoSweepProgress <= 1f;
+            bool parallaxUnchanged = (_parallaxOffset - parallaxOffset).sqrMagnitude < 1e-6f;
+            if (!wasSweeping && !isSweeping && parallaxUnchanged)
+            {
+                return;
+            }
+            if (wasSweeping == isSweeping && Mathf.Abs(_autoSweepT - autoSweepProgress) < 1e-4f && parallaxUnchanged)
+            {
+                return;
+            }
+
             _parallaxOffset = parallaxOffset;
             _autoSweepT = autoSweepProgress;
             SetVerticesDirty();
@@ -89,7 +107,7 @@ namespace EachOneCoin.Gameplay.Boot
             }
         }
 
-        private static void DrawClippedRadialSpecular(
+        private void DrawClippedRadialSpecular(
             VertexHelper vh,
             Vector2 diskCenter,
             float diskRadius,
@@ -101,23 +119,20 @@ namespace EachOneCoin.Gameplay.Boot
 
             const int rings = 5;
             const int segs = 24;
-            float[] rFracs = { 0f, 0.25f, 0.50f, 0.75f, 1.0f };
-            float[] aFracs = { 1f, 0.72f, 0.36f, 0.11f, 0f };
 
             int centerIdx = vh.currentVertCount;
             Vector2 clampedCenter = ClampToDisk(spotCenter, diskCenter, diskRadius * 0.96f);
             float centerEdgeAtten = EvaluateDiskFeather(clampedCenter, diskCenter, diskRadius);
             Color c0 = peakColor;
-            c0.a *= aFracs[0] * centerEdgeAtten;
+            c0.a *= RadialAFracs[0] * centerEdgeAtten;
             vh.AddVert(clampedCenter, (Color32)c0, Vector2.zero);
 
-            int[] ringStarts = new int[rings];
-            ringStarts[0] = centerIdx;
+            _ringStarts[0] = centerIdx;
 
             for (int ri = 1; ri < rings; ri++)
             {
-                ringStarts[ri] = vh.currentVertCount;
-                float rad = spotRadius * rFracs[ri];
+                _ringStarts[ri] = vh.currentVertCount;
+                float rad = spotRadius * RadialRFracs[ri];
                 for (int si = 0; si < segs; si++)
                 {
                     float ang = (si / (float)segs) * Mathf.PI * 2f;
@@ -125,7 +140,7 @@ namespace EachOneCoin.Gameplay.Boot
                     Vector2 pt = ClampToDisk(rawPt, diskCenter, diskRadius);
                     float edgeAtten = EvaluateDiskFeather(pt, diskCenter, diskRadius);
                     Color c = peakColor;
-                    c.a *= aFracs[ri] * edgeAtten;
+                    c.a *= RadialAFracs[ri] * edgeAtten;
                     vh.AddVert(pt, (Color32)c, Vector2.zero);
                 }
             }
@@ -134,14 +149,14 @@ namespace EachOneCoin.Gameplay.Boot
             for (int si = 0; si < segs; si++)
             {
                 int next = (si + 1) % segs;
-                vh.AddTriangle(centerIdx, ringStarts[1] + si, ringStarts[1] + next);
+                vh.AddTriangle(centerIdx, _ringStarts[1] + si, _ringStarts[1] + next);
             }
 
             // 外层平滑渐变环
             for (int ri = 1; ri < rings - 1; ri++)
             {
-                int inner = ringStarts[ri];
-                int outer = ringStarts[ri + 1];
+                int inner = _ringStarts[ri];
+                int outer = _ringStarts[ri + 1];
                 for (int si = 0; si < segs; si++)
                 {
                     int next = (si + 1) % segs;
@@ -209,8 +224,6 @@ namespace EachOneCoin.Gameplay.Boot
 
             const int uSlices = 15;
             const int vSlices = 5;
-            float[] vFracs = { -1f, -0.72f, 0f, 0.72f, 1f };
-            float[] vFeather = { 0f, 0.78f, 1f, 0.78f, 0f };
 
             int baseIdx = vh.currentVertCount;
             bool anyInside = false;
@@ -229,10 +242,10 @@ namespace EachOneCoin.Gameplay.Boot
 
                 for (int vi = 0; vi < vSlices; vi++)
                 {
-                    float v = vFracs[vi] * chordHalf;
+                    float v = BandVFracs[vi] * chordHalf;
                     Vector2 pt = center + axisU * clampedU + axisV * v;
                     Color c = peakColor;
-                    c.a *= gauss * vFeather[vi] * uDiskFade;
+                    c.a *= gauss * BandVFeather[vi] * uDiskFade;
                     vh.AddVert(pt, (Color32)c, Vector2.zero);
                 }
             }

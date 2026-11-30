@@ -2436,6 +2436,7 @@ GameObject:
   - component: {fileID: 7622314473306852933}
   - component: {fileID: 482917231730828777}
   - component: {fileID: 3719741331508603160}
+  - component: {fileID: 1982296735229649028}
   m_Layer: 0
   m_Name: CoinSandboardZone
   m_TagString: Untagged
@@ -2493,6 +2494,29 @@ MonoBehaviour:
   _gridStep: 32
   _gridLineWidth: 1.25
   _gridMaxAlpha: 0.135
+--- !u!223 &1982296735229649028
+Canvas:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 6905507717524780146}
+  m_Enabled: 1
+  serializedVersion: 3
+  m_RenderMode: 2
+  m_Camera: {fileID: 0}
+  m_PlaneDistance: 100
+  m_PixelPerfect: 0
+  m_ReceivesEvents: 1
+  m_OverrideSorting: 0
+  m_OverridePixelPerfect: 0
+  m_SortingBucketNormalizedSize: 0
+  m_VertexColorAlwaysGammaSpace: 0
+  m_AdditionalShaderChannelsFlag: 0
+  m_UpdateRectTransformForStandalone: 0
+  m_SortingLayerID: 0
+  m_SortingOrder: 0
+  m_TargetDisplay: 0
 --- !u!1 &6928529926086577705
 GameObject:
   m_ObjectHideFlags: 0

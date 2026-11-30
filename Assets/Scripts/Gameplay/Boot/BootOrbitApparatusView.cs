@@ -6,6 +6,16 @@ namespace EachOneCoin.Gameplay.Boot
 {
     public sealed class BootOrbitApparatusView : MonoBehaviour
     {
+        private enum ClickFxKind
+        {
+            None = 0,
+            StartSolo = 1,
+            StartLan = 2,
+            Replay = 3,
+            Settings = 4,
+            Exit = 5
+        }
+
         // 四个圆环等距 32px：金币外缘 ~66 -> 内轨 98 -> 中轨 130 -> 外轨 162
         [SerializeField] private BootOrbitLinesGraphic orbitGraphic;
         [SerializeField] private BootOrbitDiamondTagView[] nodeTags = new BootOrbitDiamondTagView[4];
@@ -33,7 +43,16 @@ namespace EachOneCoin.Gameplay.Boot
         private float currentSwatchReveal;
         private float currentReplayTicks;
         private float currentSettingsDial;
+        private float targetSettingsDial;
+        private float currentSettingsActive;
+        private bool settingsStep2Pending;
+        private float settingsStep2Timer;
+        private float currentRewindOffset;
+        private float targetRewindOffset;
         private float currentExitFade;
+        private ClickFxKind clickFxKind = ClickFxKind.None;
+        private float clickFxTimer;
+        private float clickFxDuration = 0.6f;
         private float rosterTimer;
         private float pulseTime;
 
@@ -77,11 +96,22 @@ namespace EachOneCoin.Gameplay.Boot
             }
         }
 
-        public void SetHoverAction(BootHoverAction action) => hoverAction = action;
+        public void SetHoverAction(BootHoverAction action)
+        {
+            if (hoverAction != BootHoverAction.Settings && action == BootHoverAction.Settings && clickFxKind != ClickFxKind.Settings)
+            {
+                targetSettingsDial = currentSettingsDial + 24f;
+            }
+            hoverAction = action;
+        }
+
         public void SetPaused(bool isPaused) => paused = isPaused;
 
         public void TriggerStartBurst(BootPlayMode mode)
         {
+            clickFxKind = mode == BootPlayMode.Lan ? ClickFxKind.StartLan : ClickFxKind.StartSolo;
+            clickFxDuration = 0.92f;
+            clickFxTimer = clickFxDuration;
             if (orbitGraphic == null) return;
             if (mode == BootPlayMode.Lan)
             {
@@ -92,6 +122,40 @@ namespace EachOneCoin.Gameplay.Boot
             {
                 orbitGraphic.SpawnGoldRipple();
             }
+        }
+
+        public void TriggerReplayClickFx(float duration = 0.58f)
+        {
+            clickFxKind = ClickFxKind.Replay;
+            clickFxDuration = Mathf.Max(0.2f, duration);
+            clickFxTimer = clickFxDuration;
+            targetRewindOffset -= 180f;
+        }
+
+        public void TriggerSettingsClickFx(float duration = 0.52f)
+        {
+            clickFxKind = ClickFxKind.Settings;
+            clickFxDuration = Mathf.Max(0.2f, duration);
+            clickFxTimer = clickFxDuration;
+            targetSettingsDial = currentSettingsDial + 22.5f;
+            settingsStep2Pending = true;
+            settingsStep2Timer = 0.18f;
+        }
+
+        public void TriggerExitClickFx(float duration = 0.50f)
+        {
+            clickFxKind = ClickFxKind.Exit;
+            clickFxDuration = Mathf.Max(0.2f, duration);
+            clickFxTimer = clickFxDuration;
+        }
+
+        public void ResetClickFx()
+        {
+            clickFxKind = ClickFxKind.None;
+            clickFxTimer = 0f;
+            settingsStep2Pending = false;
+            settingsStep2Timer = 0f;
+            currentExitFade = 0f;
         }
 
         public void TriggerGoldRipple()
@@ -131,13 +195,16 @@ namespace EachOneCoin.Gameplay.Boot
             }
             if (orbitGraphic != null)
             {
-                orbitGraphic.SetDisplayContext(1f, 0f, Vector2.zero, Vector2.zero);
-                orbitGraphic.SetState(1f, 1f, 0f, 0f, 0f, 0f, 0f, 0f, nodePositions);
+                float initLanAlpha = currentMode == BootPlayMode.Lan ? 1f : 0f;
+                orbitGraphic.SetDisplayContext(1f - initLanAlpha, 0f, Vector2.zero, Vector2.zero);
+                orbitGraphic.SetExtendedVisualState(0f, 0f);
+                orbitGraphic.SetState(1f, 1f, initLanAlpha, 0f, 0f, 0f, 0f, 0f, nodePositions);
             }
         }
 
         private void OnEnable()
         {
+            ResetClickFx();
             RefreshRosterImmediate(true);
             SyncDefaultVisualsOnce();
         }
@@ -148,18 +215,41 @@ namespace EachOneCoin.Gameplay.Boot
 
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
             pulseTime += dt;
-            rosterTimer += dt;
-            if (rosterTimer >= rosterRefreshInterval)
+            if (currentMode == BootPlayMode.Lan)
             {
-                RefreshRosterImmediate(false);
+                rosterTimer += dt;
+                if (rosterTimer >= rosterRefreshInterval)
+                {
+                    RefreshRosterImmediate(false);
+                }
+            }
+
+            if (clickFxTimer > 0f)
+            {
+                clickFxTimer = Mathf.Max(0f, clickFxTimer - dt);
+                if (clickFxTimer <= 0f)
+                {
+                    clickFxKind = ClickFxKind.None;
+                }
+            }
+
+            if (settingsStep2Pending)
+            {
+                settingsStep2Timer -= dt;
+                if (settingsStep2Timer <= 0f)
+                {
+                    settingsStep2Pending = false;
+                    targetSettingsDial += 22.5f;
+                }
             }
 
             float targetScale = 1f;
             float targetSpeed = 1f;
-            float targetLanAlpha = 0f;
+            float targetLanAlpha = currentMode == BootPlayMode.Lan ? 1f : 0f;
             float targetLanBoost = 0f;
             float targetSwatch = 0f;
             float targetReplay = 0f;
+            float targetSettingsActive = 0f;
             float targetExit = 0f;
             float targetPull = 0f;
 
@@ -174,7 +264,7 @@ namespace EachOneCoin.Gameplay.Boot
                     targetScale = 1.0f;
                     targetSpeed = 1.35f;
                     targetLanAlpha = 1f;
-                    targetLanBoost = 0.45f;
+                    targetLanBoost = 1f;
                     break;
                 case BootHoverAction.Wardrobe:
                     targetScale = 1.02f;
@@ -191,9 +281,9 @@ namespace EachOneCoin.Gameplay.Boot
                     targetReplay = 1f;
                     break;
                 case BootHoverAction.Settings:
-                    targetScale = 0.99f;
-                    targetSpeed = 0.65f;
-                    currentSettingsDial = Mathf.Lerp(currentSettingsDial, 10f, 1f - Mathf.Exp(-10f * dt));
+                    targetScale = 1.018f;
+                    targetSpeed = 0.42f;
+                    targetSettingsActive = 1f;
                     break;
                 case BootHoverAction.Quit:
                     targetScale = 1.04f;
@@ -202,35 +292,87 @@ namespace EachOneCoin.Gameplay.Boot
                     break;
             }
 
-            if (hoverAction != BootHoverAction.Settings)
+            float fxProg = clickFxKind != ClickFxKind.None && clickFxDuration > 0.01f
+                ? 1f - (clickFxTimer / clickFxDuration)
+                : 0f;
+
+            switch (clickFxKind)
             {
-                currentSettingsDial = Mathf.Lerp(currentSettingsDial, 0f, 1f - Mathf.Exp(-8f * dt));
+                case ClickFxKind.StartSolo:
+                    if (fxProg < 0.48f)
+                    {
+                        targetScale = 0.80f;
+                        targetSpeed = 3.6f;
+                        targetPull = 0.82f;
+                    }
+                    else
+                    {
+                        targetScale = 1.0f;
+                        targetSpeed = 1.3f;
+                        targetPull = 0f;
+                    }
+                    break;
+                case ClickFxKind.StartLan:
+                    targetLanAlpha = 1f;
+                    targetLanBoost = 1f;
+                    targetSpeed = 1.6f;
+                    break;
+                case ClickFxKind.Replay:
+                    targetReplay = 1f;
+                    targetScale = 0.96f;
+                    targetSpeed = -2.2f;
+                    break;
+                case ClickFxKind.Settings:
+                    targetScale = 1.02f;
+                    targetSpeed = 0.32f;
+                    targetSettingsActive = 1f;
+                    break;
+                case ClickFxKind.Exit:
+                    targetScale = 1.12f;
+                    targetSpeed = 0.15f;
+                    targetExit = 0.82f;
+                    break;
+            }
+
+            bool dialControlled = hoverAction == BootHoverAction.Settings || clickFxKind == ClickFxKind.Settings;
+            if (dialControlled)
+            {
+                currentSettingsDial = Mathf.Lerp(currentSettingsDial, targetSettingsDial, 1f - Mathf.Exp(-13f * dt));
+            }
+            else
+            {
+                currentSettingsDial += dt * 3.8f * currentSpeedMult;
+                if (currentSettingsDial > 3600f || currentSettingsDial < -3600f) currentSettingsDial %= 360f;
+                targetSettingsDial = currentSettingsDial;
             }
 
             float k = 1f - Mathf.Exp(-9f * dt);
             currentOrbitScale = Mathf.Lerp(currentOrbitScale, targetScale, k);
             currentSpeedMult = Mathf.Lerp(currentSpeedMult, targetSpeed, k);
-            currentPull = Mathf.Lerp(currentPull, targetPull, k);
+            currentPull = Mathf.Lerp(currentPull, targetPull, 1f - Mathf.Exp(-12f * dt));
             currentModeBlend = Mathf.Lerp(currentModeBlend, currentMode == BootPlayMode.Lan ? 1f : 0f, k);
-            currentLanAlpha = Mathf.Lerp(currentLanAlpha, targetLanAlpha, k);
-            currentLanBoost = Mathf.Lerp(currentLanBoost, targetLanBoost, k);
+            currentLanAlpha = Mathf.Lerp(currentLanAlpha, targetLanAlpha, 1f - Mathf.Exp(-10f * dt));
+            currentLanBoost = Mathf.Lerp(currentLanBoost, targetLanBoost, 1f - Mathf.Exp(-12f * dt));
             currentSwatchReveal = Mathf.Lerp(currentSwatchReveal, targetSwatch, k);
             currentReplayTicks = Mathf.Lerp(currentReplayTicks, targetReplay, k);
+            currentSettingsActive = Mathf.Lerp(currentSettingsActive, targetSettingsActive, 1f - Mathf.Exp(-11f * dt));
+            currentRewindOffset = Mathf.Lerp(currentRewindOffset, targetRewindOffset, 1f - Mathf.Exp(-11f * dt));
             currentExitFade = Mathf.Lerp(currentExitFade, targetExit, k);
 
             Vector2 pMid = new Vector2(pointerParallax.x * 6f, -pointerParallax.y * 6f);
             Vector2 pOut = new Vector2(pointerParallax.x * 3.5f, -pointerParallax.y * 3.5f);
 
+            bool tagsActive = currentMode == BootPlayMode.Lan || currentModeBlend > 0.005f;
             for (int i = 0; i < 4; i++)
             {
                 float spd = i < nodeAngularSpeedsDeg.Length ? nodeAngularSpeedsDeg[i] : 14f;
                 currentAnglesDeg[i] += spd * currentSpeedMult * dt;
                 float baseR = i < nodeBaseRadii.Length ? nodeBaseRadii[i] : 132f;
                 float r = Mathf.Max(82f, baseR * currentOrbitScale * (1f - currentPull * 0.78f));
-                float rad = currentAnglesDeg[i] * Mathf.Deg2Rad;
+                float rad = (currentAnglesDeg[i] + currentRewindOffset) * Mathf.Deg2Rad;
                 Vector2 pos = new Vector2(Mathf.Cos(rad) * r, Mathf.Sin(rad) * r);
                 nodePositions[i] = pos;
-                if (nodeTags != null && i < nodeTags.Length && nodeTags[i] != null)
+                if (tagsActive && nodeTags != null && i < nodeTags.Length && nodeTags[i] != null)
                 {
                     Vector2 originOff = (i == 3) ? pOut : pMid;
                     nodeTags[i].SetAnchoredPositionOutward(pos + originOff);
@@ -240,6 +382,7 @@ namespace EachOneCoin.Gameplay.Boot
             if (orbitGraphic != null)
             {
                 orbitGraphic.SetDisplayContext(1f - currentModeBlend, pulseTime, pMid, pOut);
+                orbitGraphic.SetExtendedVisualState(currentSettingsActive, currentRewindOffset);
                 orbitGraphic.SetState(
                     currentOrbitScale,
                     currentSpeedMult,

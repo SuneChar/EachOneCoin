@@ -14,6 +14,13 @@ namespace EachOneCoin.Gameplay.Boot
 
         private float targetAlpha;
         private float currentWidth = 72f;
+        private bool hasCachedInfo;
+        private bool cachedVisible;
+        private bool cachedOccupied;
+        private int cachedFactionIndex = -1;
+        private string cachedRole;
+        private string cachedName;
+        private BootMenuThemeConfig cachedTheme;
 
         public RectTransform RectTransform => rootRect != null ? rootRect : (transform as RectTransform);
 
@@ -25,7 +32,12 @@ namespace EachOneCoin.Gameplay.Boot
         private void Update()
         {
             if (canvasGroup == null) return;
-            if (Mathf.Approximately(canvasGroup.alpha, targetAlpha)) return;
+            float diff = Mathf.Abs(canvasGroup.alpha - targetAlpha);
+            if (diff <= 0.001f)
+            {
+                if (canvasGroup.alpha != targetAlpha) canvasGroup.alpha = targetAlpha;
+                return;
+            }
             canvasGroup.alpha = Mathf.Lerp(canvasGroup.alpha, targetAlpha, 1f - Mathf.Exp(-12f * Time.unscaledDeltaTime));
         }
 
@@ -36,14 +48,34 @@ namespace EachOneCoin.Gameplay.Boot
             targetAlpha = visible ? (info.IsOccupied ? 1f : 0.78f) : 0f;
             if (immediate && canvasGroup != null) canvasGroup.alpha = targetAlpha;
 
+            string role = string.IsNullOrEmpty(info.RoleTag) ? ("P" + (info.SlotIndex + 1)) : info.RoleTag;
+            string namePart = string.IsNullOrEmpty(info.DisplayName) ? "等待加入" : info.DisplayName;
+
+            if (hasCachedInfo
+                && cachedVisible == visible
+                && cachedOccupied == info.IsOccupied
+                && cachedFactionIndex == info.FactionIndex
+                && cachedTheme == theme
+                && string.Equals(cachedRole, role, System.StringComparison.Ordinal)
+                && string.Equals(cachedName, namePart, System.StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            hasCachedInfo = true;
+            cachedVisible = visible;
+            cachedOccupied = info.IsOccupied;
+            cachedFactionIndex = info.FactionIndex;
+            cachedTheme = theme;
+            cachedRole = role;
+            cachedName = namePart;
+
             Color accent = theme != null ? theme.GetFactionColor(info.FactionIndex) : new Color(0.878f, 0.196f, 0.275f, 1f);
             if (pillBorderImage != null) pillBorderImage.color = accent;
             if (pillFillImage != null) pillFillImage.color = new Color(0.953f, 0.941f, 0.906f, 0.96f);
 
             if (labelText != null && visible)
             {
-                string role = string.IsNullOrEmpty(info.RoleTag) ? ("P" + (info.SlotIndex + 1)) : info.RoleTag;
-                string namePart = string.IsNullOrEmpty(info.DisplayName) ? "等待加入" : info.DisplayName;
                 labelText.text = role + "·" + namePart;
                 labelText.overflowMode = TextOverflowModes.Ellipsis;
                 labelText.enableWordWrapping = false;
