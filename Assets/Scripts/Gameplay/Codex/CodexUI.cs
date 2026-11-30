@@ -317,6 +317,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void HandleCardSelected(string entryId)
         {
+            if (navigator != null) navigator.PlayTabSwitchSound();
             for (int i = 0; i < currentEntries.Count; i++)
             {
                 if (currentEntries[i].Id == entryId)
@@ -347,7 +348,11 @@ namespace EachOneCoin.Gameplay.Codex
                 {
                     if (tabButtons[i] == null) continue;
                     CodexCategory cat = (CodexCategory)i;
-                    tabButtons[i].onClick.AddListener(() => SelectCategory(cat));
+                    tabButtons[i].onClick.AddListener(() =>
+                    {
+                        if (navigator != null) navigator.PlayTabSwitchSound();
+                        SelectCategory(cat);
+                    });
                 }
             }
         }

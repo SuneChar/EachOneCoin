@@ -123,11 +123,13 @@ namespace EachOneCoin.Gameplay.Boot
             rectTransform.anchoredPosition = _baseAnchoredPos + _parallaxOffset;
         }
 
+#if UNITY_EDITOR
         protected override void Reset()
         {
             base.Reset();
             raycastTarget = false;
         }
+#endif
 
         protected override void Awake()
         {

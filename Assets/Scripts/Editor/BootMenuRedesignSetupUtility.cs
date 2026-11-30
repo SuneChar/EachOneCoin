@@ -17,6 +17,7 @@ namespace EachOneCoin.Editor
         private const string SoDir = "Assets/ScriptableObjects/Boot";
         private const string BootUiDir = "Assets/Prefabs/UI/Boot";
         private const string ArtDir = "Assets/Art/UI/Boot";
+        private const string AudioDir = "Assets/Media/Audio/Boot";
         private const string MatDir = "Assets/Materials/UI/Boot";
         private const string FontDir = "Assets/Media/Font/SourceHanSans";
         private const string BootScenePath = "Assets/Scenes/BootScene.unity";
@@ -269,6 +270,22 @@ namespace EachOneCoin.Editor
             asset.startButtonSprite = LoadBootSprite("HexStartButton_Base.png");
             asset.modeCapsuleSprite = LoadBootSprite("ModeCapsule_Base.png");
             asset.coinSealSprite = LoadBootSprite("Coin_Base.png");
+
+            asset.sfxPaperRustle = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_paper_rustle.wav");
+            asset.sfxPaperPop = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_paper_pop.wav");
+            asset.sfxFoldHop = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_fold_hop.wav");
+            asset.sfxCoin = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_coin.wav");
+            asset.sfxStartSolo = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_start.wav");
+            asset.sfxStartLan = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_lan.wav");
+            asset.sfxWardrobeFaction = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_wardrobe.wav");
+            asset.sfxReplay = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_replay.wav");
+            asset.sfxSettings = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_settings.wav");
+            asset.sfxExit = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_exit.wav");
+            asset.sfxModeToLan = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_mode_to_lan.wav");
+            asset.sfxModeToSolo = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_mode_to_solo.wav");
+            asset.sfxPageTurnOpen = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_page_turn_open.wav");
+            asset.sfxPageTurnClose = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_page_turn_close.wav");
+            asset.sfxTabSwitch = AssetDatabase.LoadAssetAtPath<AudioClip>(AudioDir + "/sfx_tab_switch.wav");
 
             EditorUtility.SetDirty(asset);
             return asset;
@@ -1373,6 +1390,27 @@ namespace EachOneCoin.Editor
             var dynamicExtras = backdropInst.GetComponentInChildren<BootDynamicBackdropExtrasGraphic>(true);
             var wardrobeUi = UnityEngine.Object.FindObjectOfType<WardrobeUI>(true);
             var lanRoomUi = UnityEngine.Object.FindObjectOfType<LanRoomUI>(true);
+            var sharedGameAudio = UnityEngine.Object.FindObjectOfType<GameAudio>(true);
+
+            // 独立主界面音效播放器（挂载在 BootMenu 子节点，避免与 GameAudio 的 AudioSource 冲突）
+            Transform audioChild = bootMenu.transform.Find("BootMenuAudio");
+            if (audioChild == null)
+            {
+                var audioGo = new GameObject("BootMenuAudio", typeof(AudioSource), typeof(BootMenuAudioPlayer));
+                audioGo.transform.SetParent(bootMenu.transform, false);
+                audioChild = audioGo.transform;
+            }
+            var menuAudioSrc = audioChild.GetComponent<AudioSource>() ?? audioChild.gameObject.AddComponent<AudioSource>();
+            menuAudioSrc.playOnAwake = false;
+            menuAudioSrc.loop = false;
+            menuAudioSrc.spatialBlend = 0f;
+            var menuAudioPlayer = audioChild.GetComponent<BootMenuAudioPlayer>() ?? audioChild.gameObject.AddComponent<BootMenuAudioPlayer>();
+            var audioSo = new SerializedObject(menuAudioPlayer);
+            AssignObject(audioSo, "audioSource", menuAudioSrc);
+            AssignObject(audioSo, "themeConfig", theme);
+            AssignObject(audioSo, "gameAudio", sharedGameAudio);
+            audioSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(menuAudioPlayer);
 
             var parallax = bootMenu.GetComponent<BootPointerParallaxController>() ?? bootMenu.gameObject.AddComponent<BootPointerParallaxController>();
             var pSo = new SerializedObject(parallax);
@@ -1382,6 +1420,7 @@ namespace EachOneCoin.Editor
             AssignObject(pSo, "orbitApparatus", orbitView);
             AssignObject(pSo, "coinWidget", coinWidget);
             AssignObject(pSo, "screenFx", screenFx);
+            AssignObject(pSo, "audioPlayer", menuAudioPlayer);
             pSo.ApplyModifiedPropertiesWithoutUndo();
 
             var navigator = bootMenu.GetComponent<BootMenuNavigator>() ?? bootMenu.gameObject.AddComponent<BootMenuNavigator>();
@@ -1405,6 +1444,7 @@ namespace EachOneCoin.Editor
             AssignObject(navSo, "wardrobeCornerFold", foldWardrobe.GetComponent<BootCornerFoldView>());
             AssignObject(navSo, "codexCornerFold", foldCodex.GetComponent<BootCornerFoldView>());
             AssignObject(navSo, "versionStampObject", versionTxt.gameObject);
+            AssignObject(navSo, "audioPlayer", menuAudioPlayer);
             navSo.ApplyModifiedPropertiesWithoutUndo();
 
             if (orbitView != null) orbitView.SyncDefaultVisualsOnce();

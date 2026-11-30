@@ -35,11 +35,13 @@ namespace EachOneCoin.Gameplay.Boot
         private Color _revealDotColor = new Color(1f, 1f, 1f, 0.14f);
         private bool _drawRevealDots;
 
+#if UNITY_EDITOR
         protected override void Reset()
         {
             base.Reset();
             raycastTarget = false;
         }
+#endif
 
         protected override void OnEnable()
         {

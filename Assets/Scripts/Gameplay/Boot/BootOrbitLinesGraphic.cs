@@ -65,11 +65,13 @@ namespace EachOneCoin.Gameplay.Boot
         private float _rotMid = -26f;
         private int _pulseCursor;
 
+#if UNITY_EDITOR
         protected override void Reset()
         {
             base.Reset();
             raycastTarget = false;
         }
+#endif
 
         protected override void OnEnable()
         {

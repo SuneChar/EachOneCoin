@@ -40,3 +40,18 @@ MonoBehaviour:
   cornerFoldRedSprite: {fileID: 0}
   cornerFoldBlueSprite: {fileID: 0}
   coinSealSprite: {fileID: 21300000, guid: 397fb7c8c2910194296ec2e806b6ecd5, type: 3}
+  sfxPaperRustle: {fileID: 8300000, guid: 24cd870fb4568cb49a33b119e5f88208, type: 3}
+  sfxPaperPop: {fileID: 8300000, guid: 00bc2729232cf894585cdfa7a1255e54, type: 3}
+  sfxFoldHop: {fileID: 8300000, guid: 0505fa90d8e270944b71432836401bcf, type: 3}
+  sfxCoin: {fileID: 8300000, guid: cfbfe09c91114d84f87c38974d1dd390, type: 3}
+  sfxStartSolo: {fileID: 8300000, guid: 8df103a78737e1d448f3866ae618fdad, type: 3}
+  sfxStartLan: {fileID: 8300000, guid: 914fb44e597867b4ba088980bce1ed77, type: 3}
+  sfxWardrobeFaction: {fileID: 8300000, guid: 320045169cc1171488bcffa34d4b2881, type: 3}
+  sfxReplay: {fileID: 8300000, guid: b763f7441c1b47341ac6b561f3aee291, type: 3}
+  sfxSettings: {fileID: 8300000, guid: ddfd59fe905c0154e9c3d25a66f38031, type: 3}
+  sfxExit: {fileID: 8300000, guid: 1e83a1afc8b82574db7cb9840e783d8b, type: 3}
+  sfxModeToLan: {fileID: 8300000, guid: 5eebf67ad09ffc74fa86a3049ceb7f47, type: 3}
+  sfxModeToSolo: {fileID: 8300000, guid: 34eabe5e8fc473641845b4bc0a3ac1a2, type: 3}
+  sfxPageTurnOpen: {fileID: 8300000, guid: 4d6a7d4c409eb2149834639a1113b7a3, type: 3}
+  sfxPageTurnClose: {fileID: 8300000, guid: 90e5c10694de58b4e83c863a9239eb06, type: 3}
+  sfxTabSwitch: {fileID: 8300000, guid: 26b6038359808e948996dc68a1b5b2a5, type: 3}

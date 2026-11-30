@@ -13,6 +13,7 @@ namespace EachOneCoin.Gameplay.Boot
         [SerializeField] private BootOrbitApparatusView orbitApparatus;
         [SerializeField] private BootCoinWidgetView coinWidget;
         [SerializeField] private BootScreenFxGraphic screenFx;
+        [SerializeField] private BootMenuAudioPlayer audioPlayer;
 
         private readonly List<RaycastResult> _raycastScratch = new List<RaycastResult>(12);
         private Vector2 _smoothPointer;
@@ -68,6 +69,7 @@ namespace EachOneCoin.Gameplay.Boot
             if (Input.GetMouseButtonDown(0) && screenFx != null && !IsPointerOverInteractiveUi(Input.mousePosition))
             {
                 screenFx.SpawnEmptyPaperClickBurst(Input.mousePosition);
+                audioPlayer?.PlayPaperPop();
             }
         }
 
