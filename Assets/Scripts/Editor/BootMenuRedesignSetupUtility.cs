@@ -1413,6 +1413,12 @@ namespace EachOneCoin.Editor
             var followers = canvasTr.GetComponentsInChildren<BootAnchorFollower>(true);
             for (int i = 0; i < followers.Length; i++) followers[i].SyncNow();
 
+            var sceneGameAudio = UnityEngine.Object.FindObjectOfType<GameAudio>(true);
+            if (sceneGameAudio != null)
+            {
+                BootAudioSetupUtility.BindBootSceneGameAudio(sceneGameAudio, BootAudioSetupUtility.EnsureBootAudioDefinitions());
+            }
+
             EditorUtility.SetDirty(parallax);
             EditorUtility.SetDirty(navigator);
             EditorSceneManager.MarkSceneDirty(scene);

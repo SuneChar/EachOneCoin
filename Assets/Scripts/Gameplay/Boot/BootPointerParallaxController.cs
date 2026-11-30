@@ -15,6 +15,7 @@ namespace EachOneCoin.Gameplay.Boot
         [SerializeField] private BootScreenFxGraphic screenFx;
 
         private readonly List<RaycastResult> _raycastScratch = new List<RaycastResult>(12);
+        private BootMenu _bootMenu;
         private Vector2 _smoothPointer;
         private Vector2 _bgBasePos;
         private bool _bgBaseCaptured;
@@ -33,6 +34,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void Awake()
         {
+            _bootMenu = GetComponent<BootMenu>() ?? GetComponentInParent<BootMenu>();
             CaptureBgBase();
         }
 
@@ -68,6 +70,7 @@ namespace EachOneCoin.Gameplay.Boot
             if (Input.GetMouseButtonDown(0) && screenFx != null && !IsPointerOverInteractiveUi(Input.mousePosition))
             {
                 screenFx.SpawnEmptyPaperClickBurst(Input.mousePosition);
+                if (_bootMenu != null) _bootMenu.PlayUiSound(BootAudioKeys.PaperPop);
             }
         }
 

@@ -33,6 +33,7 @@ namespace EachOneCoin.Gameplay.Boot
         [SerializeField] private GameObject versionStampObject;
 
         private Coroutine modeLaunchCoroutine;
+        private BootHoverAction lastHoverAction = BootHoverAction.None;
         private bool initialized;
 
         public BootMenuThemeConfig ThemeConfig => themeConfig;
@@ -106,6 +107,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         public void NotifyMainMenuVisibility(bool isMainVisible)
         {
+            lastHoverAction = BootHoverAction.None;
             if (sandboardBackground != null) sandboardBackground.SetPaused(!isMainVisible);
             if (dynamicBackdropExtras != null) dynamicBackdropExtras.SetPaused(!isMainVisible);
             if (parallaxController != null) parallaxController.SetMainVisible(isMainVisible);
@@ -123,6 +125,14 @@ namespace EachOneCoin.Gameplay.Boot
 
         public void SetHoverAction(BootHoverAction action)
         {
+            if (action != BootHoverAction.None && action != lastHoverAction && bootMenu != null)
+            {
+                string soundKey = (action == BootHoverAction.Wardrobe || action == BootHoverAction.Codex)
+                    ? BootAudioKeys.FoldHop
+                    : BootAudioKeys.PaperRustle;
+                bootMenu.PlayUiSound(soundKey);
+            }
+            lastHoverAction = action;
             if (orbitApparatus != null) orbitApparatus.SetHoverAction(action);
             if (coinWidget != null) coinWidget.SetCrownVisible(action == BootHoverAction.Wardrobe);
             if (dynamicBackdropExtras != null) dynamicBackdropExtras.SetSlowdown(action == BootHoverAction.Quit);
@@ -133,6 +143,7 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (IsTransitionLocked || bootMenu == null) return;
             BootPlayMode mode = CurrentPlayMode;
+            bootMenu.PlayUiSound(mode == BootPlayMode.Lan ? BootAudioKeys.StartLan : BootAudioKeys.StartSolo);
 
             if (coinWidget != null) coinWidget.PlayStartFastSpin();
             if (orbitApparatus != null) orbitApparatus.TriggerStartBurst(mode);
@@ -154,6 +165,7 @@ namespace EachOneCoin.Gameplay.Boot
         public void RequestOpenWardrobe()
         {
             if (IsTransitionLocked || bootMenu == null || wardrobeUi == null) return;
+            bootMenu.PlayUiSound(BootAudioKeys.PageTurnOpen);
             if (screenFx != null) screenFx.SpawnFoldBurst(Input.mousePosition, false);
             if (pageFlipTransition != null)
             {
@@ -180,6 +192,7 @@ namespace EachOneCoin.Gameplay.Boot
         public void RequestCloseWardrobe(System.Action closeAction)
         {
             if (closeAction == null) return;
+            if (bootMenu != null) bootMenu.PlayUiSound(BootAudioKeys.PageTurnClose);
             if (pageFlipTransition != null)
             {
                 Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
@@ -203,6 +216,7 @@ namespace EachOneCoin.Gameplay.Boot
         public void RequestOpenCodex()
         {
             if (IsTransitionLocked || bootMenu == null || codexUi == null) return;
+            bootMenu.PlayUiSound(BootAudioKeys.PageTurnOpen);
             if (screenFx != null) screenFx.SpawnFoldBurst(Input.mousePosition, true);
             if (pageFlipTransition != null)
             {
@@ -227,6 +241,7 @@ namespace EachOneCoin.Gameplay.Boot
         public void RequestCloseCodex(System.Action closeAction)
         {
             if (closeAction == null) return;
+            if (bootMenu != null) bootMenu.PlayUiSound(BootAudioKeys.PageTurnClose);
             if (pageFlipTransition != null)
             {
                 Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
@@ -249,6 +264,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void HandleCoinClicked()
         {
+            if (bootMenu != null) bootMenu.PlayUiSound(BootAudioKeys.Coin);
             if (orbitApparatus != null) orbitApparatus.TriggerGoldRipple();
             if (screenFx != null && coinWidget != null) screenFx.SpawnStartGoldShockwave(coinWidget.ScreenCenterPosition);
             if (sandboardBackground != null) sandboardBackground.TriggerCheerAt(new Vector2(0.5f, 0.5f));
@@ -256,6 +272,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void HandlePlayModeChanged(BootPlayMode mode)
         {
+            if (bootMenu != null) bootMenu.PlayUiSound(mode == BootPlayMode.Lan ? BootAudioKeys.ModeToLan : BootAudioKeys.ModeToSolo);
             if (orbitApparatus != null) orbitApparatus.SetPlayMode(mode);
             if (sandboardBackground != null) sandboardBackground.TriggerWave(mode == BootPlayMode.Lan, new Vector2(0.5f, 0.5f));
         }

@@ -559,7 +559,7 @@ namespace EachOneCoin.Gameplay
             int time = Mathf.CeilToInt(model.RemainingTime);
             if (time != lastTime)
             {
-                if (lastTime > time && time > 0 && time <= 10 && gameAudio != null && (!match.IsReplay || !match.ReplayHasRecordedAudio)) gameAudio.PlayCountdown();
+                if (lastTime > time && time > 0 && time <= 10 && gameAudio != null) gameAudio.PlayCountdown();
                 lastTime = time;
             }
             if (clockAndMineView != null) clockAndMineView.SetTime(time);
@@ -728,9 +728,6 @@ namespace EachOneCoin.Gameplay
 
             int localCoins = state.ScoreAt(slot);
             ParticipantStatus localStatus = state.StatusAt(slot);
-            if (!firstRefresh && !Mirror.NetworkServer.active && !network.ClientResuming && localCoins > lastCoins[slot] && gameAudio != null)
-                gameAudio.PlayCoin();
-
             if (localCoinCounterView != null)
                 localCoinCounterView.SetCoins(localCoins, match.Model.CoinsToWin, !firstRefresh && !network.ClientResuming);
 

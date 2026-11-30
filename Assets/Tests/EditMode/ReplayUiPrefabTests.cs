@@ -73,6 +73,60 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void ReplayFootsteps_UseVisibleContinuousMotionAndIgnoreTeleports()
+        {
+            var player = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayPlayer, Assembly-CSharp", true);
+            var participant = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayParticipant, Assembly-CSharp", true);
+            var method = player.GetMethod("IsReplayWalking", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
+            object a = Activator.CreateInstance(participant), b = Activator.CreateInstance(participant);
+            foreach (object p in new[] { a, b })
+            {
+                participant.GetField("participating").SetValue(p, true);
+                participant.GetField("visible").SetValue(p, true);
+                participant.GetField("status").SetValue(p, 0);
+            }
+            participant.GetField("position").SetValue(b, new Vector3(0.2f, 0f, 0f));
+            Assert.That(method.Invoke(null, new[] { a, b, (object)0.05f }), Is.EqualTo(true));
+            participant.GetField("position").SetValue(b, new Vector3(20f, 0f, 0f));
+            Assert.That(method.Invoke(null, new[] { a, b, (object)0.05f }), Is.EqualTo(false));
+            participant.GetField("position").SetValue(b, Vector3.zero);
+            Assert.That(method.Invoke(null, new[] { a, b, (object)0.05f }), Is.EqualTo(false));
+            participant.GetField("position").SetValue(b, new Vector3(0.2f, 0f, 0f));
+            participant.GetField("status").SetValue(b, 1);
+            Assert.That(method.Invoke(null, new[] { a, b, (object)0.05f }), Is.EqualTo(false));
+        }
+
+        [Test]
+        public void ArenaScene_HasConfiguredSpatialVoices()
+        {
+            var scene = UnityEngine.SceneManagement.SceneManager.GetSceneByPath("Assets/Scenes/ArenaScene.unity");
+            bool opened = !scene.isLoaded;
+            if (opened) scene = UnityEditor.SceneManagement.EditorSceneManager.OpenScene("Assets/Scenes/ArenaScene.unity", UnityEditor.SceneManagement.OpenSceneMode.Additive);
+            try
+            {
+                var type = Type.GetType("GameAudio, Assembly-CSharp", true);
+                Component audio = null;
+                foreach (var root in scene.GetRootGameObjects())
+                    foreach (var item in root.GetComponentsInChildren(type, true)) audio = item;
+                Assert.That(audio, Is.Not.Null);
+                var serialized = new SerializedObject(audio);
+                var voices = serialized.FindProperty("spatialSources");
+                Assert.That(voices.arraySize, Is.EqualTo(12));
+                for (int i = 0; i < voices.arraySize; i++)
+                {
+                    var voice = voices.GetArrayElementAtIndex(i).objectReferenceValue as AudioSource;
+                    Assert.That(voice, Is.Not.Null);
+                    Assert.That(voice.spatialBlend, Is.EqualTo(1f));
+                    Assert.That(voice.minDistance, Is.EqualTo(1.5f));
+                    Assert.That(voice.rolloffMode, Is.EqualTo(AudioRolloffMode.Logarithmic));
+                    Assert.That(voice.maxDistance, Is.EqualTo(30f));
+                    Assert.That(voice.playOnAwake, Is.False);
+                }
+            }
+            finally { if (opened) UnityEditor.SceneManagement.EditorSceneManager.CloseScene(scene, true); }
+        }
+
+        [Test]
         public void ReplayControls_ViewReferencesAreAssigned()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Arena/ReplayControls.prefab");

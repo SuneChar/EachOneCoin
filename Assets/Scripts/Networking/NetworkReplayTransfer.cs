@@ -30,27 +30,46 @@ namespace EachOneCoin.Networking
 
         public void ResetReceive() { receiving = null; received = 0; expectedHash = null; }
 
-        public void SendCompleted(string path)
+        private sealed class ReplayPayload { public byte[] bytes; public string hash; }
+
+        public Action<string> CaptureSendCallback()
         {
-            if (!NetworkServer.active || manager == null || !manager.MatchFinished) return;
-            try
-            {
-                var info = new FileInfo(path);
-                if (!info.Exists || info.Length <= 0 || info.Length > ReplayStorage.MaximumBytes) return;
-                byte[] bytes = File.ReadAllBytes(path);
-                var recipients = new List<NetworkConnectionToClient>();
-                foreach (var conn in NetworkServer.connections.Values)
-                    if (conn != null && conn.connectionId != 0 && conn.isAuthenticated && manager.ServerSlot(conn.connectionId) >= 0)
-                        recipients.Add(conn);
-                if (recipients.Count > 0) StartCoroutine(Send(bytes, recipients));
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
-            { Debug.LogWarning("录像分发失败：" + e.Message); }
+            if (!NetworkServer.active || manager == null || !manager.MatchFinished) return null;
+            var recipients = new List<NetworkConnectionToClient>();
+            foreach (var conn in NetworkServer.connections.Values)
+                if (conn != null && conn.connectionId != 0 && conn.isAuthenticated && manager.ServerSlot(conn.connectionId) >= 0)
+                    recipients.Add(conn);
+            return path => SendToRecipients(path, recipients);
         }
 
-        private IEnumerator Send(byte[] bytes, List<NetworkConnectionToClient> recipients)
+        public void SendCompleted(string path) { CaptureSendCallback()?.Invoke(path); }
+
+        private async void SendToRecipients(string path, List<NetworkConnectionToClient> recipients)
         {
-            var begin = new ReplayTransferBegin { length = bytes.Length, sha256 = Hash(bytes) };
+            if (recipients.Count == 0 || !NetworkServer.active || manager == null) return;
+            try
+            {
+                var payload = await System.Threading.Tasks.Task.Run(() =>
+                {
+                    byte[] bytes;
+                    lock (ReplayLibrary.StorageLock)
+                    {
+                        var info = new FileInfo(path);
+                        if (!info.Exists || info.Length <= 0 || info.Length > ReplayStorage.MaximumBytes) return null;
+                        bytes = File.ReadAllBytes(path);
+                    }
+                    return new ReplayPayload { bytes = bytes, hash = Hash(bytes) };
+                });
+                // The room may have changed while saving. Only the original live connections receive this replay.
+                if (payload == null || this == null || !NetworkServer.active || manager == null) return;
+                if (recipients.Count > 0) StartCoroutine(Send(payload.bytes, payload.hash, recipients));
+            }
+            catch (Exception e) { Debug.LogWarning("录像分发失败：" + e.Message); }
+        }
+
+        private IEnumerator Send(byte[] bytes, string hash, List<NetworkConnectionToClient> recipients)
+        {
+            var begin = new ReplayTransferBegin { length = bytes.Length, sha256 = hash };
             foreach (var conn in recipients) if (Connected(conn)) conn.Send(begin);
             for (int offset = 0; offset < bytes.Length && NetworkServer.active; offset += ChunkSize)
             {
@@ -83,20 +102,33 @@ namespace EachOneCoin.Networking
             received += message.bytes.Length;
         }
 
-        private void EndReceive(ReplayTransferEnd message)
+        private async void EndReceive(ReplayTransferEnd message)
         {
             if (receiving == null) return;
+            byte[] bytes = receiving;
+            int length = received;
+            string hash = expectedHash;
+            string version = Application.version;
+            string directory = ReplayStorage.DirectoryPath;
+            ResetReceive();
+            if (length != bytes.Length) return;
             try
             {
-                if (received != receiving.Length || !string.Equals(Hash(receiving), expectedHash, StringComparison.Ordinal)) return;
-                string json = new UTF8Encoding(false, true).GetString(receiving);
-                var data = JsonUtility.FromJson<ReplayData>(json);
-                if (!ReplayStorage.TrySave(data, out _, out var error)) Debug.LogWarning("接收录像失败：" + error);
-                else if (!string.IsNullOrEmpty(error)) Debug.LogWarning(error);
+                var result = await System.Threading.Tasks.Task.Run(() =>
+                {
+                    if (!string.Equals(Hash(bytes), hash, StringComparison.Ordinal)) return null;
+                    var saved = new ReplayStorage.SaveResult();
+                    string json = new UTF8Encoding(false, true).GetString(bytes);
+                    var data = JsonUtility.FromJson<ReplayData>(json);
+                    saved.success = ReplayStorage.TrySaveToDirectory(data, version, directory, out saved.path, out saved.error);
+                    return saved;
+                });
+                if (result == null) return;
+                ReplayStorage.ReportSaveResult(result);
+                if (!result.success) Debug.LogWarning("接收录像失败：" + result.error);
+                else if (!string.IsNullOrEmpty(result.error)) Debug.LogWarning(result.error);
             }
-            catch (Exception e) when (e is ArgumentException || e is DecoderFallbackException)
-            { Debug.LogWarning("接收录像无效：" + e.Message); }
-            finally { ResetReceive(); }
+            catch (Exception e) { Debug.LogWarning("接收录像无效：" + e.Message); }
         }
 
         private static string Hash(byte[] bytes)

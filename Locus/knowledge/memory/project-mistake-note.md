@@ -16,3 +16,4 @@ maintenanceRules: |-
 - Reflection.Emit 实现 `ICallbacks` 收集测试结果时，`ArrayList.Add` 返回 int，必须补 `Pop` 否则抛 `InvalidProgramException`；`ExecutionSettings` 只有 `ExecutionSettings(Filter[])` 构造，`Activator.CreateInstance(type)` 会失败。
 - 改动 `MatchRulesProtocol.Version` 会让 `NetworkMatchRulesTests` 中原有版本字面量成批失效；测试应读取 `MatchRulesProtocol.Version` 常量，只用 `Version±1` 表示不匹配版本。
 - 纯代码创建（无场景/Prefab 序列化）的 `MatchCoordinator` 的 `mapDefinition` 为 null，`NetworkMatchController.ReceiveAuthoritativeRules` 会直接返回 false；写联机规则测试或验收前需显式赋值地图资源。
+- Windows 下连续原子替换录像收藏元数据时曾间歇抛出“无法删除要被替换的文件”；保留 `File.Replace` 并有限重试，不以先删除目标再移动临时文件的方式回退。

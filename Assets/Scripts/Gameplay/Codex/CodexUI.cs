@@ -317,6 +317,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void HandleCardSelected(string entryId)
         {
+            if (IsOpen && menu != null) menu.PlayUiSound(BootAudioKeys.TabSwitch);
             for (int i = 0; i < currentEntries.Count; i++)
             {
                 if (currentEntries[i].Id == entryId)
@@ -333,12 +334,30 @@ namespace EachOneCoin.Gameplay.Codex
             }
         }
 
+        private void HandleTabButtonClicked(CodexCategory category)
+        {
+            if (category != activeCategory && IsOpen && menu != null)
+            {
+                menu.PlayUiSound(BootAudioKeys.TabSwitch);
+            }
+            SelectCategory(category);
+        }
+
+        private void HandleReturnFoldHover(bool hovering)
+        {
+            if (hovering && IsOpen && menu != null) menu.PlayUiSound(BootAudioKeys.FoldHop);
+        }
+
         private void BindListeners()
         {
             if (listenersBound) return;
             listenersBound = true;
 
-            if (returnCornerFold != null) returnCornerFold.Clicked += Close;
+            if (returnCornerFold != null)
+            {
+                returnCornerFold.Clicked += Close;
+                returnCornerFold.HoverChanged += HandleReturnFoldHover;
+            }
             if (fallbackBackButton != null) fallbackBackButton.onClick.AddListener(Close);
 
             if (tabButtons != null)
@@ -347,7 +366,7 @@ namespace EachOneCoin.Gameplay.Codex
                 {
                     if (tabButtons[i] == null) continue;
                     CodexCategory cat = (CodexCategory)i;
-                    tabButtons[i].onClick.AddListener(() => SelectCategory(cat));
+                    tabButtons[i].onClick.AddListener(() => HandleTabButtonClicked(cat));
                 }
             }
         }
@@ -357,7 +376,11 @@ namespace EachOneCoin.Gameplay.Codex
             if (!listenersBound) return;
             listenersBound = false;
 
-            if (returnCornerFold != null) returnCornerFold.Clicked -= Close;
+            if (returnCornerFold != null)
+            {
+                returnCornerFold.Clicked -= Close;
+                returnCornerFold.HoverChanged -= HandleReturnFoldHover;
+            }
             if (fallbackBackButton != null) fallbackBackButton.onClick.RemoveListener(Close);
             if (tabButtons != null)
             {

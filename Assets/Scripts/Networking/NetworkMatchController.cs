@@ -451,9 +451,11 @@ namespace EachOneCoin.Networking
                 touchReleaseAtStart = localInput.TouchAttackReleaseAtPress;
                 attackChargeHeld = 0f;
                 aiming = true;
+                match.BeginChargeAudio();
             }
             if (!aiming) return;
             attackChargeHeld += Time.deltaTime;
+            match.UpdateChargeAudio(CombatController.NormalizeCharge(attackChargeHeld, match.Combat.FullChargeSeconds));
             if (aimUsesTouch ? localInput.TryTouchAimDirection(Camera.main, out var direction) : localInput.TryAimDirection(aimUsesGamepad, match.Characters[id].transform.position, Camera.main, out direction)) aimDirection = direction;
             if (aimUsesTouch ? !localInput.TouchAttackHeld : !localInput.AttackHeld(aimUsesGamepad))
             {
@@ -491,6 +493,7 @@ namespace EachOneCoin.Networking
             int slot = network != null ? network.LocalSlot : -1;
             if (aiming && slot >= 0 && slot < RoomState.Capacity && match != null)
                 match.Characters[slot].SetAttackAim(false, aimDirection, 0f, 0f);
+            if (aiming && match != null) match.StopChargeAudio();
             if (localHumanAimSent) SendLocalHumanAim(false, 0f);
             aiming = false; attackChargeHeld = 0f;
         }
@@ -664,7 +667,7 @@ namespace EachOneCoin.Networking
         public void ReceiveDamageEvent(DamageEvent message)
         {
             if (NetworkServer.active || !started || match == null || network == null || network.ClientResuming ||
-                message.slot >= RoomState.Capacity || message.kind > 1 || message.slot != network.LocalSlot) return;
+                message.slot >= RoomState.Capacity || message.kind > 1) return;
             match.NotifyNetworkDamage(message.slot, message.kind == 0);
         }
 
