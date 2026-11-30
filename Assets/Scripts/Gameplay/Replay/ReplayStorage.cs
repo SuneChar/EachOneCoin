@@ -9,6 +9,7 @@ namespace EachOneCoin.Gameplay.Replay
     public static class ReplayStorage
     {
         public const int MaximumBytes = 16 * 1024 * 1024;
+        public const int MaximumGridCells = 65536;
         public static string LastSaveWarning { get; private set; }
         public static string DirectoryPath => Path.Combine(Application.persistentDataPath, "Replays");
 
@@ -17,13 +18,16 @@ namespace EachOneCoin.Gameplay.Replay
             error = null;
             if (data == null || !data.complete) error = "录像不完整";
             else if (data.formatVersion == 1) error = "旧版录像缺少地图校验信息，无法安全播放";
-            else if (data.formatVersion != ReplayData.CurrentFormat || data.gameVersion != gameVersion) error = "录像版本不兼容";
+            else if (!SupportedFormat(data.formatVersion) || data.gameVersion != gameVersion) error = "录像版本不兼容";
+            else if (!TryDimensions(data, out _, out _)) error = "录像地图尺寸无效或超出限制";
             else if (!ValidFingerprint(data.mapFingerprint)) error = "录像地图校验信息无效";
             else if (!Guid.TryParseExact(data.matchId, "N", out _) || !DateTime.TryParse(data.recordedUtc, out _) ||
                 data.coinsToWin <= 0 || !Finite(data.duration) || data.duration <= 0f || data.frames == null ||
                 data.frames.Length == 0 || data.frames.Length > 10000 || data.events == null || data.events.Length > 30000) error = "录像数据无效";
             else
             {
+                TryDimensions(data, out int width, out int height);
+                int cellCount = width * height;
                 float previous = -1f;
                 int patrolCount = -1, spikeCount = -1;
                 foreach (var frame in data.frames)
@@ -31,8 +35,9 @@ namespace EachOneCoin.Gameplay.Replay
                     if (frame == null || !Finite(frame.time) || frame.time < 0f || frame.time < previous ||
                         !Finite(frame.remaining) || frame.remaining < 0f || frame.remaining > data.duration + 0.1f ||
                         frame.matchStatus < 0 || frame.matchStatus > (int)MatchStatus.Finished ||
-                        frame.participants == null || frame.participants.Length != 4 || frame.gridOwners == null || frame.gridOwners.Length != 441 ||
-                        frame.coins == null || frame.coins.Length > 441 || frame.patrolPositions == null || frame.spikes == null ||
+                        frame.participants == null || frame.participants.Length != 4 ||
+                        (data.formatVersion == ReplayData.LegacyFormat ? frame.gridOwners == null || frame.gridOwners.Length != cellCount : !ReplayGridCodec.TryDecode(frame.packedGridOwners, cellCount, out _)) ||
+                        frame.coins == null || frame.coins.Length > cellCount || frame.patrolPositions == null || frame.spikes == null ||
                         frame.patrolPositions.Length > 256 || frame.spikes.Length > 256 ||
                         (patrolCount >= 0 && patrolCount != frame.patrolPositions.Length) || (spikeCount >= 0 && spikeCount != frame.spikes.Length) ||
                         double.IsNaN(frame.mineElapsed) || double.IsInfinity(frame.mineElapsed) || frame.mineElapsed < 0 || frame.mineElapsed > data.duration + 0.1 ||
@@ -45,11 +50,11 @@ namespace EachOneCoin.Gameplay.Replay
                         if (!Finite(p.position) || !Finite(p.facing) || !Finite(p.aimDirection) || !Finite(p.aimCharge) || p.aimCharge < 0f || p.aimCharge > 1f || !Finite(p.stamina) || p.stamina < 0 || p.status < 0 || p.status > (int)ParticipantStatus.Lost ||
                             p.health < 0 || p.maxHealth < 0 || p.health > p.maxHealth || p.coins < 0 || p.finishOrder < 0 || p.finishOrder > 4)
                             error = "录像参与者无效";
-                    foreach (byte owner in frame.gridOwners) if (owner > 4) error = "录像格子无效";
+                    if (data.formatVersion == ReplayData.LegacyFormat) foreach (byte owner in frame.gridOwners) if (owner > 4) error = "录像格子无效";
                     var ids = new System.Collections.Generic.HashSet<uint>();
                     foreach (var coin in frame.coins)
-                        if (coin.id == 0 || coin.kind > 1 || coin.x < 0 || coin.x >= 21 || coin.y < 0 || coin.y >= 21 || !ids.Add(coin.id)) error = "录像金币无效";
-                    for (int i = 0; i < frame.warningX.Length; i++) if (frame.warningX[i] >= 21 || frame.warningY[i] >= 21) error = "录像警告无效";
+                        if (coin.id == 0 || coin.kind > 1 || coin.x < 0 || coin.x >= width || coin.y < 0 || coin.y >= height || !ids.Add(coin.id)) error = "录像金币无效";
+                    for (int i = 0; i < frame.warningX.Length; i++) if (frame.warningX[i] >= width || frame.warningY[i] >= height) error = "录像警告无效";
                     foreach (var p in frame.patrolPositions) if (!Finite(p)) error = "录像障碍无效";
                     foreach (var spike in frame.spikes) if (!Finite(spike.height) || !Finite(spike.remainingFraction) || spike.remainingFraction < 0 || spike.remainingFraction > 1) error = "录像障碍无效";
                     if (error != null) break;
@@ -64,7 +69,7 @@ namespace EachOneCoin.Gameplay.Replay
                     { error = "录像事件顺序无效"; break; }
                     if (!Finite(item.direction) || (item.type != "attack" && item.type != "feed" && item.type != "corpse" && item.type != "sound") ||
                         (item.type == "sound" && (!data.hasRecordedAudio || item.value < 0 || item.value > 6 || item.detail < 0 || (item.value != 6 && item.detail != 0))) ||
-                        (item.type == "corpse" && (item.actor < 0 || item.actor >= 4 || !Finite(item.charge) || item.charge < 0f)))
+                        (item.type == "corpse" && (item.actor < 0 || item.actor >= 4 || !Finite(item.charge) || item.charge < 0f || (data.formatVersion >= 3 && !Finite(item.corpsePosition)))))
                     { error = "录像事件数据无效"; break; }
                     eventTime = item.time;
                     sequence = item.sequence;
@@ -76,8 +81,8 @@ namespace EachOneCoin.Gameplay.Replay
         public static bool IsMapSupported(ArenaMapDefinition map, out string error)
         {
             if (!ArenaMapValidator.TryValidate(map, out error)) return false;
-            if (map.Width != ArenaGridView.Size || map.Height != ArenaGridView.Size)
-            { error = "录像目前只支持 21×21 地图"; return false; }
+            if (!ValidDimensions(map.Width, map.Height))
+            { error = "录像地图尺寸超出限制（最多 65536 格，单边最多 65536 格）"; return false; }
             int patrols = 0, spikes = 0;
             foreach (var item in map.Objects)
             {
@@ -91,11 +96,11 @@ namespace EachOneCoin.Gameplay.Replay
         public static bool TryResolveMap(ReplayData data, ArenaMapDefinition[] maps, out ArenaMapDefinition map, out string error)
         {
             map = null;
-            if (data == null || data.formatVersion != ReplayData.CurrentFormat || !ValidFingerprint(data.mapFingerprint))
+            if (data == null || !SupportedFormat(data.formatVersion) || !TryDimensions(data, out int width, out int height) || !ValidFingerprint(data.mapFingerprint))
             { error = "录像缺少有效地图校验信息"; return false; }
             if (maps != null) foreach (var candidate in maps)
             {
-                if (candidate == null || !IsMapSupported(candidate, out _) ||
+                if (candidate == null || candidate.Width != width || candidate.Height != height || !IsMapSupported(candidate, out _) ||
                     !string.Equals(data.mapFingerprint, ArenaMapFingerprint.Compute(candidate), StringComparison.Ordinal)) continue;
                 if (map != null && map != candidate)
                 { map = null; error = "录像地图匹配到多个资源"; return false; }
@@ -109,12 +114,22 @@ namespace EachOneCoin.Gameplay.Replay
         public static bool MatchesMap(ReplayData data, ArenaMapDefinition map, out string error)
         {
             error = null;
-            if (data == null || data.formatVersion != ReplayData.CurrentFormat || !ValidFingerprint(data.mapFingerprint))
+            if (data == null || !SupportedFormat(data.formatVersion) || !TryDimensions(data, out int width, out int height) || !ValidFingerprint(data.mapFingerprint))
             { error = "录像缺少有效地图校验信息"; return false; }
             if (!IsMapSupported(map, out error)) return false;
+            if (map.Width != width || map.Height != height) { error = "录像地图尺寸不匹配"; return false; }
             if (!string.Equals(data.mapFingerprint, ArenaMapFingerprint.Compute(map), StringComparison.Ordinal))
             { error = "录像地图与所选地图不一致"; return false; }
             return true;
+        }
+
+        private static bool SupportedFormat(int version) => version == ReplayData.LegacyFormat || version == ReplayData.CurrentFormat;
+        private static bool ValidDimensions(int width, int height) => width > 0 && height > 0 && width <= 65536 && height <= 65536 && (long)width * height <= MaximumGridCells;
+        internal static bool TryDimensions(ReplayData data, out int width, out int height)
+        {
+            width = data != null && data.formatVersion == ReplayData.LegacyFormat ? ArenaGridView.Size : data != null ? data.mapWidth : 0;
+            height = data != null && data.formatVersion == ReplayData.LegacyFormat ? ArenaGridView.Size : data != null ? data.mapHeight : 0;
+            return data != null && SupportedFormat(data.formatVersion) && ValidDimensions(width, height);
         }
 
         private static bool ValidFingerprint(string value)

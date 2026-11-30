@@ -29,6 +29,8 @@ namespace EachOneCoin.Tests
             object data = Activator.CreateInstance(dataType);
             dataType.GetField("formatVersion").SetValue(data, (int)dataType.GetField("CurrentFormat").GetRawConstantValue());
             dataType.GetField("mapFingerprint").SetValue(data, new string('a', 64));
+            dataType.GetField("mapWidth").SetValue(data, 21);
+            dataType.GetField("mapHeight").SetValue(data, 21);
             dataType.GetField("gameVersion").SetValue(data, Application.version);
             dataType.GetField("recordedUtc").SetValue(data, DateTime.UtcNow.ToString("o"));
             dataType.GetField("duration").SetValue(data, 60f);
@@ -41,7 +43,7 @@ namespace EachOneCoin.Tests
             frameType.GetField("warningX").SetValue(frame, new ushort[0]);
             frameType.GetField("warningY").SetValue(frame, new ushort[0]);
             frameType.GetField("participants").SetValue(frame, Array.CreateInstance(participantType, 4));
-            frameType.GetField("gridOwners").SetValue(frame, new byte[441]);
+            frameType.GetField("packedGridOwners").SetValue(frame, EncodeGrid(new byte[441]));
             frameType.GetField("coins").SetValue(frame, Array.CreateInstance(coinType, 0));
             frameType.GetField("patrolPositions").SetValue(frame, new Vector3[0]);
             frameType.GetField("spikes").SetValue(frame, Array.CreateInstance(spikeType, 0));
@@ -50,6 +52,12 @@ namespace EachOneCoin.Tests
             dataType.GetField("frames").SetValue(data, frames);
             dataType.GetField("events").SetValue(data, Array.CreateInstance(eventType, 0));
             return data;
+        }
+
+        private string EncodeGrid(byte[] values)
+        {
+            var codec = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayGridCodec, Assembly-CSharp", true);
+            return (string)codec.GetMethod("Encode", BindingFlags.Static | BindingFlags.Public).Invoke(null, new object[] { values });
         }
 
         private bool Validate(object data, string version)
@@ -197,10 +205,18 @@ namespace EachOneCoin.Tests
             eventType.GetField("type").SetValue(evt, "corpse");
             eventType.GetField("actor").SetValue(evt, 1);
             eventType.GetField("charge").SetValue(evt, 2f);
+            eventType.GetField("corpsePosition").SetValue(evt, new Vector3(3f, 2.5f, 4f));
             Array events = Array.CreateInstance(eventType, 1);
             events.SetValue(evt, 0);
             dataType.GetField("events").SetValue(data, events);
             Assert.That(Validate(data, Application.version), Is.True);
+            object roundTrip = JsonUtility.FromJson(JsonUtility.ToJson(data), dataType);
+            var storedEvent = ((Array)dataType.GetField("events").GetValue(roundTrip)).GetValue(0);
+            Assert.That((Vector3)eventType.GetField("corpsePosition").GetValue(storedEvent), Is.EqualTo(new Vector3(3f, 2.5f, 4f)));
+            eventType.GetField("corpsePosition").SetValue(evt, new Vector3(0f, float.NaN, 0f));
+            events.SetValue(evt, 0);
+            Assert.That(Validate(data, Application.version), Is.False);
+            eventType.GetField("corpsePosition").SetValue(evt, Vector3.zero);
             eventType.GetField("charge").SetValue(evt, float.NaN);
             events.SetValue(evt, 0);
             Assert.That(Validate(data, Application.version), Is.False);
@@ -213,7 +229,11 @@ namespace EachOneCoin.Tests
         [Test]
         public void Validate_LegacyFormatTwoWithoutAudioOrCharge_Accepts()
         {
-            string json = JsonUtility.ToJson(ValidData()).Replace("\"hasRecordedAudio\":false,", "")
+            object legacy = ValidData();
+            dataType.GetField("formatVersion").SetValue(legacy, 2);
+            Array frames = (Array)dataType.GetField("frames").GetValue(legacy);
+            frameType.GetField("gridOwners").SetValue(frames.GetValue(0), new byte[441]);
+            string json = JsonUtility.ToJson(legacy).Replace("\"hasRecordedAudio\":false,", "")
                 .Replace("\"aimCharge\":0.0,", "");
             object copy = JsonUtility.FromJson(json, dataType);
             Assert.That(Validate(copy, Application.version), Is.True);
@@ -408,11 +428,90 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Save_RectangularReplay_RoundTripsInTemporaryDirectory()
+        {
+            string directory = System.IO.Path.GetFullPath("Library/Locus/tmp/replay-rect-" + Guid.NewGuid().ToString("N"));
+            System.IO.Directory.CreateDirectory(directory);
+            try
+            {
+                object data = ValidData();
+                dataType.GetField("mapWidth").SetValue(data, 27);
+                dataType.GetField("mapHeight").SetValue(data, 23);
+                object frame = ((Array)dataType.GetField("frames").GetValue(data)).GetValue(0);
+                frameType.GetField("packedGridOwners").SetValue(frame, EncodeGrid(new byte[27 * 23]));
+                var save = storageType.GetMethod("TrySaveToDirectory", BindingFlags.NonPublic | BindingFlags.Static);
+                object[] args = { data, Application.version, directory, null, null };
+                Assert.That(save.Invoke(null, args), Is.True, args[4] as string);
+                var load = storageType.GetMethod("TryLoadForVersion", BindingFlags.NonPublic | BindingFlags.Static);
+                object[] read = { args[3], Application.version, null, null };
+                Assert.That(load.Invoke(null, read), Is.True, read[3] as string);
+                Assert.That(dataType.GetField("mapWidth").GetValue(read[2]), Is.EqualTo(27));
+                Assert.That(dataType.GetField("mapHeight").GetValue(read[2]), Is.EqualTo(23));
+            }
+            finally { System.IO.Directory.Delete(directory, true); }
+        }
+
+        [Test]
+        public void MatchesMap_RejectsDimensionsEvenWithMatchingFingerprint()
+        {
+            var map = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/DefaultArenaMap.asset");
+            var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+            object data = ValidData();
+            dataType.GetField("mapFingerprint").SetValue(data, fingerprint.Invoke(null, new object[] { map }));
+            dataType.GetField("mapWidth").SetValue(data, 22);
+            object[] args = { data, map, null };
+            Assert.That(storageType.GetMethod("MatchesMap").Invoke(null, args), Is.False);
+            Assert.That((string)args[2], Does.Contain("尺寸"));
+        }
+
+        [Test]
+        public void Validate_RectangularMap_UsesActualBoundsAndRejectsInvalidCoordinates()
+        {
+            object data = ValidData();
+            dataType.GetField("mapWidth").SetValue(data, 37);
+            dataType.GetField("mapHeight").SetValue(data, 23);
+            object frame = ((Array)dataType.GetField("frames").GetValue(data)).GetValue(0);
+            frameType.GetField("packedGridOwners").SetValue(frame, EncodeGrid(new byte[37 * 23]));
+            object coin = Activator.CreateInstance(coinType);
+            coinType.GetField("id").SetValue(coin, 1u);
+            coinType.GetField("x").SetValue(coin, 36);
+            coinType.GetField("y").SetValue(coin, 22);
+            Array coins = Array.CreateInstance(coinType, 1); coins.SetValue(coin, 0);
+            frameType.GetField("coins").SetValue(frame, coins);
+            frameType.GetField("warningMine").SetValue(frame, 0);
+            frameType.GetField("warningX").SetValue(frame, new ushort[] { 36 });
+            frameType.GetField("warningY").SetValue(frame, new ushort[] { 22 });
+            Assert.That(Validate(data, Application.version), Is.True);
+            coinType.GetField("x").SetValue(coin, 37); coins.SetValue(coin, 0);
+            Assert.That(Validate(data, Application.version), Is.False);
+            coinType.GetField("x").SetValue(coin, 36); coins.SetValue(coin, 0);
+            frameType.GetField("warningY").SetValue(frame, new ushort[] { 23 });
+            Assert.That(Validate(data, Application.version), Is.False);
+            dataType.GetField("mapWidth").SetValue(data, int.MaxValue);
+            Assert.That(Validate(data, Application.version), Is.False);
+        }
+
+        [Test]
+        public void PackedGrid_RoundTripsAllOwners_AndRejectsMalformedData()
+        {
+            var codec = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayGridCodec, Assembly-CSharp", true);
+            var decode = codec.GetMethod("TryDecode", BindingFlags.Static | BindingFlags.Public);
+            byte[] values = { 0, 1, 2, 3, 4, 3, 2, 1, 0, 4, 1 };
+            object[] args = { EncodeGrid(values), values.Length, null };
+            Assert.That(decode.Invoke(null, args), Is.True);
+            Assert.That((byte[])args[2], Is.EqualTo(values));
+            args = new object[] { "!!!=", 2, null };
+            Assert.That(decode.Invoke(null, args), Is.False);
+            args = new object[] { Convert.ToBase64String(new byte[] { 7 }), 1, null };
+            Assert.That(decode.Invoke(null, args), Is.False);
+        }
+
+        [Test]
         public void Validate_MissingFrameState_Rejects()
         {
             object data = ValidData();
             Array frames = (Array)dataType.GetField("frames").GetValue(data);
-            frameType.GetField("gridOwners").SetValue(frames.GetValue(0), new byte[1]);
+            frameType.GetField("packedGridOwners").SetValue(frames.GetValue(0), "AA==");
             Assert.That(Validate(data, Application.version), Is.False);
         }
     }

@@ -164,7 +164,7 @@ namespace EachOneCoin.Gameplay.Replay
                 var evt = data.events[i];
                 float age = elapsed - evt.time;
                 if (evt.type == "corpse" && evt.actor >= 0 && evt.actor < 4 && age < match.ReplayCorpseLifespan)
-                    match.SpawnReplayCorpse(evt.actor, new Vector3(evt.value / 100f, 0f, evt.detail / 100f), evt.direction, evt.charge, age);
+                    match.SpawnReplayCorpse(evt.actor, CorpsePosition(evt), evt.direction, evt.charge, age);
                 else if (arenaUI != null && evt.type == "feed" && evt.detail >= 0 && evt.detail <= (int)MatchFeedEventType.PlayerRespawned)
                 {
                     arenaUI.AdvanceReplayFeed(evt.time - feedTime);
@@ -191,7 +191,9 @@ namespace EachOneCoin.Gameplay.Replay
             }
             if (!match.Rules.ApplyReplayState(frame.remaining, frame.matchStatus, participantBuffer)) return Fail();
             uint revision = match.Model.Grid.Revision;
-            if (!match.Model.Grid.ApplyReplicaSnapshot(frame.gridOwners)) return Fail();
+            byte[] owners = frame.gridOwners;
+            if (data.formatVersion >= ReplayData.CurrentFormat && !ReplayGridCodec.TryDecode(frame.packedGridOwners, match.Model.Grid.Width * match.Model.Grid.Height, out owners)) return Fail();
+            if (!match.Model.Grid.ApplyReplicaSnapshot(owners)) return Fail();
             if (revision != match.Model.Grid.Revision) match.Grid.Refresh(match.Model.Grid);
             for (int i = 0; i < 4; i++)
             {
@@ -207,15 +209,15 @@ namespace EachOneCoin.Gameplay.Replay
                 for (int i = 0; i < entries.Length; i++)
                 {
                     var coin = frame.coins[i];
-                    if (coin.x < 0 || coin.x >= ArenaGridView.Size || coin.y < 0 || coin.y >= ArenaGridView.Size) return Fail();
+                    if (coin.x < 0 || coin.x >= match.Model.Grid.Width || coin.y < 0 || coin.y >= match.Model.Grid.Height || coin.x > ushort.MaxValue || coin.y > ushort.MaxValue) return Fail();
                     entries[i] = new CoinEntry { id = coin.id, kind = coin.kind, x = (ushort)coin.x, y = (ushort)coin.y };
                 }
-                if (!match.Coins.ApplyReplicaSnapshot(entries)) return Fail();
+                if (!match.Coins.ApplyReplaySnapshot(entries)) return Fail();
                 lastCoins = frame.coins;
             }
             var schedule = new MineStatusMessage { elapsed = frame.mineElapsed, nextEvent = frame.nextMineEvent, warningMine = frame.warningMine,
                 warningX = frame.warningX, warningY = frame.warningY };
-            if (!match.Coins.ApplyReplicaSchedule(schedule)) return Fail();
+            if (!match.Coins.ApplyReplaySchedule(schedule)) return Fail();
             for (int i = 0; i < patrols.Length; i++) patrols[i].ApplyNetworkPosition(frame.patrolPositions[i]);
             for (int i = 0; i < spikes.Length; i++) spikes[i].ApplyNetworkState(frame.spikes[i].active, frame.spikes[i].remainingFraction, frame.spikes[i].height);
             return true;
@@ -238,7 +240,7 @@ namespace EachOneCoin.Gameplay.Replay
                         evt.charge > 0f ? Mathf.Clamp01(evt.charge) : 1f);
                 else if (evt.type == "corpse" && evt.actor >= 0 && evt.actor < 4)
                 {
-                    var position = new Vector3(evt.value / 100f, 0f, evt.detail / 100f);
+                    var position = CorpsePosition(evt);
                     match.PlayKnockoutAt(position);
                     match.SpawnReplayCorpse(evt.actor, position, evt.direction, evt.charge);
                 }
@@ -246,6 +248,8 @@ namespace EachOneCoin.Gameplay.Replay
                     match.RaiseNetworkFeedEvent(ToFeed(evt));
             }
         }
+
+        private Vector3 CorpsePosition(ReplayEvent evt) => data.formatVersion >= ReplayData.CurrentFormat ? evt.corpsePosition : new Vector3(evt.value / 100f, 0f, evt.detail / 100f);
 
         internal static int NextViewSlot(bool[] participants, int current, int step)
         {

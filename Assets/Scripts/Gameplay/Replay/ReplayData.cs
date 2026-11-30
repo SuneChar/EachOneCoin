@@ -7,9 +7,11 @@ namespace EachOneCoin.Gameplay.Replay
     [Serializable]
     public sealed class ReplayData
     {
-        public const int CurrentFormat = 2;
+        public const int CurrentFormat = 3;
+        public const int LegacyFormat = 2;
         public int formatVersion;
         public string mapFingerprint;
+        public int mapWidth, mapHeight;
         public string gameVersion;
         public string matchId;
         public string recordedUtc;
@@ -30,6 +32,7 @@ namespace EachOneCoin.Gameplay.Replay
         public int matchStatus;
         public ReplayParticipant[] participants;
         public byte[] gridOwners;
+        public string packedGridOwners;
         public ReplayCoin[] coins;
         public Vector3[] patrolPositions;
         public ReplaySpike[] spikes;
@@ -76,6 +79,7 @@ namespace EachOneCoin.Gameplay.Replay
         public string type;
         public int actor, target, value, detail;
         public Vector3 direction;
+        public Vector3 corpsePosition;
         // Swing charge 0-1; older recordings deserialize 0 and replay as a full-force swing.
         public float charge;
     }

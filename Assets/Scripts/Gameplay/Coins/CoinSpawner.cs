@@ -542,13 +542,21 @@ namespace EachOneCoin.Gameplay
             return entries;
         }
 
-        private static bool ValidEntry(CoinEntry entry) => entry.id != 0 && entry.kind <= (byte)CoinKind.Dropped && entry.x < ArenaGridView.Size && entry.y < ArenaGridView.Size;
+        private static bool ValidEntry(CoinEntry entry, int width, int height) => entry.id != 0 && entry.kind <= (byte)CoinKind.Dropped && entry.x < width && entry.y < height;
 
-        public bool ApplyReplicaSnapshot(CoinEntry[] entries)
+        public bool ApplyReplicaSnapshot(CoinEntry[] entries) => ApplySnapshot(entries, ArenaGridView.Size, ArenaGridView.Size);
+
+        public bool ApplyReplaySnapshot(CoinEntry[] entries)
+        {
+            if (match == null || !match.IsReplay || match.Model == null) return false;
+            return ApplySnapshot(entries, match.Model.Grid.Width, match.Model.Grid.Height);
+        }
+
+        private bool ApplySnapshot(CoinEntry[] entries, int width, int height)
         {
             if (entries == null) return false;
             var ids = new HashSet<uint>();
-            foreach (var entry in entries) if (!ValidEntry(entry) || !ids.Add(entry.id)) return false;
+            foreach (var entry in entries) if (!ValidEntry(entry, width, height) || !ids.Add(entry.id)) return false;
             foreach (var slot in slots) if (slot.Coin != null) Destroy(slot.Coin);
             slots.Clear();
             foreach (var entry in entries) SpawnCore(new GridPosition(entry.x, entry.y), (CoinKind)entry.kind, entry.id, true);
@@ -557,7 +565,7 @@ namespace EachOneCoin.Gameplay
 
         public bool ApplyReplicaChange(byte operation, CoinEntry entry)
         {
-            if (operation > 1 || !ValidEntry(entry)) return false;
+            if (operation > 1 || !ValidEntry(entry, ArenaGridView.Size, ArenaGridView.Size)) return false;
             int index = slots.FindIndex(slot => slot.Id == entry.id);
             if (operation == 0)
             {
@@ -585,13 +593,21 @@ namespace EachOneCoin.Gameplay
             return status;
         }
 
-        public bool ApplyReplicaSchedule(MineStatusMessage status)
+        public bool ApplyReplicaSchedule(MineStatusMessage status) => ApplySchedule(status, ArenaGridView.Size, ArenaGridView.Size);
+
+        public bool ApplyReplaySchedule(MineStatusMessage status)
+        {
+            if (match == null || !match.IsReplay || match.Model == null) return false;
+            return ApplySchedule(status, match.Model.Grid.Width, match.Model.Grid.Height);
+        }
+
+        private bool ApplySchedule(MineStatusMessage status, int width, int height)
         {
             if (double.IsNaN(status.elapsed) || double.IsInfinity(status.elapsed) || status.elapsed < 0d || status.elapsed > duration + 0.01d ||
                 status.nextEvent < 0 || status.nextEvent > CoinSpawnSchedule.EventCount || status.warningMine < -1 || status.warningMine >= minePoints.Length ||
                 status.warningX == null || status.warningY == null || status.warningX.Length != status.warningY.Length ||
                 (status.warningMine < 0 ? status.warningX.Length != 0 : status.warningX.Length == 0 || status.warningX.Length > CoinSpawnSchedule.CoinsPerEvent || status.nextEvent == CoinSpawnSchedule.EventCount)) return false;
-            for (int i = 0; i < status.warningX.Length; i++) if (status.warningX[i] >= ArenaGridView.Size || status.warningY[i] >= ArenaGridView.Size) return false;
+            for (int i = 0; i < status.warningX.Length; i++) if (status.warningX[i] >= width || status.warningY[i] >= height) return false;
             bool same = pending.Count == 1 && status.warningMine >= 0 && pending[0].Index == status.nextEvent && pending[0].MineIndex == status.warningMine && pending[0].Cells.Length == status.warningX.Length;
             if (same) for (int i = 0; i < status.warningX.Length; i++) if (!pending[0].Cells[i].Equals(new GridPosition(status.warningX[i], status.warningY[i]))) { same = false; break; }
             if (!same)

@@ -104,6 +104,85 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator RectangularMap_RecordFrameAndReplayEdgeCoinAndWarning()
+        {
+            Type matchType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
+            Type recorderType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayRecorder, Assembly-CSharp", true);
+            Type playerType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayPlayer, Assembly-CSharp", true);
+            var match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
+            testMap = UnityEngine.Object.Instantiate((UnityEngine.Object)matchType.GetProperty("MapDefinition").GetValue(match));
+            Type mapType = testMap.GetType();
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            mapType.GetField("width", hidden).SetValue(testMap, 27);
+            mapType.GetField("height", hidden).SetValue(testMap, 23);
+            var cellsField = mapType.GetField("cells", hidden);
+            var cells = Array.CreateInstance(cellsField.FieldType.GetElementType(), 27 * 23);
+            object cell = cells.GetValue(0);
+            var terrainField = cell.GetType().GetField("terrain");
+            terrainField.SetValue(cell, Enum.ToObject(terrainField.FieldType, 1));
+            cells.SetValue(cell, 0);
+            cellsField.SetValue(testMap, cells);
+            mapType.GetField("spawns", hidden).SetValue(testMap, new[] { new Vector2Int(1, 1), new Vector2Int(25, 1), new Vector2Int(1, 21), new Vector2Int(25, 21) });
+            mapType.GetField("mines", hidden).SetValue(testMap, new[] { new Vector2Int(13, 5), new Vector2Int(13, 17), new Vector2Int(5, 11), new Vector2Int(21, 11) });
+            var objects = mapType.GetField("objects", hidden);
+            objects.SetValue(testMap, Array.CreateInstance(objects.FieldType.GetElementType(), 0));
+            yield return SceneManager.UnloadSceneAsync(arena);
+            mapSelectionType.GetProperty("Selected").SetValue(null, testMap);
+            yield return SceneManager.LoadSceneAsync(ArenaPath, LoadSceneMode.Additive);
+            arena = SceneManager.GetSceneByPath(ArenaPath);
+            yield return null;
+            match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
+            var recorder = match.GetComponent(recorderType);
+            Assert.That(recorder, Is.Not.Null);
+            var frames = (System.Collections.IList)recorderType.GetField("frames", hidden).GetValue(recorder);
+            Assert.That(frames.Count, Is.GreaterThan(0));
+            object frame = frames[0];
+            recorderType.GetField("closed", hidden).SetValue(recorder, true);
+            var frameType = frame.GetType();
+            var coinType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayCoin, Assembly-CSharp", true);
+            object coin = Activator.CreateInstance(coinType);
+            coinType.GetField("id").SetValue(coin, 100u);
+            coinType.GetField("x").SetValue(coin, 26);
+            coinType.GetField("y").SetValue(coin, 22);
+            var coins = Array.CreateInstance(coinType, 1); coins.SetValue(coin, 0);
+            frameType.GetField("coins").SetValue(frame, coins);
+            frameType.GetField("warningMine").SetValue(frame, 0);
+            frameType.GetField("warningX").SetValue(frame, new ushort[] { 26 });
+            frameType.GetField("warningY").SetValue(frame, new ushort[] { 22 });
+            var dataType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayData, Assembly-CSharp", true);
+            object data = Activator.CreateInstance(dataType);
+            dataType.GetField("formatVersion").SetValue(data, (int)dataType.GetField("CurrentFormat").GetRawConstantValue());
+            dataType.GetField("mapWidth").SetValue(data, 27);
+            dataType.GetField("mapHeight").SetValue(data, 23);
+            var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+            dataType.GetField("mapFingerprint").SetValue(data, fingerprint.Invoke(null, new object[] { testMap }));
+            dataType.GetField("duration").SetValue(data, matchType.GetProperty("InitialDurationSeconds").GetValue(match));
+            dataType.GetField("coinsToWin").SetValue(data, ((MatchModel)matchType.GetProperty("Model").GetValue(match)).CoinsToWin);
+            var replayFrames = Array.CreateInstance(frameType, 1); replayFrames.SetValue(frame, 0);
+            dataType.GetField("frames").SetValue(data, replayFrames);
+            dataType.GetField("events").SetValue(data, Array.CreateInstance(dataType.GetField("events").FieldType.GetElementType(), 0));
+            yield return SceneManager.UnloadSceneAsync(arena);
+            mapSelectionType.GetProperty("Selected").SetValue(null, null);
+            selectionType.GetProperty("Pending").SetValue(null, data);
+            selectionType.GetProperty("PendingMap").SetValue(null, testMap);
+            yield return SceneManager.LoadSceneAsync(ArenaPath, LoadSceneMode.Additive);
+            arena = SceneManager.GetSceneByPath(ArenaPath);
+            yield return null;
+            match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
+            var player = match.GetComponent(playerType);
+            Assert.That(player, Is.Not.Null);
+            Assert.That(playerType.GetField("failed", hidden).GetValue(player), Is.EqualTo(false));
+            var spawner = matchType.GetProperty("Coins").GetValue(match);
+            var restoredCoins = (Array)spawner.GetType().GetMethod("CaptureReplicaEntries").Invoke(spawner, null);
+            Assert.That(restoredCoins.Length, Is.EqualTo(1));
+            Assert.That(restoredCoins.GetValue(0).GetType().GetField("x").GetValue(restoredCoins.GetValue(0)), Is.EqualTo((ushort)26));
+            object status = spawner.GetType().GetMethod("CaptureSchedule").Invoke(spawner, null);
+            Assert.That(((ushort[])status.GetType().GetField("warningX").GetValue(status))[0], Is.EqualTo((ushort)26));
+            playerType.GetMethod("Seek").Invoke(player, new object[] { 0f });
+            Assert.That(playerType.GetField("failed", hidden).GetValue(player), Is.EqualTo(false));
+        }
+
+        [UnityTest]
         public IEnumerator FinishedSingleMatch_IsSavedAndCanBePlayedOffline()
         {
             Type matchType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);

@@ -21,6 +21,7 @@ namespace EachOneCoin.Gameplay.Replay
         private float startTime, nextSample;
         private int sequence;
         private string mapFingerprint;
+        private long estimatedBytes;
         private Action<string> onSaved;
         public string SavedPath { get; private set; }
 
@@ -50,7 +51,7 @@ namespace EachOneCoin.Gameplay.Replay
 
         public void RecordCorpse(int slot, Vector3 position, Vector3 direction, float distance)
         {
-            AddEvent(new ReplayEvent { type = "corpse", actor = slot, direction = direction, charge = distance,
+            AddEvent(new ReplayEvent { type = "corpse", actor = slot, direction = direction, charge = distance, corpsePosition = position,
                 value = Mathf.RoundToInt(position.x * 100f), detail = Mathf.RoundToInt(position.z * 100f) });
         }
 
@@ -69,6 +70,8 @@ namespace EachOneCoin.Gameplay.Replay
         {
             if (closed) return;
             if (events.Count >= MaximumEvents) { Abort("录像事件过多"); return; }
+            estimatedBytes += 512;
+            if (estimatedBytes > ReplayStorage.MaximumBytes * 3L / 4) { Abort("录像预计体积超过安全预算"); return; }
             evt.time = Mathf.Max(0f, Time.time - startTime);
             evt.sequence = sequence++;
             events.Add(evt);
@@ -121,6 +124,8 @@ namespace EachOneCoin.Gameplay.Replay
                 int? owner = model.Grid.OwnerAt(new GridPosition(x, y));
                 frame.gridOwners[x * model.Grid.Height + y] = owner.HasValue ? (byte)(owner.Value + 1) : (byte)0;
             }
+            frame.packedGridOwners = ReplayGridCodec.Encode(frame.gridOwners);
+            frame.gridOwners = null;
             var entries = match.Coins.CaptureReplicaEntries();
             frame.coins = new ReplayCoin[entries.Length];
             for (int i = 0; i < entries.Length; i++) frame.coins[i] = new ReplayCoin { id = entries[i].id, kind = entries[i].kind, x = entries[i].x, y = entries[i].y };
@@ -129,6 +134,9 @@ namespace EachOneCoin.Gameplay.Replay
             var schedule = match.Coins.CaptureSchedule();
             frame.mineElapsed = schedule.elapsed; frame.nextMineEvent = schedule.nextEvent; frame.warningMine = schedule.warningMine;
             frame.warningX = schedule.warningX; frame.warningY = schedule.warningY;
+            estimatedBytes += 2048L + frame.packedGridOwners.Length + frame.coins.Length * 100L + patrols.Length * 100L + spikes.Length * 100L;
+            foreach (var participant in frame.participants) estimatedBytes += (participant.displayName?.Length ?? 0) * 6L;
+            if (estimatedBytes > ReplayStorage.MaximumBytes * 3L / 4) { Abort("录像预计体积超过安全预算，请缩小地图或缩短对局"); return; }
             frames.Add(frame);
         }
 
@@ -140,6 +148,7 @@ namespace EachOneCoin.Gameplay.Replay
             var data = new ReplayData { formatVersion = ReplayData.CurrentFormat, gameVersion = Application.version, matchId = Guid.NewGuid().ToString("N"),
                 recordedUtc = DateTime.UtcNow.ToString("o"), networkMatch = networkMatch, complete = true, hasRecordedAudio = false, mapFingerprint = mapFingerprint,
                 coinsToWin = match.Model.CoinsToWin, duration = match.InitialDurationSeconds,
+                mapWidth = match.Model.Grid.Width, mapHeight = match.Model.Grid.Height,
                 frames = frames.ToArray(), events = events.ToArray() };
             Action<string> completion = onSaved;
             if (networkMatch && Mirror.NetworkManager.singleton is LanNetworkManager lan)
