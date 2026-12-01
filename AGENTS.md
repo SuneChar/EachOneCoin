@@ -64,6 +64,15 @@
 - 若无法运行编辑器、测试或其他验证，明确说明原因与风险，并给出可执行的手动验证步骤。
 - 仅当用户明确说明使用git提交后才能使用git提交。git提交使用中文说明。
 
+### 通过 Locus 桥接复用现有 Unity 编辑器
+
+如果当前会话的开发指令将 Agent 的身份描述为 **Locus Unity**，无需阅读本小节。
+
+- 项目已在 Windows Unity 编辑器中打开时，优先复用该实例。读取该项目的 `Library/Locus/NativeBridge.enabled` 首个非空行取得本机命名管道，可用 PowerShell 的 `System.IO.Pipes.NamedPipeClientStream` 连接，无需启动 Locus 桌面端。请求以换行分隔的 UTF-8 JSON 发送，字段为 `id`、`type`、`message`。按 `reply_to` 匹配请求 `id`，忽略其他事件。先用 `ping` 和 `status` 确认桥接、编辑器状态和活动场景。
+- 游戏画面验证时，先用 `set_editor_status` 请求 `playing`，若收到 `managed_reloading`，等域重载结束后再用 `status` 确认实际进入 Play Mode。通过游戏的正常入口进入目标场景，确认目标画面已出现后，用 `capture_viewport` 截取 Game 视图。截图请求的 `message` 是 JSON 字符串，例如 `{"target":"game","maxLongEdge":1920}`。检查截图内容，并将交付图片复制到交付位置。
+- 自动化测试先用 `unity_test_list` 确认目标模式及测试可发现，再按需用 `unity_test_start`、`unity_test_status` 启动和查询结果。启动测试会尝试保存有改动的已打开场景，发现未保存改动时先确认可以保存，或改用隔离副本。进入 Play Mode 和截取游戏画面属于手动验证，自动化测试按实际运行结果另行记录。
+- 桥接不可用时，可用项目指定版本的 Unity 原生命令行运行测试。同一项目目录已被编辑器占用时，如需另起 Unity 进程，在隔离副本中运行。
+
 ## 项目连接索引
 
 以下是排查入口而非完整依赖图；实施任务时以当前代码、场景和资源为准，不以本文或历史方案代替实际检查。
