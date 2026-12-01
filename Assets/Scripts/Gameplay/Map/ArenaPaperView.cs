@@ -22,7 +22,7 @@ namespace EachOneCoin.Gameplay
             ApplyGroup(staticObstacles, filters);
             ApplyGroup(movingObstacles, filters, appearance.MovingStyles);
             ApplyGroup(spikeTraps, filters);
-            ApplyGroup(boundary, filters, colorBoundary: true, map: map);
+            ApplyGroup(boundary, filters);
             ApplyTabletop(map);
 
             if (spikeTraps != null)
@@ -47,8 +47,7 @@ namespace EachOneCoin.Gameplay
             tabletop.localScale = new Vector3((map.Width + 100f) / 10f, 1f, (map.Height + 100f) / 10f);
         }
 
-        private void ApplyGroup(Transform root, List<MeshFilter> filters, MeshStyle[] overrides = null,
-            bool colorBoundary = false, ArenaMapDefinition map = null)
+        private void ApplyGroup(Transform root, List<MeshFilter> filters, MeshStyle[] overrides = null)
         {
             if (root == null) return;
             filters.Clear();
@@ -64,12 +63,6 @@ namespace EachOneCoin.Gameplay
                 if (style.replacement != null) filter.sharedMesh = style.replacement;
                 var materials = style.materials;
                 if (materials == null || materials.Length == 0) continue;
-                var accent = colorBoundary ? FenceAccent(filter.transform.position, map) : null;
-                if (accent != null)
-                {
-                    materials = (Material[])materials.Clone();
-                    materials[0] = accent;
-                }
                 renderer.sharedMaterials = materials;
             }
         }
@@ -87,16 +80,6 @@ namespace EachOneCoin.Gameplay
             }
             style = default;
             return false;
-        }
-
-        private Material FenceAccent(Vector3 position, ArenaMapDefinition map)
-        {
-            float halfWidth = (map != null ? map.Width : ArenaGridView.Size) * 0.5f;
-            float halfHeight = (map != null ? map.Height : ArenaGridView.Size) * 0.5f;
-            var offset = boundary.InverseTransformPoint(position);
-            float corner = Mathf.Max(0.5f, halfWidth - 3f);
-            if (offset.z < halfHeight - Mathf.Min(3f, halfHeight * 0.5f) || Mathf.Abs(offset.x) < corner) return null;
-            return offset.x < 0 ? appearance.RedFence : appearance.BlueFence;
         }
     }
 }

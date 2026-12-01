@@ -78,7 +78,7 @@ namespace EachOneCoin.Gameplay
                 minLevel = Mathf.Min(minLevel, cell.height);
                 maxLevel = Mathf.Max(maxLevel, cell.height + (cell.terrain == ArenaTerrain.Ramp ? 1 : 0));
             }
-            if (map.Width == ArenaGridView.Size && map.Height == ArenaGridView.Size && minLevel == 0 && maxLevel == 0) return;
+            bool defaultBounds = map.Width == ArenaGridView.Size && map.Height == ArenaGridView.Size && minLevel == 0 && maxLevel == 0;
             Transform world = null;
             foreach (var root in scene.GetRootGameObjects()) if (root.name == "---World---") { world = root.transform; break; }
             var boundary = world != null ? world.Find("Arena Boundary") : null;
@@ -93,6 +93,9 @@ namespace EachOneCoin.Gameplay
             Transform template = null;
             foreach (Transform child in boundary) if (child.GetComponent<MeshRenderer>() != null) { template = child; break; }
             if (template == null) throw new InvalidOperationException("Arena boundary visual was not found.");
+            var templateMesh = template.GetComponent<MeshFilter>();
+            if (templateMesh == null || templateMesh.sharedMesh == null) throw new InvalidOperationException("Arena boundary mesh was not found.");
+            float fenceHalfHeight = templateMesh.sharedMesh.bounds.extents.y * Mathf.Abs(template.lossyScale.y);
             var staging = new GameObject("Boundary staging");
             staging.SetActive(false);
             SceneManager.MoveGameObjectToScene(staging, scene);
@@ -104,20 +107,20 @@ namespace EachOneCoin.Gameplay
                     float x = i - map.Width / 2f + 0.5f;
                     float south = ArenaMapTopology.SurfaceHeight(map, new Vector3(x, 0f, -map.Height / 2f + 0.001f));
                     float north = ArenaMapTopology.SurfaceHeight(map, new Vector3(x, 0f, map.Height / 2f - 0.001f));
-                    AddFence(template, staging.transform, created, new Vector3(x, south, -map.Height / 2f), 0f);
-                    AddFence(template, staging.transform, created, new Vector3(x, north, map.Height / 2f), 180f);
+                    AddFence(template, staging.transform, created, new Vector3(x, south + fenceHalfHeight, -map.Height / 2f), 0f);
+                    AddFence(template, staging.transform, created, new Vector3(x, north + fenceHalfHeight, map.Height / 2f), 180f);
                 }
                 for (int i = 0; i < map.Height; i++)
                 {
                     float z = i - map.Height / 2f + 0.5f;
                     float west = ArenaMapTopology.SurfaceHeight(map, new Vector3(-map.Width / 2f + 0.001f, 0f, z));
                     float east = ArenaMapTopology.SurfaceHeight(map, new Vector3(map.Width / 2f - 0.001f, 0f, z));
-                    AddFence(template, staging.transform, created, new Vector3(-map.Width / 2f, west, z), 90f);
-                    AddFence(template, staging.transform, created, new Vector3(map.Width / 2f, east, z), 270f);
+                    AddFence(template, staging.transform, created, new Vector3(-map.Width / 2f, west + fenceHalfHeight, z), 90f);
+                    AddFence(template, staging.transform, created, new Vector3(map.Width / 2f, east + fenceHalfHeight, z), 270f);
                 }
                 for (int i = boundary.childCount - 1; i >= 0; i--)
                     if (boundary.GetChild(i).GetComponent<MeshRenderer>() != null) UnityEngine.Object.DestroyImmediate(boundary.GetChild(i).gameObject);
-                float bottom = minLevel * map.HeightUnit - 0.5f;
+                float bottom = defaultBounds ? 0f : minLevel * map.HeightUnit - 0.5f;
                 float top = maxLevel * map.HeightUnit + 1.5f;
                 float centerY = (bottom + top) * 0.5f;
                 float colliderHeight = top - bottom;

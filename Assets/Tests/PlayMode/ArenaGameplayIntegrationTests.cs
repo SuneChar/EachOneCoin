@@ -119,6 +119,8 @@ namespace EachOneCoin.Tests
             var boundary = world.Find("Arena Boundary");
             Assert.That(boundary.GetComponentsInChildren<MeshFilter>().Select(filter => filter.sharedMesh.name),
                 Is.All.EqualTo("PaperArenaFence"));
+            Assert.That(boundary.GetComponentsInChildren<MeshRenderer>().Select(renderer => renderer.sharedMaterial.name),
+                Is.All.EqualTo("PaperArenaFence"));
             Assert.That(boundary.GetComponentsInChildren<BoxCollider>(), Has.Length.EqualTo(4));
             Assert.That(world.Find("Static Obstacles").childCount, Is.EqualTo(4));
             var moving = world.Find("Moving Obstacles");
@@ -129,6 +131,56 @@ namespace EachOneCoin.Tests
             var trap = world.Find("Spike Traps/Spike Trap 02").GetComponent(Type.GetType("TimedSpikeTrap, Assembly-CSharp", true));
             yield return null;
             Assert.That((bool)trap.GetType().GetProperty("IsActive").GetValue(trap), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator Boundary_AnchorsFollowTileEdgesOnDefaultAndRectangularMaps()
+        {
+            var boundary = arena.GetRootGameObjects().Single(r => r.name == "---World---").transform.Find("Arena Boundary");
+            void AssertBoundary(int width, int height)
+            {
+                var fences = boundary.Cast<Transform>().Where(t => t.GetComponent<MeshRenderer>() != null).ToArray();
+                Assert.That(fences, Has.Length.EqualTo(2 * (width + height)));
+                foreach (var fence in fences)
+                {
+                    Vector3 position = fence.position;
+                    bool onXEdge = Mathf.Abs(Mathf.Abs(position.x) - width * 0.5f) < 0.001f;
+                    bool onZEdge = Mathf.Abs(Mathf.Abs(position.z) - height * 0.5f) < 0.001f;
+                    Assert.That(onXEdge || onZEdge, Is.True, $"Fence is not on an edge: {position}");
+                    Assert.That(fence.GetComponent<MeshFilter>().sharedMesh.bounds.center.magnitude, Is.LessThan(0.001f));
+                }
+                Assert.That(boundary.Find("Boundary Collider 0").position.z, Is.EqualTo(-height * 0.5f).Within(0.001f));
+                Assert.That(boundary.Find("Boundary Collider 1").position.z, Is.EqualTo(height * 0.5f).Within(0.001f));
+                Assert.That(boundary.Find("Boundary Collider 2").position.x, Is.EqualTo(-width * 0.5f).Within(0.001f));
+                Assert.That(boundary.Find("Boundary Collider 3").position.x, Is.EqualTo(width * 0.5f).Within(0.001f));
+            }
+
+            AssertBoundary(21, 21);
+            Assert.That(boundary.Cast<Transform>().Where(t => t.GetComponent<MeshRenderer>() != null)
+                .All(t => Mathf.Abs(t.position.y - 0.2f) < 0.001f), Is.True);
+            var original = (ScriptableObject)match.GetType().GetField("mapDefinition", Private).GetValue(match);
+            var custom = UnityEngine.Object.Instantiate(original);
+            try
+            {
+                var type = custom.GetType();
+                type.GetField("width", Private).SetValue(custom, 4);
+                type.GetField("height", Private).SetValue(custom, 3);
+                var cellsField = type.GetField("cells", Private);
+                var cells = Array.CreateInstance(cellsField.FieldType.GetElementType(), 12);
+                object elevated = cells.GetValue(0);
+                elevated.GetType().GetField("height").SetValue(elevated, 1);
+                cells.SetValue(elevated, 0);
+                cellsField.SetValue(custom, cells);
+                var builder = Type.GetType("EachOneCoin.Gameplay.ArenaMapBuilder, Assembly-CSharp", true);
+                builder.GetMethod("ResizeBoundary").Invoke(null, new object[] { custom, arena });
+                AssertBoundary(4, 3);
+                float heightUnit = (float)type.GetProperty("HeightUnit").GetValue(custom);
+                var southWest = boundary.Cast<Transform>().Single(t => t.GetComponent<MeshRenderer>() != null &&
+                    Mathf.Abs(t.position.x + 1.5f) < 0.001f && Mathf.Abs(t.position.z + 1.5f) < 0.001f);
+                Assert.That(southWest.position.y, Is.EqualTo(heightUnit + 0.2f).Within(0.001f));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(custom); }
+            yield return null;
         }
 
         [UnityTest]
