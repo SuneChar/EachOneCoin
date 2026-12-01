@@ -15,34 +15,41 @@ MonoBehaviour:
   achievementCatalog: {fileID: 11400000, guid: 63f07c8b7700a73469ea35c3436ed2d7, type: 2}
   appearanceCatalog: {fileID: 11400000, guid: b532c9276330eaf4e9eab646f2825724, type: 2}
   mapCatalog: {fileID: 11400000, guid: 4ef7b83ac482c6d478bb1529c7a6c1d2, type: 2}
+  lockedImage: {fileID: 21300000, guid: 00d323d7c482e8c4dbb213d26778f30c, type: 3}
+  missingArtImage: {fileID: 21300000, guid: 77fb34bc223c23a418f474113d89a6cf, type: 3}
   hazards:
   - id: hazard_spike_trap
     title: "\u5C16\u523A\u9677\u9631"
     subtitle: "\u5468\u671F\u5347\u964D \xB7 \u63A5\u89E6\u6263\u8840"
     description: "\u6309\u8282\u62CD\u5F39\u51FA\u91D1\u5C5E\u5C16\u523A\uFF0C\u8E29\u8E0F\u540E\u4F1A\u635F\u5931\u751F\u547D\u5E76\u6389\u843D\u90E8\u5206\u6301\u6709\u91D1\u5E01\uFF0C\u6CE8\u610F\u89C2\u5BDF\u5730\u9762\u9884\u8B66\u3002"
     icon: {fileID: 0}
+    lore: 
     accentColor: {r: 0.878, g: 0.196, b: 0.275, a: 1}
   - id: hazard_moving_obstacle
     title: "\u5DE1\u822A\u63A8\u677F"
     subtitle: "\u5F80\u8FD4\u4F4D\u79FB \xB7 \u649E\u51FB\u51FB\u9000"
     description: "\u6CBF\u56FA\u5B9A\u8F68\u9053\u5F80\u8FD4\u79FB\u52A8\u7684\u786C\u8D28\u6ED1\u5757\uFF0C\u53EF\u963B\u65AD\u8FFD\u51FB\u8DEF\u7EBF\uFF0C\u4E5F\u80FD\u628A\u8D70\u4F4D\u5931\u8BEF\u7684\u5BF9\u624B\u903C\u5165\u6B7B\u89D2\u3002"
     icon: {fileID: 0}
+    lore: 
     accentColor: {r: 0.11, g: 0.369, b: 0.89, a: 1}
   - id: hazard_static_wall
     title: "\u6298\u7EB8\u63A9\u4F53"
     subtitle: "\u56FA\u5B9A\u963B\u6321 \xB7 \u62D0\u89D2\u535A\u5F08"
     description: "\u4E0D\u53EF\u7A7F\u8D8A\u7684\u7ACB\u4F53\u7EB8\u5899\uFF0C\u7528\u4E8E\u9694\u65AD\u51B2\u523A\u8DEF\u5F84\u4E0E\u5236\u9020\u89C6\u91CE\u76F2\u533A\u3002"
     icon: {fileID: 0}
+    lore: 
     accentColor: {r: 0.122, g: 0.133, b: 0.157, a: 1}
   - id: hazard_coin_crate
     title: "\u91D1\u5E01\u5237\u65B0\u70B9"
     subtitle: "\u5468\u671F\u6295\u653E \xB7 \u6838\u5FC3\u4E89\u593A"
     description: "\u5730\u56FE\u5B9A\u65F6\u6295\u653E\u91D1\u5E01\u7684\u9AD8\u4EF7\u503C\u533A\u57DF\uFF0C\u7387\u5148\u62B5\u8FBE\u6216\u8D81\u5BF9\u624B\u62A2\u5E01\u540E\u51B2\u649E\u622A\u80E1\u5747\u53EF\u5EFA\u7ACB\u4F18\u52BF\u3002"
     icon: {fileID: 0}
+    lore: 
     accentColor: {r: 0.925, g: 0.627, b: 0.078, a: 1}
   - id: hazard_arena_edge
     title: "\u8D5B\u573A\u8FB9\u754C"
     subtitle: "\u56F4\u680F\u9650\u4F4D \xB7 \u9632\u51FA\u754C"
     description: "\u9650\u5B9A\u5BF9\u5C40\u7A7A\u95F4\u7684\u56DB\u5468\u8FB9\u6846\uFF0C\u88AB\u8FDE\u7EED\u51B2\u649E\u538B\u5236\u5230\u89D2\u843D\u65F6\u6781\u6613\u4E22\u5931\u8EAB\u4F4D\u3002"
     icon: {fileID: 0}
+    lore: 
     accentColor: {r: 0.078, g: 0.651, b: 0.451, a: 1}

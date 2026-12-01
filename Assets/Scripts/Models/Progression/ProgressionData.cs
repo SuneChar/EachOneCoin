@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace EachOneCoin
 {
+    public enum AchievementVisibility { Visible = 0, NameOnly = 1, Hidden = 2 }
+
     [Serializable]
     public sealed class AchievementRuleSpec
     {
@@ -12,6 +14,9 @@ namespace EachOneCoin
         public AchievementMetric metric = AchievementMetric.MatchesPlayed;
         public int target = 1;
         public bool hidden;
+        public AchievementVisibility visibility;
+        public UnityEngine.Sprite image;
+        [UnityEngine.TextArea(2, 5)] public string lore = string.Empty;
 
         public AchievementRuleSpec() { }
 
@@ -51,11 +56,19 @@ namespace EachOneCoin
     }
 
     [Serializable]
+    public sealed class AchievementUnlockTime
+    {
+        public string id = string.Empty;
+        public string utc = string.Empty;
+    }
+
+    [Serializable]
     public sealed class ProgressionSaveData
     {
         public int schemaVersion = 1;
         public List<MetricCounterEntry> counters = new List<MetricCounterEntry>();
         public List<string> unlockedAchievementIds = new List<string>();
+        public List<AchievementUnlockTime> achievementUnlockTimes = new List<AchievementUnlockTime>();
         public List<string> playedMapIds = new List<string>();
         public List<string> viewedCodexIds = new List<string>();
 
@@ -110,7 +123,17 @@ namespace EachOneCoin
             if (unlockedAchievementIds == null) unlockedAchievementIds = new List<string>();
             if (unlockedAchievementIds.Contains(achievementId)) return false;
             unlockedAchievementIds.Add(achievementId);
+            if (achievementUnlockTimes == null) achievementUnlockTimes = new List<AchievementUnlockTime>();
+            achievementUnlockTimes.Add(new AchievementUnlockTime { id = achievementId, utc = DateTime.UtcNow.ToString("O") });
             return true;
+        }
+
+        public string GetUnlockTime(string achievementId)
+        {
+            if (achievementUnlockTimes == null) return string.Empty;
+            foreach (var entry in achievementUnlockTimes)
+                if (entry != null && entry.id == achievementId) return entry.utc ?? string.Empty;
+            return string.Empty;
         }
 
         public bool RecordPlayedMap(string mapId)
@@ -147,6 +170,9 @@ namespace EachOneCoin
                 }
             }
             if (unlockedAchievementIds != null) copy.unlockedAchievementIds.AddRange(unlockedAchievementIds);
+            if (achievementUnlockTimes != null)
+                foreach (var entry in achievementUnlockTimes)
+                    if (entry != null) copy.achievementUnlockTimes.Add(new AchievementUnlockTime { id = entry.id, utc = entry.utc });
             if (playedMapIds != null) copy.playedMapIds.AddRange(playedMapIds);
             if (viewedCodexIds != null) copy.viewedCodexIds.AddRange(viewedCodexIds);
             return copy;

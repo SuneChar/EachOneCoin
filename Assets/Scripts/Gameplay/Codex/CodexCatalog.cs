@@ -12,6 +12,7 @@ namespace EachOneCoin.Gameplay.Codex
         public string subtitle = string.Empty;
         [TextArea(2, 4)] public string description = string.Empty;
         public Sprite icon;
+        [TextArea(2, 5)] public string lore = string.Empty;
         public Color accentColor = new Color(0.878f, 0.196f, 0.275f, 1f);
     }
 
@@ -22,6 +23,8 @@ namespace EachOneCoin.Gameplay.Codex
         [SerializeField] private AchievementCatalog achievementCatalog;
         [SerializeField] private CharacterAppearanceCatalog appearanceCatalog;
         [SerializeField] private ArenaMapCatalog mapCatalog;
+        [SerializeField] private Sprite lockedImage;
+        [SerializeField] private Sprite missingArtImage;
 
         [Header("机关与障碍图鉴（5 类）")]
         [SerializeField] private CodexHazardEntry[] hazards = Array.Empty<CodexHazardEntry>();
@@ -29,6 +32,8 @@ namespace EachOneCoin.Gameplay.Codex
         public AchievementCatalog AchievementCatalog => achievementCatalog;
         public CharacterAppearanceCatalog AppearanceCatalog => appearanceCatalog;
         public ArenaMapCatalog MapCatalog => mapCatalog;
+        public Sprite LockedImage => lockedImage;
+        public Sprite MissingArtImage => missingArtImage;
         public IReadOnlyList<CodexHazardEntry> Hazards => hazards ?? Array.Empty<CodexHazardEntry>();
 
         public void SetReferences(AchievementCatalog achievements, CharacterAppearanceCatalog appearances, ArenaMapCatalog maps)
@@ -40,7 +45,19 @@ namespace EachOneCoin.Gameplay.Codex
 
         public void SetDefaultHazards()
         {
-            hazards = CreateDefaultHazards();
+            var defaults = CreateDefaultHazards();
+            foreach (var entry in defaults)
+            {
+                if (hazards == null) break;
+                foreach (var existing in hazards)
+                {
+                    if (existing == null || existing.id != entry.id) continue;
+                    entry.icon = existing.icon;
+                    entry.lore = existing.lore;
+                    break;
+                }
+            }
+            hazards = defaults;
         }
 
         public static CodexHazardEntry[] CreateDefaultHazards()

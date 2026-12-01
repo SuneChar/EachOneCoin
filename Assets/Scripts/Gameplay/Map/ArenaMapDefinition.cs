@@ -40,6 +40,8 @@ namespace EachOneCoin.Gameplay
     {
         [SerializeField] private string mapId;
         [SerializeField] private string displayName;
+        [SerializeField] private Sprite codexImage;
+        [SerializeField, TextArea(2, 5)] private string codexLore;
         [SerializeField, Min(1)] private int width = 21;
         [SerializeField, Min(1)] private int height = 21;
         [SerializeField] private GameObject defaultTilePrefab;
@@ -55,6 +57,8 @@ namespace EachOneCoin.Gameplay
 
         public string MapId => mapId;
         public string DisplayName => displayName;
+        public Sprite CodexImage => codexImage;
+        public string CodexLore => codexLore;
         public int Width => width;
         public int Height => height;
         public GameObject DefaultTilePrefab => defaultTilePrefab;

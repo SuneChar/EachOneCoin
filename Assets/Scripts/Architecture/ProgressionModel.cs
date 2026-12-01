@@ -8,6 +8,7 @@ namespace EachOneCoin
     {
         private ProgressionSaveData data = new ProgressionSaveData();
         private readonly List<AchievementRuleSpec> rules = new List<AchievementRuleSpec>();
+        private readonly Queue<string> pendingNotifications = new Queue<string>();
 
         public event Action Changed;
         public event Action<string> AchievementUnlocked;
@@ -49,6 +50,7 @@ namespace EachOneCoin
         public void ResetAll()
         {
             data = new ProgressionSaveData();
+            pendingNotifications.Clear();
             IsLoaded = true;
             Changed?.Invoke();
         }
@@ -70,8 +72,24 @@ namespace EachOneCoin
             Changed?.Invoke();
         }
 
+        public bool TryTakeNotification(out string achievementId)
+        {
+            achievementId = pendingNotifications.Count > 0 ? pendingNotifications.Dequeue() : null;
+            return achievementId != null;
+        }
+
+        public void RestoreNotification(string achievementId)
+        {
+            if (string.IsNullOrEmpty(achievementId)) return;
+            var remaining = pendingNotifications.ToArray();
+            pendingNotifications.Clear();
+            pendingNotifications.Enqueue(achievementId);
+            foreach (var item in remaining) pendingNotifications.Enqueue(item);
+        }
+
         internal void NotifyAchievementUnlocked(string achievementId)
         {
+            pendingNotifications.Enqueue(achievementId);
             AchievementUnlocked?.Invoke(achievementId);
         }
 
@@ -79,6 +97,7 @@ namespace EachOneCoin
         {
             data = new ProgressionSaveData();
             rules.Clear();
+            pendingNotifications.Clear();
             IsLoaded = false;
             Changed = null;
             AchievementUnlocked = null;

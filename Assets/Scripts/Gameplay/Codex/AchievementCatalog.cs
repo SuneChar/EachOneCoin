@@ -20,7 +20,21 @@ namespace EachOneCoin.Gameplay.Codex
 
         public void SetDefaultAchievements()
         {
-            achievements = CreateDefaultSpecs();
+            var defaults = CreateDefaultSpecs();
+            foreach (var rule in defaults)
+            {
+                if (achievements == null) break;
+                foreach (var existing in achievements)
+                {
+                    if (existing == null || existing.id != rule.id) continue;
+                    rule.hidden = existing.hidden;
+                    rule.visibility = existing.visibility;
+                    rule.image = existing.image;
+                    rule.lore = existing.lore;
+                    break;
+                }
+            }
+            achievements = defaults;
         }
 
         public static AchievementRuleSpec[] CreateDefaultSpecs()

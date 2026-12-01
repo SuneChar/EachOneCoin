@@ -20082,6 +20082,7 @@ MonoBehaviour:
   musicSource: {fileID: 876484952}
   music:
   - {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
+  uiSounds: []
 --- !u!82 &876484950
 AudioSource:
   m_ObjectHideFlags: 0
@@ -31350,6 +31351,49 @@ Transform:
     type: 3}
   m_PrefabInstance: {fileID: 1420695885}
   m_PrefabAsset: {fileID: 0}
+--- !u!1001 &1422611008
+PrefabInstance:
+  m_ObjectHideFlags: 0
+  serializedVersion: 2
+  m_Modification:
+    serializedVersion: 3
+    m_TransformParent: {fileID: 0}
+    m_Modifications:
+    - target: {fileID: 105723789061706582, guid: ab38824af377bb64d93a5aa23f0fa501,
+        type: 3}
+      propertyPath: m_Name
+      value: AchievementToast
+      objectReference: {fileID: 0}
+    - target: {fileID: 4735698999301516218, guid: ab38824af377bb64d93a5aa23f0fa501,
+        type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4735698999301516218, guid: ab38824af377bb64d93a5aa23f0fa501,
+        type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4735698999301516218, guid: ab38824af377bb64d93a5aa23f0fa501,
+        type: 3}
+      propertyPath: m_LocalScale.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4735698999301516218, guid: ab38824af377bb64d93a5aa23f0fa501,
+        type: 3}
+      propertyPath: m_LocalScale.y
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 4735698999301516218, guid: ab38824af377bb64d93a5aa23f0fa501,
+        type: 3}
+      propertyPath: m_LocalScale.z
+      value: 0
+      objectReference: {fileID: 0}
+    m_RemovedComponents: []
+    m_RemovedGameObjects: []
+    m_AddedGameObjects: []
+    m_AddedComponents: []
+  m_SourcePrefab: {fileID: 100100000, guid: ab38824af377bb64d93a5aa23f0fa501, type: 3}
 --- !u!1001 &1426659207
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -49877,3 +49921,4 @@ SceneRoots:
   - {fileID: 805974364}
   - {fileID: 1086722598}
   - {fileID: 1726689804}
+  - {fileID: 1422611008}

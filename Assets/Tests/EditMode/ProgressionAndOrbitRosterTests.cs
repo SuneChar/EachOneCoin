@@ -150,6 +150,82 @@ namespace EachOneCoin.Tests.EditMode
         }
 
         [Test]
+        public void AchievementCards_RespectVisibilityAndUnlockLore()
+        {
+            var catalogType = Type.GetType("EachOneCoin.Gameplay.Codex.AchievementCatalog, Assembly-CSharp", true);
+            var codexType = Type.GetType("EachOneCoin.Gameplay.Codex.CodexCatalog, Assembly-CSharp", true);
+            var uiType = Type.GetType("EachOneCoin.Gameplay.Codex.CodexUI, Assembly-CSharp", true);
+            var catalog = UnityEngine.ScriptableObject.CreateInstance(catalogType);
+            var codex = UnityEngine.ScriptableObject.CreateInstance(codexType);
+            var go = new UnityEngine.GameObject("CodexVisibilityTest");
+            go.SetActive(false);
+            try
+            {
+                var rules = new[] {
+                    new AchievementRuleSpec("a", "秘密名称", "秘密条件", AchievementMetric.MatchesPlayed, 1) { visibility = AchievementVisibility.Hidden, lore = "秘密世界观" },
+                    new AchievementRuleSpec("b", "部分名称", "部分条件", AchievementMetric.MatchesPlayed, 1) { visibility = AchievementVisibility.NameOnly },
+                    new AchievementRuleSpec("c", "公开名称", "公开条件", AchievementMetric.MatchesPlayed, 1)
+                };
+                const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+                catalogType.GetField("achievements", flags).SetValue(catalog, rules);
+                codexType.GetField("achievementCatalog", flags).SetValue(codex, catalog);
+                var ui = go.AddComponent(uiType);
+                uiType.GetField("catalog", flags).SetValue(ui, codex);
+                var entries = (System.Collections.IList)uiType.GetField("currentEntries", flags).GetValue(ui);
+                var build = uiType.GetMethod("BuildAchievementEntries", flags);
+                build.Invoke(ui, new object[] { model, UnityEngine.Color.white });
+                string Field(int index, string name) => (string)entries[index].GetType().GetField(name).GetValue(entries[index]);
+                Assert.AreEqual(string.Empty, Field(0, "Title"));
+                Assert.AreEqual(string.Empty, Field(0, "Description"));
+                Assert.AreEqual("部分名称", Field(1, "Title"));
+                Assert.AreEqual(string.Empty, Field(1, "Description"));
+                Assert.AreEqual("公开条件", Field(2, "Description"));
+                model.Data.Unlock("a");
+                entries.Clear();
+                build.Invoke(ui, new object[] { model, UnityEngine.Color.white });
+                Assert.AreEqual("秘密名称", Field(0, "Title"));
+                Assert.AreEqual("秘密条件", Field(0, "Description"));
+                Assert.AreEqual("秘密世界观", Field(0, "Lore"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(codex);
+                UnityEngine.Object.DestroyImmediate(catalog);
+            }
+        }
+
+        [Test]
+        public void Unlock_RecordTimeOnce_AndLegacyDataHasNoInventedTime()
+        {
+            var old = new ProgressionSaveData();
+            old.unlockedAchievementIds.Add("legacy");
+            Assert.AreEqual(string.Empty, old.GetUnlockTime("legacy"));
+            Assert.IsTrue(old.Unlock("new"));
+            string timestamp = old.GetUnlockTime("new");
+            Assert.IsTrue(DateTime.TryParse(timestamp, out _));
+            Assert.IsFalse(old.Unlock("new"));
+            Assert.AreEqual(timestamp, old.Clone().GetUnlockTime("new"));
+        }
+
+        [Test]
+        public void UnlockNotifications_AreQueuedInOrderAndCanBeRestored()
+        {
+            var changes = new ProgressionChangeSet();
+            changes.Add(AchievementMetric.MatchesPlayed, 1);
+            changes.Add(AchievementMetric.CoinStreakFiveInFiveSeconds, 1);
+            system.Apply(changes);
+            Assert.IsTrue(model.TryTakeNotification(out var first));
+            Assert.AreEqual("first_match", first);
+            model.RestoreNotification(first);
+            Assert.IsTrue(model.TryTakeNotification(out first));
+            Assert.AreEqual("first_match", first);
+            Assert.IsTrue(model.TryTakeNotification(out var second));
+            Assert.AreEqual("long_coin_chain", second);
+            Assert.IsFalse(model.TryTakeNotification(out _));
+        }
+
+        [Test]
         public void Apply_BatchesChangesAndDeduplicatesUniqueEntries()
         {
             var changes = new ProgressionChangeSet();

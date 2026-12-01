@@ -28,6 +28,14 @@ namespace EachOneCoin.Editor
             bar.rectTransform.pivot = new Vector2(0f, 0.5f);
             bar.rectTransform.sizeDelta = new Vector2(7f, 0f);
 
+            var icon = BootSetupCommon.CreateImageChild(root.transform, "Icon", Color.white, null);
+            icon.raycastTarget = false;
+            icon.preserveAspect = true;
+            icon.rectTransform.anchorMin = icon.rectTransform.anchorMax = new Vector2(0f, 0.5f);
+            icon.rectTransform.pivot = new Vector2(0f, 0.5f);
+            icon.rectTransform.anchoredPosition = new Vector2(16f, 0f);
+            icon.rectTransform.sizeDelta = new Vector2(58f, 58f);
+
             var badge = BootSetupCommon.CreateTmpChild(root.transform, "StatusBadge", "已解锁", boldFont, 12f, theme.factionBlue, TextAlignmentOptions.TopRight);
             badge.rectTransform.anchorMin = new Vector2(0.65f, 1f);
             badge.rectTransform.anchorMax = new Vector2(1f, 1f);
@@ -39,22 +47,22 @@ namespace EachOneCoin.Editor
             title.rectTransform.anchorMin = new Vector2(0f, 1f);
             title.rectTransform.anchorMax = new Vector2(0.72f, 1f);
             title.rectTransform.pivot = new Vector2(0f, 1f);
-            title.rectTransform.anchoredPosition = new Vector2(18f, -10f);
-            title.rectTransform.sizeDelta = new Vector2(0f, 24f);
+            title.rectTransform.anchoredPosition = new Vector2(80f, -10f);
+            title.rectTransform.sizeDelta = new Vector2(-62f, 24f);
 
             var subtitle = BootSetupCommon.CreateTmpChild(root.transform, "Subtitle", "副标题", regularFont, 12f, theme.inkSecondary, TextAlignmentOptions.TopLeft);
             subtitle.rectTransform.anchorMin = new Vector2(0f, 1f);
             subtitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             subtitle.rectTransform.pivot = new Vector2(0f, 1f);
-            subtitle.rectTransform.anchoredPosition = new Vector2(18f, -38f);
-            subtitle.rectTransform.sizeDelta = new Vector2(-30f, 18f);
+            subtitle.rectTransform.anchoredPosition = new Vector2(80f, -38f);
+            subtitle.rectTransform.sizeDelta = new Vector2(-92f, 18f);
 
             var desc = BootSetupCommon.CreateTmpChild(root.transform, "Description", "条目简介。", regularFont, 13f, new Color(0.122f, 0.133f, 0.157f, 0.78f), TextAlignmentOptions.TopLeft);
             desc.enableWordWrapping = true;
             desc.overflowMode = TextOverflowModes.Ellipsis;
             desc.rectTransform.anchorMin = Vector2.zero;
             desc.rectTransform.anchorMax = Vector2.one;
-            desc.rectTransform.offsetMin = new Vector2(18f, 8f);
+            desc.rectTransform.offsetMin = new Vector2(80f, 8f);
             desc.rectTransform.offsetMax = new Vector2(-12f, -58f);
 
             var view = root.GetComponent<CodexEntryCardView>();
@@ -62,6 +70,7 @@ namespace EachOneCoin.Editor
             BootSetupCommon.AssignObject(so, "selectButton", root.GetComponent<Button>());
             BootSetupCommon.AssignObject(so, "cardBackground", bg);
             BootSetupCommon.AssignObject(so, "accentBar", bar);
+            BootSetupCommon.AssignObject(so, "iconImage", icon);
             BootSetupCommon.AssignObject(so, "titleText", title);
             BootSetupCommon.AssignObject(so, "subtitleText", subtitle);
             BootSetupCommon.AssignObject(so, "descriptionText", desc);
@@ -176,21 +185,36 @@ namespace EachOneCoin.Editor
             dTitle.rectTransform.anchorMax = new Vector2(1f, 1f);
             dTitle.rectTransform.pivot = new Vector2(0f, 1f);
             dTitle.rectTransform.anchoredPosition = new Vector2(30f, -58f);
-            dTitle.rectTransform.sizeDelta = new Vector2(-60f, 44f);
+            dTitle.rectTransform.sizeDelta = new Vector2(-150f, 44f);
 
             var dDesc = BootSetupCommon.CreateTmpChild(detailCard.transform, "DetailDesc", "点击左侧任意图鉴或成就卡片查看详细说明。", regularFont, 16f, new Color(0.122f, 0.133f, 0.157f, 0.84f), TextAlignmentOptions.TopLeft);
             dDesc.enableWordWrapping = true;
-            dDesc.rectTransform.anchorMin = new Vector2(0f, 0.35f);
+            dDesc.rectTransform.anchorMin = new Vector2(0f, 0.44f);
             dDesc.rectTransform.anchorMax = new Vector2(1f, 1f);
-            dDesc.rectTransform.offsetMin = new Vector2(30f, 12f);
-            dDesc.rectTransform.offsetMax = new Vector2(-30f, -116f);
+            dDesc.rectTransform.offsetMin = new Vector2(30f, 0f);
+            dDesc.rectTransform.offsetMax = new Vector2(-30f, -130f);
+
+            var dImage = BootSetupCommon.CreateImageChild(detailCard.transform, "DetailImage", Color.white, null);
+            dImage.raycastTarget = false;
+            dImage.preserveAspect = true;
+            dImage.rectTransform.anchorMin = dImage.rectTransform.anchorMax = new Vector2(1f, 1f);
+            dImage.rectTransform.pivot = new Vector2(1f, 1f);
+            dImage.rectTransform.anchoredPosition = new Vector2(-28f, -28f);
+            dImage.rectTransform.sizeDelta = new Vector2(96f, 96f);
+            var dLore = BootSetupCommon.CreateTmpChild(detailCard.transform, "DetailLore", string.Empty, regularFont, 16f, new Color(0.122f, 0.133f, 0.157f, 0.84f), TextAlignmentOptions.TopLeft);
+            dLore.raycastTarget = false;
+            dLore.enableWordWrapping = true;
+            dLore.rectTransform.anchorMin = new Vector2(0f, 0.17f);
+            dLore.rectTransform.anchorMax = new Vector2(1f, 0.38f);
+            dLore.rectTransform.offsetMin = new Vector2(30f, 0f);
+            dLore.rectTransform.offsetMax = new Vector2(-30f, 0f);
 
             var dStats = BootSetupCommon.CreateTmpChild(detailCard.transform, "DetailStats", string.Empty, regularFont, 14f, theme.inkSecondary, TextAlignmentOptions.TopLeft);
             dStats.enableWordWrapping = true;
             dStats.rectTransform.anchorMin = new Vector2(0f, 0f);
-            dStats.rectTransform.anchorMax = new Vector2(1f, 0.34f);
-            dStats.rectTransform.offsetMin = new Vector2(30f, 24f);
-            dStats.rectTransform.offsetMax = new Vector2(-30f, -10f);
+            dStats.rectTransform.anchorMax = new Vector2(1f, 0.16f);
+            dStats.rectTransform.offsetMin = new Vector2(30f, 10f);
+            dStats.rectTransform.offsetMax = new Vector2(-30f, 0f);
 
             var returnFoldObj = BootSetupCommon.CreateInlineReturnDogEar(
                 root.transform,
@@ -215,6 +239,8 @@ namespace EachOneCoin.Editor
             BootSetupCommon.AssignObject(so, "detailTitleText", dTitle);
             BootSetupCommon.AssignObject(so, "detailDescText", dDesc);
             BootSetupCommon.AssignObject(so, "detailStatsText", dStats);
+            BootSetupCommon.AssignObject(so, "detailImage", dImage);
+            BootSetupCommon.AssignObject(so, "detailLoreText", dLore);
             BootSetupCommon.AssignObject(so, "returnCornerFold", returnFoldObj);
             BootSetupCommon.AssignArray(so, "tabButtons", tabButtons);
             BootSetupCommon.AssignArray(so, "tabBackgrounds", tabBgs);

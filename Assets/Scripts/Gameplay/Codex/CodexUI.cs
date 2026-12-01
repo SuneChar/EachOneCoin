@@ -18,6 +18,7 @@ namespace EachOneCoin.Gameplay.Codex
             public string Subtitle;
             public string Description;
             public string Stats;
+            public string Lore;
             public string Badge;
             public Color Accent;
             public Sprite Icon;
@@ -37,6 +38,8 @@ namespace EachOneCoin.Gameplay.Codex
         [SerializeField] private TMP_Text detailTitleText;
         [SerializeField] private TMP_Text detailDescText;
         [SerializeField] private TMP_Text detailStatsText;
+        [SerializeField] private TMP_Text detailLoreText;
+        [SerializeField] private Image detailImage;
         [SerializeField] private BootCornerFoldView returnCornerFold;
         [SerializeField] private Button fallbackBackButton;
 
@@ -51,6 +54,7 @@ namespace EachOneCoin.Gameplay.Codex
         private BootMenuThemeConfig theme;
         private CodexCategory activeCategory = CodexCategory.Achievements;
         private bool listenersBound;
+        private ProgressionModel observedProgression;
 
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
@@ -86,6 +90,23 @@ namespace EachOneCoin.Gameplay.Codex
                 owner != null ? owner.MapCatalog : null,
                 owner != null ? (Action<bool>)owner.SetCodexOpen : null,
                 owner != null ? (Func<bool>)(() => owner.UsingGamepad) : null);
+        }
+
+        private void OnEnable()
+        {
+            observedProgression = GameArchitecture.Interface.GetModel<ProgressionModel>();
+            if (observedProgression != null) observedProgression.Changed += HandleProgressChanged;
+        }
+
+        private void OnDisable()
+        {
+            if (observedProgression != null) observedProgression.Changed -= HandleProgressChanged;
+            observedProgression = null;
+        }
+
+        private void HandleProgressChanged()
+        {
+            if (IsOpen) RebuildCards();
         }
 
         private void OnDestroy()
@@ -216,16 +237,24 @@ namespace EachOneCoin.Gameplay.Codex
                 if (unlocked) unlockedCount++;
                 int current = model != null ? model.GetMetricValue(rule.metric) : 0;
                 int target = rule.target < 1 ? 1 : rule.target;
-                string badge = unlocked ? "已解锁" : $"{Mathf.Min(current, target)}/{target}";
+                var visibility = rule.hidden ? AchievementVisibility.Hidden : rule.visibility;
+                bool showName = unlocked || visibility != AchievementVisibility.Hidden;
+                bool showCondition = unlocked || visibility == AchievementVisibility.Visible;
+                string badge = !showName ? string.Empty : unlocked ? "已解锁" : showCondition ? $"{Mathf.Min(current, target)}/{target}" : "未解锁";
+                string date = model != null ? model.Data.GetUnlockTime(rule.id) : string.Empty;
+                string completed = DateTime.TryParse(date, null, System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
+                    ? parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "时间未知";
 
                 currentEntries.Add(new EntryRecord
                 {
                     Id = rule.id,
                     Tag = "ACHIEVEMENT · 成就记录",
-                    Title = rule.title,
-                    Subtitle = unlocked ? "已完成" : $"进度 {Mathf.Min(current, target)} / {target}",
-                    Description = rule.description,
-                    Stats = $"状态：{(unlocked ? "已解锁" : "未解锁")}\n当前累计：{current} / 目标：{target}",
+                    Title = showName ? rule.title : string.Empty,
+                    Subtitle = !showName ? string.Empty : unlocked ? "已完成" : showCondition ? $"进度 {Mathf.Min(current, target)} / {target}" : "未解锁",
+                    Description = showCondition ? rule.description : string.Empty,
+                    Stats = !showName ? string.Empty : unlocked ? $"完成时间：{completed}" : showCondition ? $"当前累计：{current} / 目标：{target}" : "未解锁",
+                    Lore = unlocked ? rule.lore : string.Empty,
+                    Icon = unlocked ? (rule.image != null ? rule.image : catalog != null ? catalog.MissingArtImage : null) : catalog != null ? catalog.LockedImage : null,
                     Badge = badge,
                     Accent = accent,
                     Unlocked = unlocked
@@ -254,7 +283,8 @@ namespace EachOneCoin.Gameplay.Codex
                     Stats = $"外观编号：{profile.AppearanceId}\n挂点：{subtitle}",
                     Badge = "已收录",
                     Accent = accent,
-                    Icon = profile.PreviewIcon,
+                    Icon = profile.PreviewIcon != null ? profile.PreviewIcon : catalog != null ? catalog.MissingArtImage : null,
+                    Lore = profile.CodexLore,
                     Unlocked = true
                 });
             }
@@ -281,7 +311,8 @@ namespace EachOneCoin.Gameplay.Codex
                     Stats = $"特性：{h.subtitle}",
                     Badge = "实机机制",
                     Accent = h.accentColor,
-                    Icon = h.icon,
+                    Icon = h.icon != null ? h.icon : catalog != null ? catalog.MissingArtImage : null,
+                    Lore = h.lore,
                     Unlocked = true
                 });
             }
@@ -308,6 +339,8 @@ namespace EachOneCoin.Gameplay.Codex
                     Description = $"尺寸 {map.Width}×{map.Height} 的竞技场地，{(lanOk ? "完整支持单人 AI 与局域网联机对战。" : "为单人模式专属场地，联机大厅选图时自动跳过。")}",
                     Stats = $"地图标识：{map.MapId}\n网格尺寸：{map.Width} × {map.Height}\n联机支持：{(lanOk ? "支持" : "不支持")}",
                     Badge = lanOk ? "单人+联机" : "单人专属",
+                    Icon = map.CodexImage != null ? map.CodexImage : catalog != null ? catalog.MissingArtImage : null,
+                    Lore = map.CodexLore,
                     Accent = accent,
                     Unlocked = true
                 });
@@ -322,6 +355,8 @@ namespace EachOneCoin.Gameplay.Codex
             if (detailTitleText != null) detailTitleText.text = entry.Title;
             if (detailDescText != null) detailDescText.text = entry.Description;
             if (detailStatsText != null) detailStatsText.text = entry.Stats;
+            if (detailLoreText != null) detailLoreText.text = entry.Lore ?? string.Empty;
+            if (detailImage != null) { detailImage.sprite = entry.Icon; detailImage.enabled = entry.Icon != null; }
         }
 
         private CodexEntryCardView SpawnCard()

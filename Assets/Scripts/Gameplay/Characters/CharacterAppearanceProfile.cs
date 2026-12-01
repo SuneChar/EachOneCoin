@@ -10,6 +10,7 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private string accessorySlotName;
         [SerializeField] private string displayName;
         [SerializeField] private Sprite previewIcon;
+        [SerializeField, TextArea(2, 5)] private string codexLore;
 
         [Header("Portrait UI Visuals")]
         [SerializeField] private Sprite portraitBaseOverride;
@@ -20,6 +21,7 @@ namespace EachOneCoin.Gameplay
         public string AccessorySlotName => accessorySlotName;
         public string DisplayName => string.IsNullOrWhiteSpace(displayName) ? (appearanceId ?? string.Empty) : displayName;
         public Sprite PreviewIcon => previewIcon;
+        public string CodexLore => codexLore;
         public bool IsEmptyOutfit => string.IsNullOrWhiteSpace(accessorySlotName);
 
         public Sprite PortraitBaseOverride => portraitBaseOverride;
