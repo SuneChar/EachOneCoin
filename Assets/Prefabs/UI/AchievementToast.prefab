@@ -114,7 +114,12 @@ MonoBehaviour:
   icon: {fileID: 3286152632771864993}
   title: {fileID: 7435200765204965412}
   missingArtImage: {fileID: 21300000, guid: 77fb34bc223c23a418f474113d89a6cf, type: 3}
+  panel: {fileID: 1689770174503166764}
   displaySeconds: 3
+  enterSeconds: 0.4
+  fadeOutSeconds: 0.3
+  riseDistance: 32
+  visibleAlpha: 0.85
 --- !u!1 &2587252154039269993
 GameObject:
   m_ObjectHideFlags: 0

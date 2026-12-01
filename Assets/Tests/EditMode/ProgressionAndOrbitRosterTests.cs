@@ -285,6 +285,33 @@ namespace EachOneCoin.Tests.EditMode
         }
 
         [Test]
+        public void AchievementToast_AnimationRisesLogarithmicallyAndFadesOut()
+        {
+            var type = Type.GetType("EachOneCoin.Gameplay.Codex.AchievementToastView, Assembly-CSharp", true);
+            var evaluate = type.GetMethod("EvaluateAnimation", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert.IsNotNull(evaluate);
+            (float offset, float alpha) Evaluate(float time)
+            {
+                object[] args = { time, 3f, 0.4f, 0.3f, 32f, 0.85f, 0f, 0f };
+                evaluate.Invoke(null, args);
+                return ((float)args[6], (float)args[7]);
+            }
+            var start = Evaluate(0f);
+            Assert.That(start.offset, Is.EqualTo(-32f).Within(0.001f));
+            Assert.That(start.alpha, Is.Zero.Within(0.001f));
+            var middle = Evaluate(0.2f);
+            Assert.That(middle.offset, Is.GreaterThan(-16f), "Log easing should travel more than half the distance in the first half.");
+            Assert.That(middle.alpha, Is.EqualTo(0.425f).Within(0.001f));
+            var hold = Evaluate(1f);
+            Assert.That(hold.offset, Is.Zero.Within(0.001f));
+            Assert.That(hold.alpha, Is.EqualTo(0.85f).Within(0.001f));
+            var fade = Evaluate(2.85f);
+            Assert.That(fade.offset, Is.Zero.Within(0.001f));
+            Assert.That(fade.alpha, Is.EqualTo(0.425f).Within(0.001f));
+            Assert.That(Evaluate(3f).alpha, Is.Zero.Within(0.001f));
+        }
+
+        [Test]
         public void UnlockNotifications_AreQueuedInOrderAndCanBeRestored()
         {
             var changes = new ProgressionChangeSet();
