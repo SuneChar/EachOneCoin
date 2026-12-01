@@ -476,6 +476,7 @@ namespace EachOneCoin.Networking
                 matchAppearances[2] = message.appearance2;
                 matchAppearances[3] = message.appearance3;
                 controller.SetAuthoritativeAppearances(message.appearance0, message.appearance1, message.appearance2, message.appearance3);
+                controller.ScheduleStart(message.startTime);
                 controller.Begin(message.occupied, message.fillNpcs);
             });
             NetworkClient.RegisterHandler<MatchStateMessage>(message =>
@@ -806,6 +807,7 @@ namespace EachOneCoin.Networking
                 {
                     occupied = MatchOccupied,
                     fillNpcs = MatchFillNpcs,
+                    startTime = controller.ScheduledStartTime,
                     appearance0 = matchAppearances[0],
                     appearance1 = matchAppearances[1],
                     appearance2 = matchAppearances[2],
@@ -845,11 +847,13 @@ namespace EachOneCoin.Networking
                 for (int i = 0; i < RoomState.Capacity; i++) humanRequestedAppearances[i] = room.AppearanceAt(i);
                 CosmeticAssignmentPolicy.ResolveMatchAppearances(catalogCount, mask, visibleMask, humanRequestedAppearances, matchAppearances, room.AllowDuplicateAppearances);
                 controller.SetAuthoritativeAppearances(matchAppearances[0], matchAppearances[1], matchAppearances[2], matchAppearances[3]);
+                controller.ScheduleStart(NetworkTime.time + MatchCoordinator.StartCountdownSeconds + 0.25d);
                 controller.Begin(mask, MatchFillNpcs);
                 var beginMessage = new MovementBegin
                 {
                     occupied = mask,
                     fillNpcs = MatchFillNpcs,
+                    startTime = controller.ScheduledStartTime,
                     appearance0 = matchAppearances[0],
                     appearance1 = matchAppearances[1],
                     appearance2 = matchAppearances[2],

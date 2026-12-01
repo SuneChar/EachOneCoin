@@ -197,6 +197,11 @@ namespace EachOneCoin.Tests
                     inputType.GetField("direction").SetValue(value, direction);
                     return value;
                 }
+                controllerType.GetField("startScheduled", flags).SetValue(controller, true);
+                receive.Invoke(controller, new[] { (object)1, Input(1, 0.02f, Vector2.right) });
+                var receivedBeforeStart = (uint[])controllerType.GetField("receivedInputSequence", flags).GetValue(controller);
+                Assert.That(receivedBeforeStart[1], Is.Zero, "Inputs must not be queued while the scheduled match is waiting.");
+                controllerType.GetField("startScheduled", flags).SetValue(controller, false);
                 receive.Invoke(controller, new[] { (object)1, Input(1, float.NaN, Vector2.right) });
                 receive.Invoke(controller, new[] { (object)1, Input(1, 0.1f, Vector2.right) });
                 receive.Invoke(controller, new[] { (object)1, Input(1, 0.02f, new Vector2(float.NaN, 0f)) });

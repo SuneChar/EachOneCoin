@@ -78,6 +78,9 @@ namespace EachOneCoin.Tests
             ((Behaviour)match).enabled = false;
             model = (MatchModel)Get(match, "Model");
             rules = (MatchSystem)Get(match, "Rules");
+            // This fixture drives gameplay manually with the coordinator disabled.
+            // Skip the scene's real-time opening countdown for these simulation tests.
+            if (model.Status == MatchStatus.Waiting) rules.StartMatch();
             grid = (Component)Get(match, "Grid");
             coins = (Component)Get(match, "Coins");
             coinRoot = (Transform)coins.GetType().GetField("coinRoot", Private).GetValue(coins);
@@ -341,7 +344,7 @@ namespace EachOneCoin.Tests
         public IEnumerator Aim_PauseCancelsAndHidesIndicator()
         {
             var character = Character(0);
-            Call(character, "SetAttackAim", true, Vector3.forward, 1.1f, 100f);
+            Call(character, "SetAttackAim", true, Vector3.forward, 1.1f, 100f, 0f);
             match.GetType().GetField("aiming", Private).SetValue(match, true);
             var visual = character.GetType().GetField("attackVisual", Private).GetValue(character);
             var aim = (Transform)visual.GetType().GetField("aim", Private).GetValue(visual);

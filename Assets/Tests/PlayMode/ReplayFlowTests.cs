@@ -47,6 +47,13 @@ namespace EachOneCoin.Tests
             if (!string.IsNullOrEmpty(generatedPath) && File.Exists(generatedPath)) File.Delete(generatedPath);
         }
 
+        private static IEnumerator WaitForRecording(Component match, Type recorderType)
+        {
+            float deadline = Time.realtimeSinceStartup + 6f;
+            while (match.GetComponent(recorderType) == null && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(match.GetComponent(recorderType), Is.Not.Null, "开局倒计时结束后录像未开始。");
+        }
+
         [UnityTest]
         public IEnumerator NonFlatSingleMatch_IsSavedAndReplayedOnItsMap()
         {
@@ -77,6 +84,7 @@ namespace EachOneCoin.Tests
             yield return null;
             match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
             Assert.That(matchType.GetProperty("MapDefinition").GetValue(match), Is.EqualTo(testMap));
+            yield return WaitForRecording(match, recorderType);
             var recorder = match.GetComponent(recorderType);
             Assert.That(recorder, Is.Not.Null);
             var model = (MatchModel)matchType.GetProperty("Model").GetValue(match);
@@ -132,6 +140,7 @@ namespace EachOneCoin.Tests
             arena = SceneManager.GetSceneByPath(ArenaPath);
             yield return null;
             match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
+            yield return WaitForRecording(match, recorderType);
             var recorder = match.GetComponent(recorderType);
             Assert.That(recorder, Is.Not.Null);
             var frames = (System.Collections.IList)recorderType.GetField("frames", hidden).GetValue(recorder);
@@ -192,6 +201,7 @@ namespace EachOneCoin.Tests
             var match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
             var model = (MatchModel)matchType.GetProperty("Model").GetValue(match);
             var rules = (MatchSystem)matchType.GetProperty("Rules").GetValue(match);
+            yield return WaitForRecording(match, recorderType);
             var recorder = match.GetComponent(recorderType);
             Assert.That(recorder, Is.Not.Null);
             var reasonType = Type.GetType("EachOneCoin.Gameplay.KnockoutReason, Assembly-CSharp", true);

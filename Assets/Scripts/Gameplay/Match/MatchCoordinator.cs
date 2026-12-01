@@ -85,6 +85,10 @@ namespace EachOneCoin.Gameplay
                 return 4;
             }
         }
+        public const float StartCountdownSeconds = 3f;
+        public float SinglePlayerCountdownRemaining { get; private set; }
+        public bool SinglePlayerCountdownActive { get; private set; }
+        public float StartAnnouncementRemaining { get; private set; }
         public bool IsPaused { get; private set; }
         public bool IsNetworkMovementTest { get; private set; }
         public bool IsReplay { get; private set; }
@@ -139,7 +143,7 @@ namespace EachOneCoin.Gameplay
 
         public void Pause()
         {
-            if (IsPaused || Model == null || Model.Status != MatchStatus.Playing) return;
+            if (IsPaused || Model == null || (Model.Status != MatchStatus.Playing && !SinglePlayerCountdownActive)) return;
             CancelAim();
             timeScaleBeforePause = Time.timeScale;
             IsPaused = true;
@@ -303,7 +307,6 @@ namespace EachOneCoin.Gameplay
                 }
                 Rules.ConfigureBlockedEdges(edges);
             }
-            if (!IsNetworkMovementTest && !IsReplay) Rules.StartMatch();
             Stamina = session.Stamina;
             foreach (var root in gameObject.scene.GetRootGameObjects())
             {
@@ -384,7 +387,8 @@ namespace EachOneCoin.Gameplay
                 SyncOverheadHealthBars(true);
                 yield break;
             }
-            if (!IsNetworkMovementTest) BeginReplayRecording(false);
+            SinglePlayerCountdownRemaining = StartCountdownSeconds;
+            SinglePlayerCountdownActive = true;
             if (System.Environment.GetEnvironmentVariable("EACHONECOIN_MOVEMENT_TELEMETRY") == "1" ||
                 System.Array.Exists(System.Environment.GetCommandLineArgs(), arg => arg == "--movement-telemetry"))
             {
@@ -652,7 +656,24 @@ namespace EachOneCoin.Gameplay
 
         private void Update()
         {
-            if (IsReplay || IsNetworkMovementTest || IsPaused || Model == null || Model.Status != MatchStatus.Playing) return;
+            if (IsReplay || IsNetworkMovementTest || IsPaused || Model == null) return;
+            if (SinglePlayerCountdownActive)
+            {
+                SinglePlayerCountdownRemaining = Mathf.Max(0f, SinglePlayerCountdownRemaining - Time.deltaTime);
+                if (SinglePlayerCountdownRemaining <= 0f)
+                {
+                    SinglePlayerCountdownActive = false;
+                    if (Rules.StartMatch())
+                    {
+                        SuppressGamepadActionsUntilReleased();
+                        StartAnnouncementRemaining = 0.8f;
+                        BeginReplayRecording(false);
+                    }
+                }
+                return;
+            }
+            if (StartAnnouncementRemaining > 0f) StartAnnouncementRemaining = Mathf.Max(0f, StartAnnouncementRemaining - Time.deltaTime);
+            if (Model.Status != MatchStatus.Playing) return;
             coins.Tick(Time.deltaTime);
             combat.Tick(Time.deltaTime);
             bool playerActive = Model.Participants[0].Status == ParticipantStatus.Active;

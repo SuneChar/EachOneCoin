@@ -10,8 +10,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        // 9: replicates hole knockout and falling presentation in combat snapshots.
-        public const ushort Version = 9;
+        // 10: synchronizes the authoritative match start time.
+        public const ushort Version = 10;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 
@@ -44,6 +44,7 @@ namespace EachOneCoin.Networking
     {
         public byte occupied;
         public bool fillNpcs;
+        public double startTime;
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte AppearanceAt(int slot) => slot == 0 ? appearance0 : slot == 1 ? appearance1 : slot == 2 ? appearance2 : appearance3;
     }

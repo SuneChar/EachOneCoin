@@ -121,6 +121,11 @@ namespace EachOneCoin.Networking
         private byte connectedHumans;
         private byte visible;
         private bool started;
+        private bool startScheduled;
+        private double scheduledStartTime;
+        public double ScheduledStartTime => scheduledStartTime;
+        public bool HasScheduledStart => startScheduled;
+        public double StartCountdownRemaining => startScheduled ? System.Math.Max(0d, scheduledStartTime - NetworkTime.time) : 0d;
         private bool hasSnapshot;
         private float nextInput;
         private float nextSnapshot;
@@ -199,6 +204,13 @@ namespace EachOneCoin.Networking
             return true;
         }
 
+        public void ScheduleStart(double serverTime)
+        {
+            if (started || double.IsNaN(serverTime) || double.IsInfinity(serverTime)) return;
+            scheduledStartTime = serverTime;
+            startScheduled = true;
+        }
+
         public void Begin(byte occupied, bool fillNpcs)
         {
             if (started || match == null || !hasAuthoritativeRules) return;
@@ -212,7 +224,7 @@ namespace EachOneCoin.Networking
                 match.Npcs.SetDifficulty(NpcController.SanitizeDifficulty(network.CurrentNpcDifficulty));
                 match.Npcs.AssignPersonalities((byte)(visible & ~humans));
             }
-            match.Rules.StartMatch();
+            if (!startScheduled) match.Rules.StartMatch();
             int catalogCount = AppearanceCatalogCount;
             for (int i = 0; i < RoomState.Capacity; i++)
             {
@@ -229,7 +241,7 @@ namespace EachOneCoin.Networking
                 match.Characters[i].SetActiveState(active);
                 inputTimes[i] = float.NegativeInfinity;
             }
-            if (NetworkServer.active) match.BeginReplayRecording(true, network.SendReplay);
+            if (NetworkServer.active && !startScheduled) match.BeginReplayRecording(true, network.SendReplay);
         }
 
         private void SendToReadyClients<T>(T message) where T : struct, NetworkMessage
@@ -615,7 +627,7 @@ namespace EachOneCoin.Networking
 
         public bool ReceiveAttack(int slot, AttackRequest request)
         {
-            if (!NetworkServer.active || !started || !IsSlotActive(slot) || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || request.sequence <= lastAttackSequence[slot])
+            if (!NetworkServer.active || !started || match.Model.Status != MatchStatus.Playing || !IsSlotActive(slot) || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || request.sequence <= lastAttackSequence[slot])
             {
                 if (attackDiagnostics)
                 {
@@ -841,7 +853,7 @@ namespace EachOneCoin.Networking
 
         public bool ReceiveInput(int slot, MovementInput input)
         {
-            if (!started || slot < 0 || slot >= RoomState.Capacity || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || input.sequence == 0 || input.sequence <= receivedInputSequence[slot]) return true;
+            if (!started || (startScheduled && (match == null || match.Model == null || match.Model.Status != MatchStatus.Playing)) || slot < 0 || slot >= RoomState.Capacity || (humans & (1 << slot)) == 0 || (connectedHumans & (1 << slot)) == 0 || input.sequence == 0 || input.sequence <= receivedInputSequence[slot]) return true;
             Vector2 direction = input.direction;
             if (float.IsNaN(direction.x) || float.IsInfinity(direction.x) || float.IsNaN(direction.y) || float.IsInfinity(direction.y) ||
                 !Finite(input.deltaTime) || input.deltaTime <= 0f || input.deltaTime > 0.05f) return true;
@@ -956,6 +968,14 @@ namespace EachOneCoin.Networking
         {
             if (network == null || match == null) return;
             if (!started) return;
+            if (startScheduled && match.Model.Status == MatchStatus.Waiting && NetworkTime.time >= scheduledStartTime)
+            {
+                if (match.Rules.StartMatch())
+                {
+                    match.SuppressGamepadActionsUntilReleased();
+                    if (NetworkServer.active) match.BeginReplayRecording(true, network.SendReplay);
+                }
+            }
             if (!NetworkServer.active && (network.ClientResuming || !NetworkClient.isConnected)) { predictedAttacks.Reset(); ClearRemoteAimVisuals(); }
             else TickRemoteAimVisuals(Time.unscaledDeltaTime);
             bool menuOpen = gameUI != null && gameUI.NetworkMenuOpen;
@@ -982,9 +1002,9 @@ namespace EachOneCoin.Networking
                 if (network.LocalSlot >= 0 && network.LocalSlot < RoomState.Capacity) match.Characters[network.LocalSlot].ResetNetworkPresentation();
             }
             if (!NetworkServer.active && CurrentMatchStatus == MatchStatus.Finished) { CancelLocalAim(); if (hasSnapshot) UpdatePlayback(); return; }
-            if (Application.isFocused && !network.ClientResuming && !menuOpen) UpdateLocalAim();
+            if (CurrentMatchStatus == MatchStatus.Playing && Application.isFocused && !network.ClientResuming && !menuOpen) UpdateLocalAim();
             else if (aiming || localHumanAimSent) CancelLocalAim();
-            match.Coins.Tick(Time.deltaTime);
+            if (CurrentMatchStatus == MatchStatus.Playing) match.Coins.Tick(Time.deltaTime);
             if (NetworkServer.active)
             {
                 if (PruneHumanAims(Time.unscaledTime)) SendCombatState();
