@@ -39,6 +39,7 @@ namespace EachOneCoin.Gameplay.Replay
                     for (int i = 0; i < Math.Min(4, frame.participants.Length); i++) viewParticipants[i] |= frame.participants[i].participating;
             match.ReplayHasRecordedAudio = recording.hasRecordedAudio;
             previousTimeScale = Time.timeScale;
+            paused = true;
             var patrolList = new System.Collections.Generic.List<LinearPatrolObstacle>();
             var spikeList = new System.Collections.Generic.List<TimedSpikeTrap>();
             foreach (var root in gameObject.scene.GetRootGameObjects())
@@ -56,6 +57,7 @@ namespace EachOneCoin.Gameplay.Replay
             viewSlot = NextViewSlot(viewParticipants, -1, 1);
             if (viewSlot >= 0) match.SetViewTarget(viewSlot);
             ApplyEvents();
+            if (match.ReplayAudio != null) match.ReplayAudio.SetReplayPaused(true);
         }
 
         private void Update()

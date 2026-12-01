@@ -17,13 +17,14 @@ namespace EachOneCoin.Gameplay
 
         private void Update()
         {
-            if (match == null || match.Model == null || match.IsReplay) { SetText(string.Empty); return; }
+            if (match == null || match.Model == null || match.IsReplay || SceneTransitionOverlay.BlocksGameplay) { SetText(string.Empty); return; }
             if (match.IsNetworkMovementTest)
             {
                 var controller = match.NetworkController;
                 if (controller == null || !controller.HasScheduledStart)
                 {
-                    SetText("等待其他玩家");
+                    // Waiting for other participants is shown on the expanded loading scroll.
+                    SetText(string.Empty);
                     return;
                 }
                 double remaining = controller.ScheduledStartTime - Mirror.NetworkTime.time;
@@ -44,6 +45,9 @@ namespace EachOneCoin.Gameplay
             if (displayed == text) return;
             displayed = text;
             if (label != null) label.text = text;
+            if (match == null || match.IsReplay || match.IsTutorial || match.ReplayAudio == null) return;
+            if (text == "3" || text == "2" || text == "1") match.ReplayAudio.PlayMatchStartTick();
+            else if (text == "开始") match.ReplayAudio.PlayMatchStartSignal();
         }
     }
 }

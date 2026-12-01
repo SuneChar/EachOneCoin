@@ -227,6 +227,10 @@ namespace EachOneCoin.Tests
             var player = match.GetComponent(playerType);
             Assert.That(player, Is.Not.Null);
             Assert.That((bool)playerType.GetField("failed", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player), Is.False);
+            Assert.That((bool)playerType.GetField("paused", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player), Is.True);
+            yield return new WaitForSecondsRealtime(0.2f);
+            Assert.That((float)playerType.GetProperty("Elapsed").GetValue(player), Is.Zero);
+            playerType.GetMethod("TogglePause").Invoke(player, null);
             yield return new WaitForSecondsRealtime(0.2f);
             var corpseType = Type.GetType("EachOneCoin.Gameplay.CharacterCorpseView, Assembly-CSharp", true);
             Assert.That(arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(corpseType, true)).Any(), Is.True,

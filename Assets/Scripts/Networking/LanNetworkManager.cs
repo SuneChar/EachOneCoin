@@ -60,6 +60,9 @@ namespace EachOneCoin.Networking
         private float connectDeadline;
         private float oldConnectionRetryDeadline;
         private readonly HashSet<int> movementReady = new HashSet<int>();
+        private readonly HashSet<int> revealReady = new HashSet<int>();
+        private bool revealStarted;
+        private double revealScheduledTime;
         private readonly MatchRulesHandshake pendingRules = new MatchRulesHandshake();
         private readonly HashSet<int> reconnecting = new HashSet<int>();
         private readonly HashSet<int> voluntaryLeaving = new HashSet<int>();
@@ -405,6 +408,12 @@ namespace EachOneCoin.Networking
             });
             NetworkServer.RegisterHandler<RoomSnapshotRequest>((conn, _) => SendSnapshot(conn));
             NetworkServer.RegisterHandler<MovementReady>(OnMovementReady);
+            NetworkServer.RegisterHandler<MovementRevealReady>((conn, _) =>
+            {
+                if (!MatchStarted || MovementRunning || !revealStarted || !movementReady.Contains(conn.connectionId)) return;
+                revealReady.Add(conn.connectionId);
+                TryBeginMovement();
+            });
             NetworkServer.RegisterHandler<MatchRulesAcknowledged>(OnMatchRulesAcknowledged);
             NetworkServer.RegisterHandler<CoinSnapshotRequest>((conn, _) =>
             {
@@ -466,6 +475,10 @@ namespace EachOneCoin.Networking
                 NetworkClient.Send(new MatchRulesAcknowledged { protocolVersion = message.protocolVersion, coinsToWin = message.coinsToWin, durationSeconds = message.durationSeconds, mapFingerprint = message.mapFingerprint });
             });
             NetworkClient.RegisterHandler<MatchRulesRejected>(_ => RejectLocalRules());
+            NetworkClient.RegisterHandler<MovementCover>(message =>
+                SceneTransitionOverlay.BeginNetwork(message.enteringArena ? "ArenaScene" : "BootScene", true));
+            NetworkClient.RegisterHandler<MovementReveal>(message =>
+                SceneTransitionOverlay.RevealNetworkAt(message.revealAt, () => { if (NetworkClient.isConnected) NetworkClient.Send(new MovementRevealReady()); }));
             NetworkClient.RegisterHandler<MovementBegin>(message =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();
@@ -571,7 +584,7 @@ namespace EachOneCoin.Networking
             Debug.LogWarning($"[LAN] 服务端连接断开：席位={slot}，对局已开始={MatchStarted}，玩法已启动={MovementRunning}。");
             bool voluntary = voluntaryLeaving.Remove(conn.connectionId);
             returnedConnections.Remove(conn.connectionId);
-            movementReady.Remove(conn.connectionId); pendingRules.Remove(conn.connectionId); reconnecting.Remove(conn.connectionId);
+            movementReady.Remove(conn.connectionId); revealReady.Remove(conn.connectionId); pendingRules.Remove(conn.connectionId); reconnecting.Remove(conn.connectionId);
             var controller = FindObjectOfType<NetworkMatchController>();
             if (slot >= 0)
             {
@@ -610,6 +623,7 @@ namespace EachOneCoin.Networking
                 if (!Status.StartsWith("连接失败") && !Status.StartsWith("联机规则") && !Status.StartsWith("重连已失效") && !Status.StartsWith("房间已满") && !Status.StartsWith("房主已结束") && !Status.StartsWith("旧连接尚未释放"))
                     Status = HasRecoverySession ? "连接已断开，可尝试重连" : "连接已断开，房间可能已关闭或已满";
                 if (SceneManager.GetActiveScene().name == "ArenaScene") StartCoroutine(ReturnToMenu());
+                else SceneTransitionOverlay.CancelNetwork();
             }
         }
 
@@ -658,6 +672,9 @@ namespace EachOneCoin.Networking
         {
             yield return new WaitForSecondsRealtime(.2f);
             if (!NetworkServer.active || room == null) { returningToRoom = false; yield break; }
+            NetworkServer.SendToAll(new MovementCover { enteringArena = false });
+            yield return new WaitForSecondsRealtime(SceneTransitionOverlay.CoverSeconds + .1f);
+            if (!NetworkServer.active || room == null) { returningToRoom = false; yield break; }
             for (int slot = 1; slot < RoomState.Capacity; slot++) if (room.IsReserved(slot)) room.Release(slot);
             MatchStarted = false; MovementRunning = false; MatchFinished = false;
             MatchOccupied = 0; MatchFillNpcs = false; ReturnedMask = 0;
@@ -687,9 +704,32 @@ namespace EachOneCoin.Networking
             MatchStarted = true;
             MovementRunning = false;
             movementReady.Clear();
+            revealReady.Clear();
+            revealStarted = false;
+            revealScheduledTime = 0d;
             pendingRules.Clear();
+            StartCoroutine(CoverAndChangeToArena());
+        }
+
+        private System.Collections.IEnumerator CoverAndChangeToArena()
+        {
+            NetworkServer.SendToAll(new MovementCover { enteringArena = true });
+            yield return new WaitForSecondsRealtime(SceneTransitionOverlay.CoverSeconds + .1f);
+            if (!NetworkServer.active || !MatchStarted) yield break;
             ServerChangeScene("ArenaScene");
             StartCoroutine(LoadingTimeout());
+        }
+
+        public override void OnServerChangeScene(string newSceneName)
+        {
+            if (newSceneName == "ArenaScene" || SceneManager.GetActiveScene().name == "ArenaScene")
+                SceneTransitionOverlay.BeginNetwork(newSceneName);
+        }
+
+        public override void OnClientChangeScene(string newSceneName, SceneOperation sceneOperation, bool customHandling)
+        {
+            if (sceneOperation == SceneOperation.Normal && (newSceneName == "ArenaScene" || SceneManager.GetActiveScene().name == "ArenaScene"))
+                SceneTransitionOverlay.BeginNetwork(newSceneName);
         }
 
         public override void OnClientSceneChanged()
@@ -699,6 +739,7 @@ namespace EachOneCoin.Networking
             if (SceneManager.GetActiveScene().name == "ArenaScene") StartCoroutine(SendReadyWhenInitialized());
             else if (SceneManager.GetActiveScene().name == "BootScene")
             {
+                SceneTransitionOverlay.RevealNetwork();
                 MatchStarted = false; MovementRunning = false; MatchFinished = false; ReturnedMask = 0;
                 if (NetworkClient.isConnected) NetworkClient.Send(new RoomSnapshotRequest());
             }
@@ -715,7 +756,9 @@ namespace EachOneCoin.Networking
                 yield break;
             }
 
-            Debug.Log("[LAN] 客户端竞技场初始化完成，发送 MovementReady。");
+            yield return SceneTransitionOverlay.PrepareNetworkReveal();
+            if (!NetworkClient.isConnected) yield break;
+            Debug.Log("[LAN] 客户端竞技场及揭幕准备完成，发送 MovementReady。");
             NetworkClient.Send(new MovementReady { protocolVersion = MatchRulesProtocol.Version });
             deadline = Time.realtimeSinceStartup + 15f;
             while (NetworkClient.isConnected && Time.realtimeSinceStartup < deadline)
@@ -821,12 +864,14 @@ namespace EachOneCoin.Networking
                 controller.SendMovementState(conn);
                 controller.SendObstacleState(conn);
                 conn.Send(new ResumeComplete());
+                conn.Send(new MovementReveal());
                 room.CommitReclaim(slot);
                 reconnecting.Remove(conn.connectionId); movementReady.Add(conn.connectionId);
                 controller.RestorePlayer(slot);
                 return;
             }
             movementReady.Add(conn.connectionId);
+            if (revealStarted) conn.Send(new MovementReveal { revealAt = revealScheduledTime });
             TryBeginMovement();
         }
 
@@ -835,6 +880,17 @@ namespace EachOneCoin.Networking
             if (!MatchStarted || MovementRunning || room == null) return;
             foreach (var conn in NetworkServer.connections.Values)
                 if (conn.isAuthenticated && !movementReady.Contains(conn.connectionId)) return;
+            if (!revealStarted)
+            {
+                revealStarted = true;
+                revealReady.Clear();
+                revealScheduledTime = NetworkTime.time + 0.5d;
+                foreach (var conn in NetworkServer.connections.Values)
+                    if (conn.isAuthenticated && movementReady.Contains(conn.connectionId)) conn.Send(new MovementReveal { revealAt = revealScheduledTime });
+                return;
+            }
+            foreach (var conn in NetworkServer.connections.Values)
+                if (conn.isAuthenticated && !revealReady.Contains(conn.connectionId)) return;
             byte mask = 0;
             for (int i = 0; i < RoomState.Capacity; i++) if (room.IsOccupied(i)) mask |= (byte)(1 << i);
             MatchOccupied = mask; MatchFillNpcs = room.FillEmptyWithNpcs; MovementRunning = true;
@@ -925,19 +981,19 @@ namespace EachOneCoin.Networking
         public void ExitMovementTest()
         {
             LeaveRoom();
-            if (SceneManager.GetActiveScene().name != "BootScene") SceneManager.LoadScene("BootScene");
+            if (SceneManager.GetActiveScene().name != "BootScene") { SceneTransitionOverlay.Cancel(); SceneTransitionOverlay.Load("BootScene"); }
         }
 
         private System.Collections.IEnumerator ReturnToMenu()
         {
             yield return null;
             MatchStarted = false; MovementRunning = false;
-            if (SceneManager.GetActiveScene().name != "BootScene") SceneManager.LoadScene("BootScene");
-            yield return null;
+            if (SceneManager.GetActiveScene().name != "BootScene") { SceneTransitionOverlay.Cancel(); SceneTransitionOverlay.Load("BootScene"); }
+            while (SceneTransitionOverlay.BlocksGameplay) yield return null;
             if (!leaving && HasRecoverySession && !NetworkClient.active && !NetworkServer.active) Reconnect();
         }
 
-        public override void OnStopServer() { room = null; selectedMapId = null; selectedMapFingerprint = null; pendingRules.Clear(); reconnecting.Clear(); voluntaryLeaving.Clear(); returnedConnections.Clear(); MatchFinished = false; returningToRoom = false; ReturnedMask = 0; }
+        public override void OnStopServer() { room = null; selectedMapId = null; selectedMapFingerprint = null; pendingRules.Clear(); reconnecting.Clear(); revealReady.Clear(); revealStarted = false; voluntaryLeaving.Clear(); returnedConnections.Clear(); MatchFinished = false; returningToRoom = false; ReturnedMask = 0; }
 
         private void BroadcastSnapshot()
         {

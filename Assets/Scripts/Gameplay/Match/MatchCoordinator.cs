@@ -385,6 +385,7 @@ namespace EachOneCoin.Gameplay
                 CurrentViewSlot = network.LocalSlot;
                 RefreshOverheadHealthBarVisibility();
                 SyncOverheadHealthBars(true);
+                SceneTransitionOverlay.NotifyArenaInitialized();
                 yield break;
             }
             if (IsReplay)
@@ -394,16 +395,19 @@ namespace EachOneCoin.Gameplay
                 gameObject.AddComponent<Replay.ReplayPlayer>().Initialize(this, replay);
                 RefreshOverheadHealthBarVisibility();
                 SyncOverheadHealthBars(true);
+                SceneTransitionOverlay.NotifyArenaInitialized();
                 yield break;
             }
             if (IsTutorial)
             {
                 Rules.StartMatch();
                 Pause();
+                SceneTransitionOverlay.NotifyArenaInitialized();
                 yield break;
             }
             SinglePlayerCountdownRemaining = StartCountdownSeconds;
             SinglePlayerCountdownActive = true;
+            SceneTransitionOverlay.NotifyArenaInitialized();
             if (System.Environment.GetEnvironmentVariable("EACHONECOIN_MOVEMENT_TELEMETRY") == "1" ||
                 System.Array.Exists(System.Environment.GetCommandLineArgs(), arg => arg == "--movement-telemetry"))
             {
@@ -671,7 +675,7 @@ namespace EachOneCoin.Gameplay
 
         private void Update()
         {
-            if (IsReplay || IsNetworkMovementTest || IsPaused || Model == null) return;
+            if (IsReplay || IsNetworkMovementTest || IsPaused || Model == null || SceneTransitionOverlay.BlocksGameplay) return;
             if (SinglePlayerCountdownActive)
             {
                 SinglePlayerCountdownRemaining = Mathf.Max(0f, SinglePlayerCountdownRemaining - Time.deltaTime);

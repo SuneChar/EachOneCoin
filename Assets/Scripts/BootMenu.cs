@@ -337,7 +337,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
         }
         ArenaMapSelection.Selected = selected;
         NpcDifficultySelection.Selected = NpcController.SanitizeDifficulty((byte)difficulty);
-        SceneManager.LoadScene("ArenaScene");
+        SceneTransitionOverlay.Load("ArenaScene");
     }
     public void OpenSettings()
     {

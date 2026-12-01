@@ -67,7 +67,7 @@ namespace EachOneCoin.Gameplay.Tutorial
             {
                 TutorialSession.MarkCompleted();
                 match.Resume();
-                SceneManager.LoadScene("BootScene");
+                SceneTransitionOverlay.Load("BootScene");
                 return;
             }
             if (!progress.Complete(TutorialStep.Introduction)) return;

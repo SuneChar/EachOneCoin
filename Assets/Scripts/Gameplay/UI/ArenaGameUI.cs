@@ -1427,7 +1427,7 @@ namespace EachOneCoin.Gameplay
             PlayerPrefs.Save();
             RefreshPanels();
         }
-        public void Restart() { if (match != null && match.IsNetworkMovementTest) { MainMenu(); return; } if (match != null) match.Resume(); if (gameAudio != null) gameAudio.PlayRestart(); SceneManager.LoadScene(SceneManager.GetActiveScene().name); }
+        public void Restart() { if (match != null && match.IsNetworkMovementTest) { MainMenu(); return; } if (match != null) match.Resume(); if (gameAudio != null) gameAudio.PlayRestart(); SceneTransitionOverlay.Load(SceneManager.GetActiveScene().name); }
         public void MainMenu()
         {
             if (match != null && match.IsNetworkMovementTest)
@@ -1441,7 +1441,7 @@ namespace EachOneCoin.Gameplay
                 }
             }
             if (match != null) match.Resume();
-            SceneManager.LoadScene("BootScene");
+            SceneTransitionOverlay.Load("BootScene");
         }
     }
 }

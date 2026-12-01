@@ -96,7 +96,7 @@ namespace EachOneCoin.Gameplay.Replay
         private void ReturnToList()
         {
             ReplaySelection.ReturnToList = true;
-            SceneManager.LoadScene("BootScene");
+            SceneTransitionOverlay.Load("BootScene");
         }
 
         private void OnDestroy()

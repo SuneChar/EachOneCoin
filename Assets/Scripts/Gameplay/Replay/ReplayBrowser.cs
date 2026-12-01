@@ -243,7 +243,7 @@ namespace EachOneCoin.Gameplay.Replay
             ProjectProgression.RecordReplayWatched(progression);
             ReplaySelection.Pending = data;
             ReplaySelection.PendingMap = map;
-            SceneManager.LoadScene("ArenaScene");
+            SceneTransitionOverlay.Load("ArenaScene");
         }
     }
 }

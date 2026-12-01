@@ -228,17 +228,9 @@ namespace EachOneCoin.Tests
                 Assert.That(selectedMapProperty.GetValue(spMenu), Is.EqualTo(expectedMap));
             }
 
-            // Launch via StartMatch(); SceneManager.LoadScene throws InvalidOperationException in EditMode
-            // after BootMenu.LaunchSinglePlayerMatch assigns ArenaMapSelection.Selected and NpcDifficultySelection.Selected.
+            // In EditMode the transition is not started; selection must still be saved.
             MethodInfo startMatch = spMenuType.GetMethod("StartMatch", BindingFlags.Public | BindingFlags.Instance);
-            try
-            {
-                startMatch.Invoke(spMenu, null);
-            }
-            catch (TargetInvocationException ex) when (!Application.isPlaying && ex.InnerException is InvalidOperationException)
-            {
-                // Expected in EditMode when SceneManager.LoadScene("ArenaScene") is called.
-            }
+            startMatch.Invoke(spMenu, null);
 
             object selectedDifficulty = diffSelectionType.GetProperty("Selected", BindingFlags.Public | BindingFlags.Static).GetValue(null);
             object selectedMap = mapSelectionType.GetProperty("Selected", BindingFlags.Public | BindingFlags.Static).GetValue(null);

@@ -242,6 +242,8 @@ public class GameAudio : MonoBehaviour
     public void PlayWin() => PlayRecorded(win, 2);
     public void PlayLose() => PlayRecorded(lose, 3);
     public void PlayCountdown() => PlayRecorded(countdown, 4);
+    public void PlayMatchStartTick() => Play(countdown);
+    public void PlayMatchStartSignal() => Play(confirm);
     public void PlayObstacleHit() => PlayRecorded(obstacleHit, 5);
 
     public void PlayFootstep()

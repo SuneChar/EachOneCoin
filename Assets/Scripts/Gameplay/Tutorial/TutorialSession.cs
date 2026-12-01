@@ -14,7 +14,7 @@ namespace EachOneCoin.Gameplay.Tutorial
             attempted = true;
             Pending = true;
             ArenaMapSelection.Selected = null;
-            SceneManager.LoadScene("ArenaScene");
+            SceneTransitionOverlay.Load("ArenaScene");
         }
         public static void MarkCompleted()
         {

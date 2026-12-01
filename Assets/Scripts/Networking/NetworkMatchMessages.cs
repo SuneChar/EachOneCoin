@@ -4,14 +4,17 @@ using UnityEngine;
 namespace EachOneCoin.Networking
 {
     public struct MovementReady : NetworkMessage { public ushort protocolVersion; }
+    public struct MovementCover : NetworkMessage { public bool enteringArena; }
+    public struct MovementReveal : NetworkMessage { public double revealAt; }
+    public struct MovementRevealReady : NetworkMessage { }
     public struct MatchRulesMessage : NetworkMessage { public ushort protocolVersion; public int coinsToWin; public float durationSeconds; public string mapFingerprint; }
     public struct MatchRulesAcknowledged : NetworkMessage { public ushort protocolVersion; public int coinsToWin; public float durationSeconds; public string mapFingerprint; }
     public struct MatchRulesRejected : NetworkMessage { }
 
     public static class MatchRulesProtocol
     {
-        // 10: synchronizes the authoritative match start time.
-        public const ushort Version = 10;
+        // 12: schedules a shared reveal time after every participant is ready.
+        public const ushort Version = 12;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 
