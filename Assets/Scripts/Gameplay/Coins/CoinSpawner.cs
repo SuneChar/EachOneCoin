@@ -544,7 +544,11 @@ namespace EachOneCoin.Gameplay
 
         private static bool ValidEntry(CoinEntry entry, int width, int height) => entry.id != 0 && entry.kind <= (byte)CoinKind.Dropped && entry.x < width && entry.y < height;
 
-        public bool ApplyReplicaSnapshot(CoinEntry[] entries) => ApplySnapshot(entries, ArenaGridView.Size, ArenaGridView.Size);
+        public bool ApplyReplicaSnapshot(CoinEntry[] entries)
+        {
+            if (match == null || match.Model == null) return false;
+            return ApplySnapshot(entries, match.Model.Grid.Width, match.Model.Grid.Height);
+        }
 
         public bool ApplyReplaySnapshot(CoinEntry[] entries)
         {
@@ -565,7 +569,8 @@ namespace EachOneCoin.Gameplay
 
         public bool ApplyReplicaChange(byte operation, CoinEntry entry)
         {
-            if (operation > 1 || !ValidEntry(entry, ArenaGridView.Size, ArenaGridView.Size)) return false;
+            if (match == null || match.Model == null || operation > 1 ||
+                !ValidEntry(entry, match.Model.Grid.Width, match.Model.Grid.Height)) return false;
             int index = slots.FindIndex(slot => slot.Id == entry.id);
             if (operation == 0)
             {
@@ -593,7 +598,11 @@ namespace EachOneCoin.Gameplay
             return status;
         }
 
-        public bool ApplyReplicaSchedule(MineStatusMessage status) => ApplySchedule(status, ArenaGridView.Size, ArenaGridView.Size);
+        public bool ApplyReplicaSchedule(MineStatusMessage status)
+        {
+            if (match == null || match.Model == null) return false;
+            return ApplySchedule(status, match.Model.Grid.Width, match.Model.Grid.Height);
+        }
 
         public bool ApplyReplaySchedule(MineStatusMessage status)
         {

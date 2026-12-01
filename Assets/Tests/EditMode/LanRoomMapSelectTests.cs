@@ -56,6 +56,18 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void LanRoomUI_CollectCompatibleMaps_IncludesShippedDefaultAndHollowArena()
+        {
+            Type uiType = Type.GetType("LanRoomUI, Assembly-CSharp", true);
+            UnityEngine.Object catalog = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>(MapCatalogPath);
+            var defaultMap = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("Assets/Data/Maps/DefaultArenaMap.asset");
+            var hollowMap = AssetDatabase.LoadAssetAtPath<UnityEngine.Object>("Assets/Data/Maps/ArenaMap2.asset");
+            var maps = (Array)uiType.GetMethod("CollectCompatibleMaps").Invoke(null, new object[] { catalog });
+            CollectionAssert.Contains(maps, defaultMap);
+            CollectionAssert.Contains(maps, hollowMap);
+        }
+
+        [Test]
         public void LanRoomPanelPrefab_SelfContainsMapSelectViewWithoutLegacyComponents()
         {
             Type mapViewType = Type.GetType("LanRoomMapSelectView, Assembly-CSharp", true);

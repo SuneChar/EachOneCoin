@@ -329,6 +329,64 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void CoinReplica_UsesActualMapBoundsForSnapshotsChangesAndWarnings()
+        {
+            var session = TestMatchArchitecture.Interface.GetModel<MatchSessionModel>();
+            var model = session.CreateMatch(15, 15, new[] { new GridPosition(0, 0) }, 3, 100f);
+            var coordinatorType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
+            var coinsType = Type.GetType("EachOneCoin.Gameplay.CoinSpawner, Assembly-CSharp", true);
+            var entryType = Type.GetType("EachOneCoin.Networking.CoinEntry, Assembly-CSharp", true);
+            var statusType = Type.GetType("EachOneCoin.Networking.MineStatusMessage, Assembly-CSharp", true);
+            const BindingFlags privateInstance = BindingFlags.NonPublic | BindingFlags.Instance;
+            var root = new GameObject("CoinReplicaBoundsTest");
+            root.SetActive(false);
+            try
+            {
+                var coordinator = root.AddComponent(coordinatorType);
+                var coins = root.AddComponent(coinsType);
+                coordinatorType.GetProperty("Model").SetValue(coordinator, model);
+                coinsType.GetField("match", privateInstance).SetValue(coins, coordinator);
+                coinsType.GetField("duration", privateInstance).SetValue(coins, 60d);
+
+                object Entry(ushort x, ushort y)
+                {
+                    var entry = Activator.CreateInstance(entryType);
+                    entryType.GetField("id").SetValue(entry, 1u);
+                    entryType.GetField("kind").SetValue(entry, (byte)0);
+                    entryType.GetField("x").SetValue(entry, x);
+                    entryType.GetField("y").SetValue(entry, y);
+                    return entry;
+                }
+                var validEntry = Entry(14, 14);
+                var invalidX = Entry(15, 14);
+                var invalidY = Entry(14, 15);
+                var valid = coinsType.GetMethod("ValidEntry", BindingFlags.NonPublic | BindingFlags.Static);
+                Assert.That(valid.Invoke(null, new[] { validEntry, (object)15, 15 }), Is.EqualTo(true));
+                var snapshot = coinsType.GetMethod("ApplyReplicaSnapshot");
+                Assert.That(snapshot.Invoke(coins, new object[] { Array.CreateInstance(entryType, 0) }), Is.EqualTo(true));
+                foreach (var entry in new[] { invalidX, invalidY })
+                {
+                    var entries = Array.CreateInstance(entryType, 1);
+                    entries.SetValue(entry, 0);
+                    Assert.That(snapshot.Invoke(coins, new object[] { entries }), Is.EqualTo(false));
+                    Assert.That(coinsType.GetMethod("ApplyReplicaChange").Invoke(coins, new[] { (object)(byte)0, entry }), Is.EqualTo(false));
+                }
+
+                var status = Activator.CreateInstance(statusType);
+                statusType.GetField("elapsed").SetValue(status, 3.5d);
+                statusType.GetField("nextEvent").SetValue(status, 0);
+                statusType.GetField("warningMine").SetValue(status, 0);
+                statusType.GetField("warningX").SetValue(status, new ushort[] { 15 });
+                statusType.GetField("warningY").SetValue(status, new ushort[] { 14 });
+                Assert.That(coinsType.GetMethod("ApplyReplicaSchedule").Invoke(coins, new[] { status }), Is.EqualTo(false));
+                statusType.GetField("warningX").SetValue(status, new ushort[] { 14 });
+                statusType.GetField("warningY").SetValue(status, new ushort[] { 15 });
+                Assert.That(coinsType.GetMethod("ApplyReplicaSchedule").Invoke(coins, new[] { status }), Is.EqualTo(false));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        [Test]
         public void PendingMatchRules_CanBeConfiguredBeforeStartButNotAfter()
         {
             var session = TestMatchArchitecture.Interface.GetModel<MatchSessionModel>();

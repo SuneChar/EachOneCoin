@@ -140,6 +140,17 @@ public class ArenaMapValidationTests
     }
 
     [Test]
+    public void NetworkCompatibility_RejectsMapsLargerThanExistingProtocolBudget()
+    {
+        var compatibility = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("IsFixedProtocolCompatible");
+        serialized.FindProperty("width").intValue = 22;
+        serialized.FindProperty("cells").arraySize = 22 * 21;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Assert.That(IsValid(out var error), Is.True, error);
+        Assert.That(compatibility.Invoke(null, new object[] { map }), Is.False);
+    }
+
+    [Test]
     public void NetworkCatalog_RequiresUniqueKnownIdAndMatchingFingerprint()
     {
         var catalogType = Type.GetType("EachOneCoin.Gameplay.ArenaMapCatalog, Assembly-CSharp", true);

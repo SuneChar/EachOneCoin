@@ -10,9 +10,9 @@ namespace EachOneCoin.Gameplay
     {
         public static bool IsFixedProtocolCompatible(ArenaMapDefinition map)
         {
-            if (!ArenaMapValidator.TryValidate(map, out _) || map.Width != ArenaGridView.Size || map.Height != ArenaGridView.Size) return false;
-            // Fixed-size multiplayer currently supports the flat-height terrain used by
-            // the shipped maps. Elevated cells, ramps and slow terrain remain restricted.
+            if (!ArenaMapValidator.TryValidate(map, out _) || map.Width > ArenaGridView.Size || map.Height > ArenaGridView.Size) return false;
+            // The existing protocol budget permits flat maps up to the original 21x21 size.
+            // Elevated cells, ramps and slow terrain remain restricted.
             foreach (var cell in map.Cells)
                 if (cell.height != 0 || (cell.terrain != ArenaTerrain.Ground && cell.terrain != ArenaTerrain.Wall &&
                     cell.terrain != ArenaTerrain.Hole && cell.terrain != ArenaTerrain.Step)) return false;
