@@ -4,6 +4,7 @@ using EachOneCoin.Gameplay.Boot;
 using QFramework;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace EachOneCoin.Gameplay.Codex
@@ -55,6 +56,7 @@ namespace EachOneCoin.Gameplay.Codex
         private CodexCategory activeCategory = CodexCategory.Achievements;
         private bool listenersBound;
         private ProgressionModel observedProgression;
+        private string selectedEntryId;
 
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
@@ -146,6 +148,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         public void SelectCategory(CodexCategory category)
         {
+            if (activeCategory != category) selectedEntryId = null;
             activeCategory = category;
             RefreshTabs();
             RebuildCards();
@@ -186,9 +189,24 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void RebuildCards()
         {
+            string focusedEntryId = null;
+            var eventSystem = EventSystem.current;
+            var focused = eventSystem != null ? eventSystem.currentSelectedGameObject : null;
+            if (focused != null)
+            {
+                for (int i = 0; i < spawnedCards.Count && i < currentEntries.Count; i++)
+                {
+                    var card = spawnedCards[i];
+                    if (card != null && focused.transform.IsChildOf(card.transform))
+                    {
+                        focusedEntryId = currentEntries[i].Id;
+                        break;
+                    }
+                }
+            }
             ClearCards();
             currentEntries.Clear();
-            if (contentRoot == null || cardPrefab == null) return;
+            if (contentRoot == null || cardPrefab == null) { ClearDetail(); return; }
 
             var model = GameArchitecture.Interface.GetModel<ProgressionModel>();
             Color cobalt = theme != null ? theme.factionBlue : new Color(0.110f, 0.369f, 0.890f, 1f);
@@ -209,17 +227,30 @@ namespace EachOneCoin.Gameplay.Codex
                     break;
             }
 
+            int selectedIndex = -1;
+            GameObject restoredFocus = null;
             for (int i = 0; i < currentEntries.Count; i++)
             {
                 var entry = currentEntries[i];
                 var card = SpawnCard();
                 card.Bind(entry.Id, entry.Title, entry.Subtitle, entry.Description, entry.Badge, entry.Accent, entry.Icon, entry.Unlocked, HandleCardSelected);
+                if (entry.Id == selectedEntryId) selectedIndex = i;
+                if (!string.IsNullOrEmpty(focusedEntryId) && entry.Id == focusedEntryId) restoredFocus = card.gameObject;
             }
 
             if (currentEntries.Count > 0)
             {
-                ShowDetail(currentEntries[0]);
+                if (selectedIndex < 0) selectedIndex = 0;
+                selectedEntryId = currentEntries[selectedIndex].Id;
+                ShowDetail(currentEntries[selectedIndex]);
             }
+            else
+            {
+                selectedEntryId = null;
+                ClearDetail();
+            }
+            if (panel != null && panel.activeInHierarchy) GamepadNavigation.Configure(panel);
+            if (restoredFocus != null && eventSystem != null) eventSystem.SetSelectedGameObject(restoredFocus);
         }
 
         private void BuildAchievementEntries(ProgressionModel model, Color accent)
@@ -359,6 +390,16 @@ namespace EachOneCoin.Gameplay.Codex
             if (detailImage != null) { detailImage.sprite = entry.Icon; detailImage.enabled = entry.Icon != null; }
         }
 
+        private void ClearDetail()
+        {
+            if (detailTagText != null) detailTagText.text = string.Empty;
+            if (detailTitleText != null) detailTitleText.text = string.Empty;
+            if (detailDescText != null) detailDescText.text = string.Empty;
+            if (detailStatsText != null) detailStatsText.text = string.Empty;
+            if (detailLoreText != null) detailLoreText.text = string.Empty;
+            if (detailImage != null) { detailImage.sprite = null; detailImage.enabled = false; }
+        }
+
         private CodexEntryCardView SpawnCard()
         {
             var instance = Instantiate(cardPrefab, contentRoot);
@@ -371,7 +412,11 @@ namespace EachOneCoin.Gameplay.Codex
         {
             for (int i = 0; i < spawnedCards.Count; i++)
             {
-                if (spawnedCards[i] != null) Destroy(spawnedCards[i].gameObject);
+                if (spawnedCards[i] != null)
+                {
+                    spawnedCards[i].gameObject.SetActive(false);
+                    Destroy(spawnedCards[i].gameObject);
+                }
             }
             spawnedCards.Clear();
         }
@@ -383,6 +428,7 @@ namespace EachOneCoin.Gameplay.Codex
             {
                 if (currentEntries[i].Id == entryId)
                 {
+                    selectedEntryId = entryId;
                     ShowDetail(currentEntries[i]);
                     break;
                 }
