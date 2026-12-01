@@ -659,12 +659,10 @@ namespace EachOneCoin.Gameplay
             int observedSlot,
             int observedHealth,
             int observedMaxHealth,
-            ParticipantStatus observedStatus,
-            bool isServer,
+            bool hasCombatState,
             bool clientResuming)
         {
-            bool waitingFirstReplica = !isServer && !networkHealthSynced && observedMaxHealth == 0 && observedStatus == ParticipantStatus.Active;
-            if (waitingFirstReplica)
+            if (!hasCombatState)
             {
                 return;
             }
@@ -680,6 +678,19 @@ namespace EachOneCoin.Gameplay
             {
                 bool animate = !isInitialSync && !slotSwitched && !clientResuming;
                 healthHeartsView.SetHealth(observedHealth, observedMaxHealth, animate);
+            }
+        }
+
+        private static void ResolveNetworkParticipantHealth(
+            bool hasCombatState,
+            int initialMaxHealth,
+            ref int health,
+            ref int maxHealth)
+        {
+            if (!hasCombatState)
+            {
+                health = initialMaxHealth;
+                maxHealth = initialMaxHealth;
             }
         }
 
@@ -733,14 +744,12 @@ namespace EachOneCoin.Gameplay
 
             int observedHealth = state.HealthAt(focusSlot);
             int observedMaxHealth = state.MaxHealthAt(focusSlot);
-            ParticipantStatus observedStatus = state.StatusAt(focusSlot);
-            bool waitingFirstReplica = !Mirror.NetworkServer.active && !networkHealthSynced && observedMaxHealth == 0 && observedStatus == ParticipantStatus.Active;
+            bool hasCombatState = state.HasCombatState;
             SyncObservedNetworkHealth(
                 focusSlot,
                 observedHealth,
                 observedMaxHealth,
-                observedStatus,
-                Mirror.NetworkServer.active,
+                hasCombatState,
                 network.ClientResuming);
 
             if (minimapView != null)
@@ -762,7 +771,7 @@ namespace EachOneCoin.Gameplay
                                       state.CurrentMatchStatus == MatchStatus.Playing &&
                                       localStatus == ParticipantStatus.Active;
                 arcStaminaBarView.SetGameplayVisible(canShowStamina);
-                if (!waitingFirstReplica)
+                if (hasCombatState)
                 {
                     float stamina = state.StaminaAt(slot);
                     float maxStamina = match.StaminaAt(slot).Maximum;
@@ -786,11 +795,7 @@ namespace EachOneCoin.Gameplay
                 ParticipantStatus pStatus = state.StatusAt(i);
                 int pHealth = state.HealthAt(i);
                 int pMaxHealth = state.MaxHealthAt(i);
-                if (!Mirror.NetworkServer.active && !networkHealthSynced && pMaxHealth == 0 && pStatus == ParticipantStatus.Active)
-                {
-                    pHealth = initialMaxHealth;
-                    pMaxHealth = initialMaxHealth;
-                }
+                ResolveNetworkParticipantHealth(hasCombatState, initialMaxHealth, ref pHealth, ref pMaxHealth);
 
                 if (lastParticipating[i] != participating ||
                     lastCoins[i] != pCoins ||

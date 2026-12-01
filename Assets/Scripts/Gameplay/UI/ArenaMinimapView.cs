@@ -125,6 +125,7 @@ namespace EachOneCoin.Gameplay
         private MinimapSizeMode sizeMode = MinimapSizeMode.Expanded;
         private bool initialized;
         private uint lastGridRevision = uint.MaxValue;
+        private uint lastConnectedRevision = uint.MaxValue;
         private bool lastRenderedTerritory;
         private bool lastRenderedObstacles;
         private int lastFocusedSlot = -1;
@@ -360,6 +361,7 @@ namespace EachOneCoin.Gameplay
             if (gridTexture != null) gridTexture.Reinitialize(gridWidth, gridHeight);
             if (mapRect != null) mapRect.sizeDelta = MapDimensions();
             lastGridRevision = uint.MaxValue;
+            lastConnectedRevision = uint.MaxValue;
         }
 
         private Vector2 MapDimensions()
@@ -380,8 +382,13 @@ namespace EachOneCoin.Gameplay
             if (initialized)
             {
                 lastGridRevision = uint.MaxValue;
+                lastConnectedRevision = uint.MaxValue;
+                float currentSize = MapSize;
+                float cellSize = currentSize / Mathf.Max(gridWidth, gridHeight);
+                RebuildDynamicObstacleMarkers(cellSize, CurrentMinScale);
                 PositionStaticMarkers(spawns, mines);
                 RefreshGridTextureIfNeeded(boundGrid);
+                RefreshDynamicObstacles();
                 return;
             }
 
@@ -429,25 +436,7 @@ namespace EachOneCoin.Gameplay
             }
 
             // Layer 2: Dynamic obstacle markers (spikes & patrols)
-            int spikeCount = spikeTraps != null ? spikeTraps.Length : 0;
-            spikeMarkers = new UnityEngine.UI.Image[spikeCount];
-            cachedSpikeNormalized = spikeCount > 0 ? new Vector2[spikeCount] : System.Array.Empty<Vector2>();
-            for (int i = 0; i < spikeCount; i++)
-            {
-                spikeMarkers[i] = CreateMarkerImage("Spike_" + i, crossSprite, Mathf.Max(6f * minScale, cellPx * 0.72f), spikeInactiveColor);
-                if (spikeTraps[i] != null)
-                {
-                    cachedSpikeNormalized[i] = MapWorldToNormalized(spikeTraps[i].transform.position);
-                    SetNormalizedPosition(spikeMarkers[i].rectTransform, cachedSpikeNormalized[i]);
-                }
-            }
-
-            int patrolCount = patrolObstacles != null ? patrolObstacles.Length : 0;
-            patrolMarkers = new UnityEngine.UI.Image[patrolCount];
-            for (int i = 0; i < patrolCount; i++)
-            {
-                patrolMarkers[i] = CreateMarkerImage("Patrol_" + i, solidSprite, Mathf.Max(6f * minScale, cellPx * 0.72f), patrolObstacleColor);
-            }
+            RebuildDynamicObstacleMarkers(cellPx, minScale);
 
             // Layer 3: Fixed gold mines + warning pulse rings
             minePulseRings = new UnityEngine.UI.Image[MaxMines];
@@ -484,8 +473,72 @@ namespace EachOneCoin.Gameplay
 
             initialized = true;
             lastGridRevision = uint.MaxValue;
+            lastConnectedRevision = uint.MaxValue;
             PositionStaticMarkers(spawns, mines);
             RefreshGridTextureIfNeeded(boundGrid);
+            RefreshDynamicObstacles();
+        }
+
+        private void RebuildDynamicObstacleMarkers(float cellPx, float minScale)
+        {
+            DestroyMarkerArray(ref spikeMarkers);
+            DestroyMarkerArray(ref patrolMarkers);
+
+            int insertIndex = -1;
+            if (spawnMarkers != null)
+            {
+                for (int i = 0; i < spawnMarkers.Length; i++)
+                {
+                    if (spawnMarkers[i] != null && spawnMarkers[i].transform.parent == mapRect)
+                    {
+                        int candidate = spawnMarkers[i].transform.GetSiblingIndex() + 1;
+                        if (candidate > insertIndex) insertIndex = candidate;
+                    }
+                }
+            }
+
+            float obstaclePx = Mathf.Max(6f * minScale, cellPx * 0.72f);
+
+            int spikeCount = spikeTraps != null ? spikeTraps.Length : 0;
+            spikeMarkers = new UnityEngine.UI.Image[spikeCount];
+            cachedSpikeNormalized = spikeCount > 0 ? new Vector2[spikeCount] : System.Array.Empty<Vector2>();
+            for (int i = 0; i < spikeCount; i++)
+            {
+                spikeMarkers[i] = CreateMarkerImage("Spike_" + i, crossSprite, obstaclePx, spikeInactiveColor);
+                if (insertIndex >= 0) spikeMarkers[i].rectTransform.SetSiblingIndex(insertIndex++);
+                if (spikeTraps[i] != null)
+                {
+                    cachedSpikeNormalized[i] = MapWorldToNormalized(spikeTraps[i].transform.position);
+                    SetNormalizedPosition(spikeMarkers[i].rectTransform, cachedSpikeNormalized[i]);
+                }
+            }
+
+            int patrolCount = patrolObstacles != null ? patrolObstacles.Length : 0;
+            patrolMarkers = new UnityEngine.UI.Image[patrolCount];
+            for (int i = 0; i < patrolCount; i++)
+            {
+                patrolMarkers[i] = CreateMarkerImage("Patrol_" + i, solidSprite, obstaclePx, patrolObstacleColor);
+                if (insertIndex >= 0) patrolMarkers[i].rectTransform.SetSiblingIndex(insertIndex++);
+                if (patrolObstacles[i] != null)
+                {
+                    SetNormalizedPosition(patrolMarkers[i].rectTransform, MapWorldToNormalized(patrolObstacles[i].transform.position));
+                }
+            }
+        }
+
+        private static void DestroyMarkerArray(ref UnityEngine.UI.Image[] markers)
+        {
+            if (markers == null) return;
+            for (int i = 0; i < markers.Length; i++)
+            {
+                if (markers[i] == null) continue;
+                GameObject go = markers[i].gameObject;
+                go.SetActive(false);
+                go.transform.SetParent(null, false);
+                if (Application.isPlaying) Destroy(go);
+                else DestroyImmediate(go);
+            }
+            markers = null;
         }
 
         private void PositionStaticMarkers(IReadOnlyList<GridPosition> spawns, IReadOnlyList<GridPosition> mines)
@@ -535,37 +588,126 @@ namespace EachOneCoin.Gameplay
             var spikes = new List<TimedSpikeTrap>();
             var patrols = new List<LinearPatrolObstacle>();
             var roots = coordinator.gameObject.scene.GetRootGameObjects();
+            ArenaGridView gridView = coordinator.Grid;
 
             for (int r = 0; r < roots.Length; r++)
             {
-                spikes.AddRange(roots[r].GetComponentsInChildren<TimedSpikeTrap>(true));
-                patrols.AddRange(roots[r].GetComponentsInChildren<LinearPatrolObstacle>(true));
-
-                var walls = roots[r].GetComponentsInChildren<ArenaWall>(true);
-                for (int i = 0; i < walls.Length; i++)
+                var foundSpikes = roots[r].GetComponentsInChildren<TimedSpikeTrap>(false);
+                for (int i = 0; i < foundSpikes.Length; i++)
                 {
-                    GridPosition cell = coordinator.Grid.WorldToCell(walls[i].transform.position);
-                    if (cell.X >= 0 && cell.X < gridWidth && cell.Y >= 0 && cell.Y < gridHeight)
-                        staticObstacleMask[cell.X, cell.Y] = true;
+                    var trap = foundSpikes[i];
+                    if (trap != null && trap.gameObject.activeInHierarchy && trap.enabled)
+                        spikes.Add(trap);
                 }
 
-                var lethalObstacles = roots[r].GetComponentsInChildren<LethalObstacle>(true);
+                var foundPatrols = roots[r].GetComponentsInChildren<LinearPatrolObstacle>(false);
+                for (int i = 0; i < foundPatrols.Length; i++)
+                {
+                    var patrol = foundPatrols[i];
+                    if (patrol != null && patrol.gameObject.activeInHierarchy && patrol.enabled)
+                        patrols.Add(patrol);
+                }
+
+                var walls = roots[r].GetComponentsInChildren<ArenaWall>(false);
+                for (int i = 0; i < walls.Length; i++)
+                {
+                    var wall = walls[i];
+                    if (wall == null || !wall.gameObject.activeInHierarchy || !wall.enabled)
+                        continue;
+                    MarkStaticObstacleCells(wall.transform, gridView);
+                }
+
+                var lethalObstacles = roots[r].GetComponentsInChildren<LethalObstacle>(false);
                 for (int i = 0; i < lethalObstacles.Length; i++)
                 {
                     var lo = lethalObstacles[i];
-                    if (lo == null || lo.GetComponentInParent<TimedSpikeTrap>() != null || lo.GetComponentInParent<LinearPatrolObstacle>() != null)
+                    if (lo == null || !lo.gameObject.activeInHierarchy || !lo.enabled ||
+                        lo.GetComponentInParent<TimedSpikeTrap>() != null ||
+                        lo.GetComponentInParent<LinearPatrolObstacle>() != null)
                         continue;
-                    if (coordinator.Grid != null)
-                    {
-                        GridPosition cell = coordinator.Grid.WorldToCell(lo.transform.position);
-                        if (cell.X >= 0 && cell.X < gridWidth && cell.Y >= 0 && cell.Y < gridHeight)
-                            staticObstacleMask[cell.X, cell.Y] = true;
-                    }
+                    MarkStaticObstacleCells(lo.transform, gridView);
                 }
             }
 
             spikeTraps = spikes.ToArray();
             patrolObstacles = patrols.ToArray();
+        }
+
+        private void MarkStaticObstacleCells(Transform target, ArenaGridView gridView)
+        {
+            if (target == null) return;
+            var colliders = target.GetComponentsInChildren<Collider>(false);
+            bool markedFromCollider = false;
+            for (int i = 0; i < colliders.Length; i++)
+            {
+                Collider col = colliders[i];
+                if (col == null || !col.enabled || col.isTrigger || !col.gameObject.activeInHierarchy)
+                    continue;
+
+                Bounds bounds = ComputeColliderWorldBounds(col);
+                float insetX = Mathf.Min(0.02f, bounds.extents.x * 0.5f);
+                float insetZ = Mathf.Min(0.02f, bounds.extents.z * 0.5f);
+                Vector3 minPoint = new Vector3(bounds.min.x + insetX, bounds.center.y, bounds.min.z + insetZ);
+                Vector3 maxPoint = new Vector3(bounds.max.x - insetX, bounds.center.y, bounds.max.z - insetZ);
+
+                GridPosition minCell = WorldToCellUnclamped(minPoint, gridView);
+                GridPosition maxCell = WorldToCellUnclamped(maxPoint, gridView);
+
+                int startX = Mathf.Max(0, Mathf.Min(minCell.X, maxCell.X));
+                int endX = Mathf.Min(gridWidth - 1, Mathf.Max(minCell.X, maxCell.X));
+                int startY = Mathf.Max(0, Mathf.Min(minCell.Y, maxCell.Y));
+                int endY = Mathf.Min(gridHeight - 1, Mathf.Max(minCell.Y, maxCell.Y));
+
+                for (int x = startX; x <= endX; x++)
+                {
+                    for (int y = startY; y <= endY; y++)
+                    {
+                        staticObstacleMask[x, y] = true;
+                    }
+                }
+
+                markedFromCollider = true;
+            }
+
+            if (!markedFromCollider)
+            {
+                GridPosition cell = WorldToCellUnclamped(target.position, gridView);
+                if (cell.X >= 0 && cell.X < gridWidth && cell.Y >= 0 && cell.Y < gridHeight)
+                    staticObstacleMask[cell.X, cell.Y] = true;
+            }
+        }
+
+        private GridPosition WorldToCellUnclamped(Vector3 world, ArenaGridView gridView)
+        {
+            if (gridView != null) return gridView.WorldToCellUnclamped(world);
+            return new GridPosition(Mathf.FloorToInt(world.x + gridWidth * 0.5f), Mathf.FloorToInt(world.z + gridHeight * 0.5f));
+        }
+
+        private static Bounds ComputeColliderWorldBounds(Collider col)
+        {
+            var box = col as BoxCollider;
+            if (box == null) return col.bounds;
+
+            Transform t = box.transform;
+            Vector3 c = box.center;
+            Vector3 e = box.size * 0.5f;
+            Vector3 min = new Vector3(float.PositiveInfinity, float.PositiveInfinity, float.PositiveInfinity);
+            Vector3 max = new Vector3(float.NegativeInfinity, float.NegativeInfinity, float.NegativeInfinity);
+
+            for (int sx = -1; sx <= 1; sx += 2)
+            {
+                for (int sy = -1; sy <= 1; sy += 2)
+                {
+                    for (int sz = -1; sz <= 1; sz += 2)
+                    {
+                        Vector3 corner = t.TransformPoint(new Vector3(c.x + sx * e.x, c.y + sy * e.y, c.z + sz * e.z));
+                        min = Vector3.Min(min, corner);
+                        max = Vector3.Max(max, corner);
+                    }
+                }
+            }
+
+            return new Bounds((min + max) * 0.5f, max - min);
         }
 
         private void RefreshGridTextureIfNeeded(GridModel grid)
@@ -578,10 +720,11 @@ namespace EachOneCoin.Gameplay
                 return;
             }
 
-            if (grid.Revision != lastGridRevision && showTerritory)
+            if (showTerritory && grid.Revision != lastConnectedRevision)
             {
                 for (int p = 0; p < MaxPlayers; p++)
                     grid.CopyConnectedTo(p, connectedBuffers[p]);
+                lastConnectedRevision = grid.Revision;
             }
 
             Color32 bg32 = backgroundColor;

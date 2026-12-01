@@ -28,7 +28,7 @@ namespace EachOneCoin.Gameplay.Boot
         private static readonly Color DashRest = new Color(0.122f, 0.133f, 0.157f, 0.34f);
         private static readonly Color Vermilion = new Color(0.878f, 0.196f, 0.275f, 1f);
 
-        private BootMenuNavigator navigator;
+        private IBootHoverSink hoverSink;
         private BootAnchorFollower anchorFollower;
         private bool hovered;
         private bool pressed;
@@ -36,6 +36,11 @@ namespace EachOneCoin.Gameplay.Boot
         private Vector2 baseTextPos;
         private Vector2 baseAnimPos;
         private bool baseCaptured;
+
+        public void ConfigureHoverSink(IBootHoverSink sink)
+        {
+            hoverSink = sink;
+        }
 
         private void Awake()
         {
@@ -54,9 +59,9 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void OnDisable()
         {
-            if (hovered && navigator != null)
+            if (hovered && hoverSink != null)
             {
-                navigator.SetHoverAction(BootHoverAction.None);
+                hoverSink.SetHoverAction(BootHoverAction.None);
             }
             hovered = false;
             pressed = false;
@@ -85,20 +90,19 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (hovered == value) return;
             hovered = value;
-            if (navigator == null) navigator = GetComponentInParent<BootMenuNavigator>();
-            if (navigator == null) navigator = FindObjectOfType<BootMenuNavigator>();
-            if (navigator != null)
+            if (hoverSink == null) hoverSink = GetComponentInParent<IBootHoverSink>();
+            if (hoverSink != null)
             {
                 BootHoverAction action = hovered ? ResolveHoverAction() : BootHoverAction.None;
-                navigator.SetHoverAction(action);
+                hoverSink.SetHoverAction(action);
             }
         }
 
         private BootHoverAction ResolveHoverAction()
         {
-            if (isStartButton && navigator != null)
+            if (isStartButton && hoverSink != null)
             {
-                return navigator.CurrentPlayMode == BootPlayMode.Lan ? BootHoverAction.StartLan : BootHoverAction.StartSolo;
+                return hoverSink.CurrentPlayMode == BootPlayMode.Lan ? BootHoverAction.StartLan : BootHoverAction.StartSolo;
             }
             return hoverAction;
         }

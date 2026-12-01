@@ -15,12 +15,17 @@ namespace EachOneCoin.Gameplay.Boot
         [SerializeField] private BootScreenFxGraphic screenFx;
 
         private readonly List<RaycastResult> _raycastScratch = new List<RaycastResult>(12);
-        private BootMenu _bootMenu;
+        private IBootUiAudioService _audioService;
         private Vector2 _smoothPointer;
         private Vector2 _bgBasePos;
         private bool _bgBaseCaptured;
         private bool _hasAppliedParallax;
         private bool _mainVisible = true;
+
+        public void ConfigureAudio(IBootUiAudioService audioService)
+        {
+            _audioService = audioService;
+        }
 
         public void SetMainVisible(bool visible)
         {
@@ -36,7 +41,10 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void Awake()
         {
-            _bootMenu = GetComponent<BootMenu>() ?? GetComponentInParent<BootMenu>();
+            if (_audioService == null)
+            {
+                _audioService = GetComponent<IBootUiAudioService>() ?? GetComponentInParent<IBootUiAudioService>();
+            }
             CaptureBgBase();
         }
 
@@ -89,7 +97,7 @@ namespace EachOneCoin.Gameplay.Boot
             if (Input.GetMouseButtonDown(0) && screenFx != null && !IsPointerOverInteractiveUi(Input.mousePosition))
             {
                 screenFx.SpawnEmptyPaperClickBurst(Input.mousePosition);
-                if (_bootMenu != null) _bootMenu.PlayUiSound(BootAudioKeys.PaperPop);
+                _audioService?.PlayUiSound(BootAudioKeys.PaperPop);
             }
         }
 
