@@ -113,7 +113,13 @@ namespace EachOneCoin.Tests
             var world = arena.GetRootGameObjects().Single(r => r.name == "---World---").transform;
             var tiles = world.Find("Arena Models");
             Assert.That(tiles.childCount, Is.EqualTo(441));
-            Assert.That(tiles.Cast<Transform>().Count(t => t.GetComponentInChildren<MeshFilter>().sharedMesh.name == "tile-spawn"), Is.EqualTo(5));
+            var floorMeshes = tiles.Cast<Transform>().Select(t => t.GetComponentInChildren<MeshFilter>().sharedMesh.name).ToArray();
+            Assert.That(floorMeshes.Count(name => name == "PaperArenaMineGround"), Is.EqualTo(5));
+            Assert.That(floorMeshes.Count(name => name == "PaperArenaGround"), Is.EqualTo(436));
+            var boundary = world.Find("Arena Boundary");
+            Assert.That(boundary.GetComponentsInChildren<MeshFilter>().Select(filter => filter.sharedMesh.name),
+                Is.All.EqualTo("PaperArenaFence"));
+            Assert.That(boundary.GetComponentsInChildren<BoxCollider>(), Has.Length.EqualTo(4));
             Assert.That(world.Find("Static Obstacles").childCount, Is.EqualTo(4));
             var moving = world.Find("Moving Obstacles");
             Assert.That(moving.childCount, Is.EqualTo(2));

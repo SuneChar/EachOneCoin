@@ -14,7 +14,7 @@ namespace EachOneCoin.Gameplay
         private Renderer[,] tiles = new Renderer[Size, Size];
         private int[,] displayedState = new int[Size, Size];
         private Mesh overlayMesh;
-        private Material overlayMaterial;
+        private Material fallbackOverlayMaterial;
         private bool[][,] connected = { new bool[Size, Size], new bool[Size, Size], new bool[Size, Size], new bool[Size, Size] };
         private ArenaMapDefinition map;
         public int Width { get; private set; } = Size;
@@ -41,22 +41,16 @@ namespace EachOneCoin.Gameplay
 
         public float SurfaceHeightAt(Vector3 world) => map != null ? ArenaMapTopology.SurfaceHeight(map, world) : 0f;
 
-        public void Initialize()
+        public void Initialize() => Initialize(null);
+
+        internal void Initialize(Material paperOverlayMaterial)
         {
             block = new MaterialPropertyBlock();
-            var shader = Shader.Find("Universal Render Pipeline/Unlit");
-            if (shader == null) shader = Shader.Find("Unlit/Transparent");
-            overlayMaterial = new Material(shader);
-            if (overlayMaterial.HasProperty("_Surface")) overlayMaterial.SetFloat("_Surface", 1f);
-            overlayMaterial.SetOverrideTag("RenderType", "Transparent");
-            overlayMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
-            overlayMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
-            overlayMaterial.SetInt("_ZWrite", 0);
-            overlayMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
-            overlayMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            var overlayMaterial = paperOverlayMaterial != null ? paperOverlayMaterial : CreateFallbackOverlayMaterial();
             overlayMesh = new Mesh { name = "Arena Color Overlay" };
             overlayMesh.vertices = new[] { new Vector3(-0.48f, 0, -0.48f), new Vector3(-0.48f, 0, 0.48f), new Vector3(0.48f, 0, 0.48f), new Vector3(0.48f, 0, -0.48f) };
             overlayMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
+            overlayMesh.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
             overlayMesh.RecalculateNormals();
             foreach (Transform tile in tileRoot)
             {
@@ -79,10 +73,25 @@ namespace EachOneCoin.Gameplay
             }
         }
 
+        private Material CreateFallbackOverlayMaterial()
+        {
+            var shader = Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null) shader = Shader.Find("Unlit/Transparent");
+            fallbackOverlayMaterial = new Material(shader);
+            if (fallbackOverlayMaterial.HasProperty("_Surface")) fallbackOverlayMaterial.SetFloat("_Surface", 1f);
+            fallbackOverlayMaterial.SetOverrideTag("RenderType", "Transparent");
+            fallbackOverlayMaterial.SetInt("_SrcBlend", (int)UnityEngine.Rendering.BlendMode.SrcAlpha);
+            fallbackOverlayMaterial.SetInt("_DstBlend", (int)UnityEngine.Rendering.BlendMode.OneMinusSrcAlpha);
+            fallbackOverlayMaterial.SetInt("_ZWrite", 0);
+            fallbackOverlayMaterial.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
+            fallbackOverlayMaterial.renderQueue = (int)UnityEngine.Rendering.RenderQueue.Transparent;
+            return fallbackOverlayMaterial;
+        }
+
         private void OnDestroy()
         {
             if (overlayMesh != null) Destroy(overlayMesh);
-            if (overlayMaterial != null) Destroy(overlayMaterial);
+            if (fallbackOverlayMaterial != null) Destroy(fallbackOverlayMaterial);
         }
 
         public GridPosition WorldToCellUnclamped(Vector3 world) => new GridPosition(Mathf.FloorToInt(world.x + Width / 2f), Mathf.FloorToInt(world.z + Height / 2f));

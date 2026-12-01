@@ -6,6 +6,7 @@ namespace EachOneCoin.Gameplay
     public sealed class MatchCoordinator : MonoBehaviour
     {
         [SerializeField] private ArenaGridView grid;
+        [SerializeField] private ArenaPaperView paperView;
         [SerializeField] private ArenaMapDefinition mapDefinition;
         [SerializeField] private ArenaMapDefinition tutorialMap;
         [SerializeField] private ArenaCharacter playerTemplate;
@@ -280,7 +281,8 @@ namespace EachOneCoin.Gameplay
                 if (!built) yield break;
             }
             if (mapDefinition != null) grid.ConfigureMap(mapDefinition);
-            grid.Initialize();
+            var paperInk = paperView != null && paperView.isActiveAndEnabled ? paperView.Apply(mapDefinition) : null;
+            grid.Initialize(paperInk);
             Spawns = new GridPosition[4];
             for (int i = 0; i < Spawns.Length; i++)
                 Spawns[i] = mapDefinition != null ? new GridPosition(mapDefinition.Spawns[i].x, mapDefinition.Spawns[i].y) : grid.WorldToCell(spawnPoints[i].position);

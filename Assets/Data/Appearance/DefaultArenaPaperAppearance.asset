@@ -1,0 +1,87 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 8e2009216303ae141a07bc2dc3ee82f1, type: 3}
+  m_Name: DefaultArenaPaperAppearance
+  m_EditorClassIdentifier: 
+  styles:
+  - source: {fileID: -4855243574250553854, guid: 6996196481070b94f9d8ebef423268ad,
+      type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: 2adbfe5cababd1d42821e944281dca63, type: 2}
+    materials:
+    - {fileID: 2100000, guid: e8d0ce39ce44ebc4890deb8e945f7326, type: 2}
+  - source: {fileID: 921141965265942323, guid: dd686c127100844429d85c1fc1fe439d, type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: 2f08ab6a41d1b4c4ab27afd0c13df8b3, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 719dd6128a403054597c0410b43e4ac9, type: 2}
+  - source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    sourceMaterial: {fileID: 2100000, guid: cf6a77deebb0ec24fa97cfc48b50e4cb, type: 2}
+    replacement: {fileID: 0}
+    materials:
+    - {fileID: 2100000, guid: e8f81323af8aa09498404dd90ee5e1ca, type: 2}
+  - source: {fileID: 10202, guid: 0000000000000000e000000000000000, type: 0}
+    sourceMaterial: {fileID: 2100000, guid: ebda791b1ee6ff946b2abe128edcaf74, type: 2}
+    replacement: {fileID: 0}
+    materials:
+    - {fileID: 2100000, guid: 610ab87dbdfbd2847a269970c73ca199, type: 2}
+  - source: {fileID: 2452805846047165633, guid: 66f71901f938f1d41a6ffb248cb250e9,
+      type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: e3ca1f0e18b529a4d98930593725c4a7, type: 2}
+    materials:
+    - {fileID: 2100000, guid: bde247b8ee1e2274fa71d0df37a8918a, type: 2}
+    - {fileID: 2100000, guid: 3fc3e529f461cf54ab6fc4c625ea061f, type: 2}
+    - {fileID: 2100000, guid: a752e74135274c644996fdeba267792c, type: 2}
+  - source: {fileID: -7018330538815869774, guid: b3663b5c26b28164f98822387826ef05,
+      type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: cc11c125faa3625458fa2545cbbfa417, type: 2}
+    materials:
+    - {fileID: 2100000, guid: c85f616ef8dbde242975c074f5eebe76, type: 2}
+    - {fileID: 2100000, guid: 3fc3e529f461cf54ab6fc4c625ea061f, type: 2}
+    - {fileID: 2100000, guid: a752e74135274c644996fdeba267792c, type: 2}
+  - source: {fileID: -2849969548033766649, guid: 2dc3253248d65c7419daaf7fb33522b6,
+      type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: 3512494907a9e034f8f5ed601f4062b0, type: 2}
+    materials:
+    - {fileID: 2100000, guid: c555ace158174984a8c970cdbd482f1e, type: 2}
+    - {fileID: 2100000, guid: 3fc3e529f461cf54ab6fc4c625ea061f, type: 2}
+    - {fileID: 2100000, guid: a752e74135274c644996fdeba267792c, type: 2}
+  - source: {fileID: 499509927964860573, guid: b35d872a496049c44884163be125ba14, type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: c1ef1d92f1f45a8449d44067ea79d689, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 3fc3e529f461cf54ab6fc4c625ea061f, type: 2}
+    - {fileID: 2100000, guid: 1d7079e751aab6f40817553d4d8aae40, type: 2}
+    - {fileID: 2100000, guid: efbc0bc11da9fc744a0dfaca2d11fb64, type: 2}
+    - {fileID: 2100000, guid: a752e74135274c644996fdeba267792c, type: 2}
+  - source: {fileID: -9113646534211321542, guid: b35d872a496049c44884163be125ba14,
+      type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: b0611a213b3079e4e904d5e12c21736b, type: 2}
+    materials:
+    - {fileID: 2100000, guid: 5d5db38cad114864f931706488a283cf, type: 2}
+  movingStyles:
+  - source: {fileID: -2849969548033766649, guid: 2dc3253248d65c7419daaf7fb33522b6,
+      type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: 4fa87f8d6e4267d4dacf881f70cab108, type: 2}
+    materials:
+    - {fileID: 2100000, guid: f07ffd920ff2775428aec43444cba41c, type: 2}
+    - {fileID: 2100000, guid: 3fc3e529f461cf54ab6fc4c625ea061f, type: 2}
+    - {fileID: 2100000, guid: a752e74135274c644996fdeba267792c, type: 2}
+  redFence: {fileID: 2100000, guid: baebe0a95a990a74b980ae55ae12c90b, type: 2}
+  blueFence: {fileID: 2100000, guid: 2b887f06da15df84796479558b83b137, type: 2}
+  tabletopMaterial: {fileID: 2100000, guid: 8bbcfa64bc2348e4cab9e3a17e513bc6, type: 2}
+  territoryInk: {fileID: 2100000, guid: 7498878084c336b438925a639e294393, type: 2}

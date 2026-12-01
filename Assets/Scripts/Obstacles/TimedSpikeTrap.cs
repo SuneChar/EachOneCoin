@@ -92,6 +92,13 @@ public class TimedSpikeTrap : ObstacleBehaviour
 
     public void ConfigureInitialVisibilityBeforeStart(bool value) => initiallyVisible = value;
 
+    internal void RefreshSpikeTint()
+    {
+        tintPropertyId = 0;
+        tintFraction = -1f;
+        SyncSpikeTint(RaiseFraction);
+    }
+
     private void Start()
     {
         isVisible = initiallyVisible;
