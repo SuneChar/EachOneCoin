@@ -50,7 +50,7 @@ namespace EachOneCoin.Gameplay
         private void Update()
         {
             if (reported || match == null) return;
-            if (match.IsReplay)
+            if (match.IsReplay || match.IsTutorial)
             {
                 enabled = false;
                 return;

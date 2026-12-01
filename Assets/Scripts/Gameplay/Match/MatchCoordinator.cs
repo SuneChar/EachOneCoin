@@ -7,6 +7,7 @@ namespace EachOneCoin.Gameplay
     {
         [SerializeField] private ArenaGridView grid;
         [SerializeField] private ArenaMapDefinition mapDefinition;
+        [SerializeField] private ArenaMapDefinition tutorialMap;
         [SerializeField] private ArenaCharacter playerTemplate;
         [SerializeField] private Transform[] spawnPoints;
         [SerializeField] private CoinSpawner coins;
@@ -66,6 +67,8 @@ namespace EachOneCoin.Gameplay
         public float ObstacleKnockbackSeconds => Mathf.Max(0.01f, obstacleKnockbackSeconds);
         public int InitialHealth => Mathf.Max(1, initialHealth);
         public event System.Action<int> ObstacleHit;
+        public event System.Action<int> CellPainted;
+        internal void NotifyCellPainted(int id) => CellPainted?.Invoke(id);
         public event System.Action<int> AttackHit;
         // Raised when a swing connects: attacker slot, target slot and the 0-1 charge of that swing.
         public event System.Action<int, int, float> AttackLanded;
@@ -92,6 +95,7 @@ namespace EachOneCoin.Gameplay
         public bool IsPaused { get; private set; }
         public bool IsNetworkMovementTest { get; private set; }
         public bool IsReplay { get; private set; }
+        public bool IsTutorial { get; private set; }
         public bool NetworkRulesValid { get; private set; } = true;
         public float InitialDurationSeconds { get; private set; } = MatchModel.DefaultDurationSeconds;
         public EachOneCoin.Networking.NetworkMatchController NetworkController { get; private set; }
@@ -216,9 +220,12 @@ namespace EachOneCoin.Gameplay
             Replay.ReplaySelection.Pending = null;
             Replay.ReplaySelection.PendingMap = null;
             IsReplay = replay != null;
+            IsTutorial = !IsReplay && Tutorial.TutorialSession.Pending;
+            Tutorial.TutorialSession.Pending = false;
+            if (IsTutorial && tutorialMap != null) mapDefinition = tutorialMap;
             IsNetworkMovementTest = !IsReplay && network != null && Mirror.NetworkClient.active && network.HasSnapshot;
             Debug.Log($"[LAN] 竞技场初始化：录像={IsReplay}，客户端活动={Mirror.NetworkClient.active}，房间快照={(network != null && network.HasSnapshot)}，联机对局={IsNetworkMovementTest}。");
-            if (!IsReplay && !IsNetworkMovementTest && ArenaMapSelection.Selected != null)
+            if (!IsReplay && !IsTutorial && !IsNetworkMovementTest && ArenaMapSelection.Selected != null)
             {
                 mapDefinition = ArenaMapSelection.Selected;
             }
@@ -385,6 +392,12 @@ namespace EachOneCoin.Gameplay
                 gameObject.AddComponent<Replay.ReplayPlayer>().Initialize(this, replay);
                 RefreshOverheadHealthBarVisibility();
                 SyncOverheadHealthBars(true);
+                yield break;
+            }
+            if (IsTutorial)
+            {
+                Rules.StartMatch();
+                Pause();
                 yield break;
             }
             SinglePlayerCountdownRemaining = StartCountdownSeconds;
@@ -687,10 +700,13 @@ namespace EachOneCoin.Gameplay
                 if (Application.isFocused && Model.Participants[0].Status == ParticipantStatus.Active) UpdateAim();
                 else CancelAim();
             }
-            for (int i = 1; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) npcs.Tick(i, Time.deltaTime);
+            if (!IsTutorial) for (int i = 1; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) npcs.Tick(i, Time.deltaTime);
             for (int i = 0; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) Characters[i].TickAttackKnockback(Time.deltaTime);
-            coins.AdvanceMatch(Time.deltaTime);
-            Rules.AdvanceTime(Time.deltaTime);
+            if (!IsTutorial)
+            {
+                coins.AdvanceMatch(Time.deltaTime);
+                Rules.AdvanceTime(Time.deltaTime);
+            }
             if (Model.Status != MatchStatus.Playing) npcs.CancelAllWindups();
             RefreshStates();
         }

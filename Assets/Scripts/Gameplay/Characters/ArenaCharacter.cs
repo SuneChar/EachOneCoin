@@ -581,6 +581,7 @@ namespace EachOneCoin.Gameplay
             if (match.Rules.TryPaint(Id, cell))
             {
                 match.Grid.Refresh(match.Model.Grid);
+                match.NotifyCellPainted(Id);
                 if (match.IsNetworkMovementTest) match.NetworkController.BroadcastGridChange(cell, Id);
             }
         }

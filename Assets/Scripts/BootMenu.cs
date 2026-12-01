@@ -36,6 +36,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
     [SerializeField] private EachOneCoin.Gameplay.Replay.ReplayBrowser replayBrowser;
     [SerializeField] private SinglePlayerMenuUI singlePlayerMenu;
     [SerializeField] private Button startButton;
+    [SerializeField] private Button tutorialButton;
     private TMP_Text joystickModeLabel;
     [SerializeField] private LanRoomUI lanRoom;
     [SerializeField] private WardrobeUI wardrobe;
@@ -68,6 +69,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
         if (wardrobe == null)
             Debug.LogWarning("[BootMenu] 换装系统组件尚未绑定，请在 Unity 菜单执行资产装配。");
         if (wardrobeButton != null) wardrobeButton.onClick.AddListener(OpenWardrobe);
+        if (tutorialButton != null) tutorialButton.onClick.AddListener(StartTutorial);
         if (wardrobe != null) wardrobe.Initialize(this, lanRoom);
         if (lanRoom != null) lanRoom.Initialize(this);
         if (singlePlayerMenu != null) singlePlayerMenu.Initialize(this, mapCatalog);
@@ -114,10 +116,18 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
         };
     }
 
+    private void Start()
+    {
+        if (EachOneCoin.Gameplay.Tutorial.TutorialSession.ShouldAutoStart) StartTutorial();
+    }
+
+    public void StartTutorial() => EachOneCoin.Gameplay.Tutorial.TutorialSession.Launch();
+
     private void OnDestroy()
     {
         if (inputDevice != null) inputDevice.InputModeChanged -= OnInputModeChanged;
         if (wardrobeButton != null) wardrobeButton.onClick.RemoveListener(OpenWardrobe);
+        if (tutorialButton != null) tutorialButton.onClick.RemoveListener(StartTutorial);
         if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.RemoveListener(OpenKeyboardBindings);
         if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed -= OnKeyboardBindingsClosed;
         if (touchLayoutButton != null) touchLayoutButton.onClick.RemoveListener(OpenTouchLayout);
