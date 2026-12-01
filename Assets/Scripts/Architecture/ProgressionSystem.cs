@@ -3,7 +3,7 @@ using QFramework;
 
 namespace EachOneCoin
 {
-    public sealed class ProgressionSystem : AbstractSystem
+    public sealed class ProgressionSystem : AbstractSystem, IProgressionSink
     {
         private ProgressionModel model;
         private IProgressionStorage storage;
@@ -33,55 +33,30 @@ namespace EachOneCoin
             EvaluateUnlocks(saveIfChanged: true);
         }
 
-        public void RecordMatchOutcome(MatchOutcomeRecord record)
+        public void Apply(ProgressionChangeSet changes)
         {
-            if (record == null) return;
-            // 回放对局不计入任何成就或生涯统计
-            if (record.IsReplay) return;
-
+            if (changes == null) return;
             var data = model.Data;
-            data.AddCounter(AchievementMetric.MatchesPlayed, 1);
-            if (record.Won)
+            bool changed = false;
+            foreach (var change in changes.Changes)
             {
-                data.AddCounter(AchievementMetric.MatchesWon, 1);
-                data.AddCounter(record.IsLan ? AchievementMetric.LanWins : AchievementMetric.SoloWins, 1);
-                if (record.Flawless) data.AddCounter(AchievementMetric.FlawlessWins, 1);
-                if (record.Comeback) data.AddCounter(AchievementMetric.ComebackWins, 1);
+                switch (change.Kind)
+                {
+                    case ProgressionChangeKind.Add:
+                        if (change.Value > 0) { data.AddCounter(change.Metric, change.Value); changed = true; }
+                        break;
+                    case ProgressionChangeKind.Maximum:
+                        if (change.Value > data.GetCounter(change.Metric)) { data.MaxCounter(change.Metric, change.Value); changed = true; }
+                        break;
+                    case ProgressionChangeKind.UniqueMap:
+                        changed |= data.RecordPlayedMap(change.Key);
+                        break;
+                    case ProgressionChangeKind.UniqueCodexEntry:
+                        changed |= data.RecordViewedCodex(change.Key);
+                        break;
+                }
             }
-
-            if (record.CoinsCollected > 0)
-            {
-                data.AddCounter(AchievementMetric.CoinsCollected, record.CoinsCollected);
-                data.MaxCounter(AchievementMetric.MaxCoinsSingleMatch, record.CoinsCollected);
-            }
-            if (record.CoinsStolen > 0) data.AddCounter(AchievementMetric.CoinsStolen, record.CoinsStolen);
-            if (record.DashHits > 0) data.AddCounter(AchievementMetric.DashHits, record.DashHits);
-            if (record.Eliminations > 0) data.AddCounter(AchievementMetric.Eliminations, record.Eliminations);
-            if (record.AchievedFiveCoinsInFiveSeconds) data.AddCounter(AchievementMetric.CoinStreakFiveInFiveSeconds, 1);
-            if (record.SurvivedSeconds > 0) data.AddCounter(AchievementMetric.SurviveSecondsTotal, record.SurvivedSeconds);
-            if (!string.IsNullOrWhiteSpace(record.MapId)) data.RecordPlayedMap(record.MapId);
-
-            EvaluateUnlocks(saveIfChanged: false);
-            PersistAndNotify();
-        }
-
-        public void RecordWardrobeChange()
-        {
-            model.Data.AddCounter(AchievementMetric.WardrobeChanges, 1);
-            EvaluateUnlocks(saveIfChanged: false);
-            PersistAndNotify();
-        }
-
-        public void RecordReplayWatched()
-        {
-            model.Data.AddCounter(AchievementMetric.ReplaysWatched, 1);
-            EvaluateUnlocks(saveIfChanged: false);
-            PersistAndNotify();
-        }
-
-        public void RecordCodexEntryViewed(string entryId)
-        {
-            if (!model.Data.RecordViewedCodex(entryId)) return;
+            if (!changed) return;
             EvaluateUnlocks(saveIfChanged: false);
             PersistAndNotify();
         }

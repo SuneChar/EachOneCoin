@@ -240,7 +240,7 @@ namespace EachOneCoin.Gameplay.Replay
             int index = RowIndex(row);
             if (index < 0 || index >= paths.Length || !ReplayStorage.TryLoad(paths[index], out var data, out _) || !ReplayStorage.TryResolveMap(data, menu.ReplayMaps, out var map, out _)) return;
             var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
-            if (progression != null) progression.RecordReplayWatched();
+            ProjectProgression.RecordReplayWatched(progression);
             ReplaySelection.Pending = data;
             ReplaySelection.PendingMap = map;
             SceneManager.LoadScene("ArenaScene");

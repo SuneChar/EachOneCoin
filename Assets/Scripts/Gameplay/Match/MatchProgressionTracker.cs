@@ -16,9 +16,8 @@ namespace EachOneCoin.Gameplay
         private int dashHits;
         private int eliminations;
         private bool tookDamage;
-        private int peakCoins;
-        private int lastCoins;
-        private bool coinsInitialized;
+        private int coinsCollected;
+        private int localSlot = -1;
         private bool achievedFiveCoinsInFiveSeconds;
         private bool subscribed;
 
@@ -59,42 +58,23 @@ namespace EachOneCoin.Gameplay
 
             var model = match.Model;
             if (model == null) return;
+            var network = match.IsNetworkMovementTest ? match.NetworkController : null;
+            if (match.IsNetworkMovementTest && (network == null || !network.IsRunning || !network.HasMatchState)) return;
+            if (localSlot < 0) localSlot = network != null ? network.LocalPlayerSlot : 0;
+            if (localSlot < 0 || localSlot >= model.Participants.Count) return;
 
-            int localSlot = Mathf.Clamp(match.CurrentViewSlot, 0, model.Participants.Count - 1);
             var local = model.Participants[localSlot];
-            if (local != null)
+            if (network != null)
             {
-                if (!coinsInitialized)
-                {
-                    coinsInitialized = true;
-                    lastCoins = local.Coins;
-                }
-                else if (local.Coins > lastCoins)
-                {
-                    int gained = local.Coins - lastCoins;
-                    float elapsed = Mathf.Max(0f, match.InitialDurationSeconds - model.RemainingTime);
-                    for (int i = 0; i < gained; i++)
-                    {
-                        recentCoinPickupTimes.Enqueue(elapsed);
-                    }
-                    while (recentCoinPickupTimes.Count > 0 && (elapsed - recentCoinPickupTimes.Peek()) > StreakWindowSeconds)
-                    {
-                        recentCoinPickupTimes.Dequeue();
-                    }
-                    if (recentCoinPickupTimes.Count >= StreakTargetCoins)
-                    {
-                        achievedFiveCoinsInFiveSeconds = true;
-                    }
-                }
-                lastCoins = local.Coins;
-
-                if (local.Coins > peakCoins) peakCoins = local.Coins;
-                if (local.Health < local.MaxHealth) tookDamage = true;
+                if (network.HasCombatState && network.HealthAt(localSlot) < network.MaxHealthAt(localSlot)) tookDamage = true;
+                if (network.CurrentMatchStatus == MatchStatus.Finished)
+                    ReportOutcome(network.StatusAt(localSlot), network.RemainingTime, network.AuthoritativeDurationSeconds);
             }
-
-            if (model.Status == MatchStatus.Finished)
+            else if (local != null)
             {
-                ReportOutcome(model, local);
+                if (local.Health < local.MaxHealth) tookDamage = true;
+                if (model.Status == MatchStatus.Finished)
+                    ReportOutcome(local.Status, model.RemainingTime, match.InitialDurationSeconds);
             }
         }
 
@@ -104,6 +84,8 @@ namespace EachOneCoin.Gameplay
             subscribed = true;
             match.AttackLanded += HandleAttackLanded;
             match.KnockoutBegan += HandleKnockoutBegan;
+            match.ObstacleHit += HandleObstacleHit;
+            match.FeedEventRaised += HandleFeedEvent;
         }
 
         private void Unsubscribe()
@@ -112,12 +94,14 @@ namespace EachOneCoin.Gameplay
             subscribed = false;
             match.AttackLanded -= HandleAttackLanded;
             match.KnockoutBegan -= HandleKnockoutBegan;
+            match.ObstacleHit -= HandleObstacleHit;
+            match.FeedEventRaised -= HandleFeedEvent;
         }
 
         private void HandleAttackLanded(int attacker, int target, float charge)
         {
             if (match == null || match.IsReplay) return;
-            if (attacker == match.CurrentViewSlot && target != attacker)
+            if (attacker == ResolveLocalSlot() && target != attacker)
             {
                 dashHits++;
             }
@@ -126,31 +110,54 @@ namespace EachOneCoin.Gameplay
         private void HandleKnockoutBegan(int victim, KnockoutReason reason)
         {
             if (match == null || match.IsReplay) return;
-            if (victim == match.CurrentViewSlot)
+            if (victim == ResolveLocalSlot())
             {
                 tookDamage = true;
             }
-            else if (reason == KnockoutReason.Swing)
-            {
-                eliminations++;
-            }
         }
 
-        private void ReportOutcome(MatchModel model, ParticipantState local)
+        private int ResolveLocalSlot()
+        {
+            if (localSlot >= 0) return localSlot;
+            if (match == null) return -1;
+            if (!match.IsNetworkMovementTest) return 0;
+            return match.NetworkController != null ? match.NetworkController.LocalPlayerSlot : -1;
+        }
+
+        private void HandleObstacleHit(int victim)
+        {
+            if (victim == ResolveLocalSlot()) tookDamage = true;
+        }
+
+        private void HandleFeedEvent(MatchFeedEvent evt)
+        {
+            if (reported || match == null || match.IsReplay) return;
+            int slot = ResolveLocalSlot();
+            if (evt.Type == MatchFeedEventType.PlayerKnockedDown && evt.SecondarySlot == slot && evt.PrimarySlot != slot && slot >= 0)
+                eliminations++;
+            if (evt.Type != MatchFeedEventType.CoinCollected || evt.PrimarySlot != slot || evt.Value <= 0 || slot < 0) return;
+            coinsCollected += evt.Value;
+            float now = Time.time;
+            for (int i = 0; i < evt.Value; i++) recentCoinPickupTimes.Enqueue(now);
+            while (recentCoinPickupTimes.Count > 0 && now - recentCoinPickupTimes.Peek() > StreakWindowSeconds) recentCoinPickupTimes.Dequeue();
+            if (recentCoinPickupTimes.Count >= StreakTargetCoins) achievedFiveCoinsInFiveSeconds = true;
+        }
+
+        private void ReportOutcome(ParticipantStatus status, float remaining, float duration)
         {
             reported = true;
             var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
-            if (progression == null || local == null) return;
+            if (progression == null) return;
 
-            float elapsed = Mathf.Max(0f, match.InitialDurationSeconds - model.RemainingTime);
-            bool won = local.Status == ParticipantStatus.Won;
+            float elapsed = Mathf.Max(0f, duration - remaining);
+            bool won = status == ParticipantStatus.Won;
 
-            progression.RecordMatchOutcome(new MatchOutcomeRecord
+            ProjectProgression.RecordMatch(progression, new MatchOutcomeRecord
             {
                 IsReplay = match.IsReplay,
                 IsLan = match.IsNetworkMovementTest,
                 Won = won,
-                CoinsCollected = Mathf.Max(peakCoins, local.Coins),
+                CoinsCollected = coinsCollected,
                 CoinsStolen = 0,
                 DashHits = dashHits,
                 Eliminations = eliminations,

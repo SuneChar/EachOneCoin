@@ -31,10 +31,10 @@ public sealed class WardrobeUI : MonoBehaviour
         new Color(0.122f, 0.133f, 0.157f, 0.11f)
     };
 
-    private static readonly string[] FallbackIds = { "slot_0", "slot_1", "slot_2", "slot_3", "none" };
-    private static readonly string[] FallbackDisplayNames = { "运动帽围巾", "遮阳帽", "运动耳机", "荣誉绶带", "无配饰" };
-    private static readonly string[] OutfitEnglishTags = { "SPORT CAP & SCARF", "SUN VISOR", "HEADSET", "MEDAL SASH", "CLASSIC" };
-    private static readonly string[] FallbackSlotNames = { "Slot 0", "Slot 1", "Slot 2", "Slot 3", "" };
+    private static readonly string[] FallbackIds = { "slot_0", "slot_1", "slot_2", "slot_3" };
+    private static readonly string[] FallbackDisplayNames = { "运动帽围巾", "遮阳帽", "运动耳机", "荣誉绶带" };
+    private static readonly string[] OutfitEnglishTags = { "SPORT CAP & SCARF", "SUN VISOR", "HEADSET", "MEDAL SASH" };
+    private static readonly string[] FallbackSlotNames = { "Slot 0", "Slot 1", "Slot 2", "Slot 3" };
 
     private static readonly Color PaperWarmWhite = new Color(0.937f, 0.925f, 0.886f, 1f); // #EFECE2
     private static readonly Color CharcoalInk = new Color(0.122f, 0.133f, 0.157f, 1f);    // #1F2228
@@ -513,7 +513,7 @@ public sealed class WardrobeUI : MonoBehaviour
         }
 
         var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
-        if (progression != null) progression.RecordWardrobeChange();
+        ProjectProgression.RecordWardrobeChange(progression);
 
         PlayUiSound(BootAudioKeys.TabSwitch);
         RebuildOutfitBuckets();

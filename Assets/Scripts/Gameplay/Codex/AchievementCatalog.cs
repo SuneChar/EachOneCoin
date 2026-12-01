@@ -33,7 +33,6 @@ namespace EachOneCoin.Gameplay.Codex
                 new AchievementRuleSpec("solo_champion", "独行赢家", "在单人对局中累计获胜 3 场。", AchievementMetric.SoloWins, 3),
                 new AchievementRuleSpec("lan_victor", "局域网霸主", "在联机对局中赢得 1 场胜利。", AchievementMetric.LanWins, 1),
                 new AchievementRuleSpec("coin_hoarder", "金币大亨", "累计收集 50 枚金币。", AchievementMetric.CoinsCollected, 50),
-                new AchievementRuleSpec("coin_thief", "顺手牵币", "累计从对手身上抢夺 10 枚金币。", AchievementMetric.CoinsStolen, 10),
                 new AchievementRuleSpec("flawless_run", "滴水不漏", "完成 1 场无伤胜利。", AchievementMetric.FlawlessWins, 1),
                 new AchievementRuleSpec("wardrobe_stylist", "百变纸偶", "在更衣室更换 3 次装扮。", AchievementMetric.WardrobeChanges, 3),
                 new AchievementRuleSpec("replay_analyst", "复盘达人", "观看 1 次对局回放。", AchievementMetric.ReplaysWatched, 1),

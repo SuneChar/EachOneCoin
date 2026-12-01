@@ -80,7 +80,7 @@ namespace EachOneCoin.Tests.EditMode
         [Test]
         public void RecordMatchOutcome_IgnoresReplayMatches()
         {
-            system.RecordMatchOutcome(new MatchOutcomeRecord
+            ProjectProgression.RecordMatch(system, new MatchOutcomeRecord
             {
                 IsReplay = true,
                 Won = true,
@@ -103,7 +103,7 @@ namespace EachOneCoin.Tests.EditMode
             model.AchievementUnlocked += handler;
             try
             {
-                system.RecordMatchOutcome(new MatchOutcomeRecord
+                ProjectProgression.RecordMatch(system, new MatchOutcomeRecord
                 {
                     IsReplay = false,
                     IsLan = false,
@@ -136,17 +136,75 @@ namespace EachOneCoin.Tests.EditMode
         [Test]
         public void RecordCodexAndReplay_DeduplicatesCodexEntriesAndUnlocks()
         {
-            system.RecordCodexEntryViewed("hazard_spike_trap");
-            system.RecordCodexEntryViewed("hazard_spike_trap");
+            ProjectProgression.RecordCodexEntryViewed(system, "hazard_spike_trap");
+            ProjectProgression.RecordCodexEntryViewed(system, "hazard_spike_trap");
             Assert.AreEqual(1, model.GetMetricValue(AchievementMetric.CodexEntriesViewed));
             Assert.IsFalse(model.IsAchievementUnlocked("codex_read"));
 
-            system.RecordCodexEntryViewed("hazard_moving_obstacle");
+            ProjectProgression.RecordCodexEntryViewed(system, "hazard_moving_obstacle");
             Assert.AreEqual(2, model.GetMetricValue(AchievementMetric.CodexEntriesViewed));
             Assert.IsTrue(model.IsAchievementUnlocked("codex_read"));
 
-            system.RecordReplayWatched();
+            ProjectProgression.RecordReplayWatched(system);
             Assert.IsTrue(model.IsAchievementUnlocked("replay_watch"));
+        }
+
+        [Test]
+        public void Apply_BatchesChangesAndDeduplicatesUniqueEntries()
+        {
+            var changes = new ProgressionChangeSet();
+            changes.Add(AchievementMetric.MatchesPlayed, 1);
+            changes.Maximum(AchievementMetric.MaxCoinsSingleMatch, 7);
+            changes.UniqueMap("arena_default");
+            changes.UniqueCodexEntry("hazard_spike");
+            system.Apply(changes);
+            Assert.AreEqual(1, storage.SaveCount);
+            Assert.AreEqual(7, model.GetMetricValue(AchievementMetric.MaxCoinsSingleMatch));
+            Assert.AreEqual(1, model.GetMetricValue(AchievementMetric.UniqueMapsPlayed));
+            Assert.AreEqual(1, model.GetMetricValue(AchievementMetric.CodexEntriesViewed));
+            var duplicates = new ProgressionChangeSet();
+            duplicates.Maximum(AchievementMetric.MaxCoinsSingleMatch, 5);
+            duplicates.UniqueMap("arena_default");
+            duplicates.UniqueCodexEntry("hazard_spike");
+            system.Apply(duplicates);
+            Assert.AreEqual(1, storage.SaveCount);
+        }
+
+        [Test]
+        public void RecordMatchOutcome_LanWinUsesLanCounterAndSavesOnce()
+        {
+            ProjectProgression.RecordMatch(system, new MatchOutcomeRecord { IsLan = true, Won = true });
+            Assert.AreEqual(1, model.GetMetricValue(AchievementMetric.LanWins));
+            Assert.AreEqual(0, model.GetMetricValue(AchievementMetric.SoloWins));
+            Assert.AreEqual(1, storage.SaveCount);
+        }
+
+        [Test]
+        public void MatchProgressionTracker_CountsOnlyLocalCoinEventsAndDetectsStreak()
+        {
+            var trackerType = Type.GetType("EachOneCoin.Gameplay.MatchProgressionTracker, Assembly-CSharp", true);
+            var coordinatorType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
+            var feedType = Type.GetType("EachOneCoin.Gameplay.MatchFeedEvent, Assembly-CSharp", true);
+            var root = new UnityEngine.GameObject("ProgressionTrackerTest");
+            root.SetActive(false);
+            try
+            {
+                var coordinator = root.AddComponent(coordinatorType);
+                var tracker = root.AddComponent(trackerType);
+                const BindingFlags instance = BindingFlags.NonPublic | BindingFlags.Instance;
+                trackerType.GetField("match", instance).SetValue(tracker, coordinator);
+                var create = feedType.GetMethod("CreateCoinCollected");
+                var handle = trackerType.GetMethod("HandleFeedEvent", instance);
+                handle.Invoke(tracker, new[] { create.Invoke(null, new object[] { 1, 4 }) });
+                Assert.AreEqual(0, trackerType.GetField("coinsCollected", instance).GetValue(tracker));
+                handle.Invoke(tracker, new[] { create.Invoke(null, new object[] { 0, 5 }) });
+                Assert.AreEqual(5, trackerType.GetField("coinsCollected", instance).GetValue(tracker));
+                Assert.IsTrue((bool)trackerType.GetField("achievedFiveCoinsInFiveSeconds", instance).GetValue(tracker));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+            }
         }
 
         [Test]

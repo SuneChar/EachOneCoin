@@ -12,8 +12,8 @@ using UnityEngine.UI;
 
 public sealed class LanRoomUI : MonoBehaviour
 {
-    private static readonly string[] FallbackAppearanceNames = { "运动帽围巾", "遮阳帽", "运动耳机", "荣誉绶带", "无配饰" };
-    private static readonly string[] FallbackAppearanceIds = { "slot_0", "slot_1", "slot_2", "slot_3", "none" };
+    private static readonly string[] FallbackAppearanceNames = { "运动帽围巾", "遮阳帽", "运动耳机", "荣誉绶带" };
+    private static readonly string[] FallbackAppearanceIds = { "slot_0", "slot_1", "slot_2", "slot_3" };
 
     private BootMenu menu;
     private LanNetworkManager network;

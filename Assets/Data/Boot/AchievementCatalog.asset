@@ -50,12 +50,6 @@ MonoBehaviour:
     metric: 4
     target: 50
     hidden: 0
-  - id: coin_thief
-    title: "\u987A\u624B\u7275\u5E01"
-    description: "\u7D2F\u8BA1\u4ECE\u5BF9\u624B\u8EAB\u4E0A\u62A2\u593A 10 \u679A\u91D1\u5E01\u3002"
-    metric: 6
-    target: 10
-    hidden: 0
   - id: flawless_run
     title: "\u6EF4\u6C34\u4E0D\u6F0F"
     description: "\u5B8C\u6210 1 \u573A\u65E0\u4F24\u80DC\u5229\u3002"

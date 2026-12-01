@@ -213,7 +213,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: MEDAL SASH
+  m_text: RESERVED
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: c1d70ee426c50ed48b23b27a787ba1e7, type: 2}
   m_sharedMaterial: {fileID: 2965174575372778524, guid: c1d70ee426c50ed48b23b27a787ba1e7,
@@ -386,7 +386,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u65E0\u914D\u9970"
+  m_text: "\u8FD0\u52A8\u5E3D\u56F4\u5DFE"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3b16b824333ddeb4f8f460e9acfdc55f, type: 2}
   m_sharedMaterial: {fileID: 751030054073087366, guid: 3b16b824333ddeb4f8f460e9acfdc55f,
@@ -1263,7 +1263,7 @@ MonoBehaviour:
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
   m_GameObject: {fileID: 1704383505855525911}
-  m_Enabled: 0
+  m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: fe87c0e1cc204ed48ad3b37840f39efc, type: 3}
   m_Name: 
@@ -2034,7 +2034,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u65E0\u914D\u9970"
+  m_text: "\u8FD0\u52A8\u5E3D\u56F4\u5DFE"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3b16b824333ddeb4f8f460e9acfdc55f, type: 2}
   m_sharedMaterial: {fileID: 751030054073087366, guid: 3b16b824333ddeb4f8f460e9acfdc55f,
@@ -3727,7 +3727,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u8363\u8A89\u7EF6\u5E26"
+  m_text: "\u9884\u7559"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3b16b824333ddeb4f8f460e9acfdc55f, type: 2}
   m_sharedMaterial: {fileID: 751030054073087366, guid: 3b16b824333ddeb4f8f460e9acfdc55f,
@@ -3937,7 +3937,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: SUN VISOR
+  m_text: HEADSET
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: c1d70ee426c50ed48b23b27a787ba1e7, type: 2}
   m_sharedMaterial: {fileID: 2965174575372778524, guid: c1d70ee426c50ed48b23b27a787ba1e7,
@@ -5549,7 +5549,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u8FD0\u52A8\u5E3D\u56F4\u5DFE"
+  m_text: "\u906E\u9633\u5E3D"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3b16b824333ddeb4f8f460e9acfdc55f, type: 2}
   m_sharedMaterial: {fileID: 751030054073087366, guid: 3b16b824333ddeb4f8f460e9acfdc55f,
@@ -5992,7 +5992,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u8FD0\u52A8\u8033\u673A"
+  m_text: "\u8363\u8A89\u7EF6\u5E26"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3b16b824333ddeb4f8f460e9acfdc55f, type: 2}
   m_sharedMaterial: {fileID: 751030054073087366, guid: 3b16b824333ddeb4f8f460e9acfdc55f,
@@ -6519,7 +6519,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u906E\u9633\u5E3D"
+  m_text: "\u8FD0\u52A8\u8033\u673A"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3b16b824333ddeb4f8f460e9acfdc55f, type: 2}
   m_sharedMaterial: {fileID: 751030054073087366, guid: 3b16b824333ddeb4f8f460e9acfdc55f,
@@ -6774,7 +6774,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: SPORT CAP & SCARF
+  m_text: SUN VISOR
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: c1d70ee426c50ed48b23b27a787ba1e7, type: 2}
   m_sharedMaterial: {fileID: 2965174575372778524, guid: c1d70ee426c50ed48b23b27a787ba1e7,
@@ -8089,7 +8089,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: HEADSET
+  m_text: MEDAL SASH
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: c1d70ee426c50ed48b23b27a787ba1e7, type: 2}
   m_sharedMaterial: {fileID: 2965174575372778524, guid: c1d70ee426c50ed48b23b27a787ba1e7,
@@ -8280,7 +8280,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u5DF2\u7A7F\u6234 \xB7 CLASSIC"
+  m_text: "\u5DF2\u7A7F\u6234 \xB7 SPORT CAP & SCARF"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: c1d70ee426c50ed48b23b27a787ba1e7, type: 2}
   m_sharedMaterial: {fileID: 2965174575372778524, guid: c1d70ee426c50ed48b23b27a787ba1e7,
@@ -8867,7 +8867,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &7247498966769664663
 RectTransform:
   m_ObjectHideFlags: 0

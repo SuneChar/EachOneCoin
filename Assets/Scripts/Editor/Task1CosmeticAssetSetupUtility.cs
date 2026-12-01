@@ -102,11 +102,9 @@ namespace EachOneCoin.Editor
                 CharacterAppearanceProfile slot1 = UpsertAppearanceProfile(Slot1Path, "slot_1", "Slot 1", "遮阳帽", sportVisor);
                 CharacterAppearanceProfile slot2 = UpsertAppearanceProfile(Slot2Path, "slot_2", "Slot 2", "运动耳机", headset);
                 CharacterAppearanceProfile slot3 = UpsertAppearanceProfile(Slot3Path, "slot_3", "Slot 3", "荣誉绶带", medalSash);
-                CharacterAppearanceProfile none = UpsertAppearanceProfile(NonePath, "none", string.Empty, "无配饰", null);
-
                 CharacterAppearanceCatalog catalog = UpsertAppearanceCatalog(
                     CatalogPath,
-                    new[] { slot0, slot1, slot2, slot3, none });
+                    new[] { slot0, slot1, slot2, slot3 });
 
                 // 4. WardrobePanel.prefab
                 GameObject wardrobePrefab = UpsertWardrobePanelPrefab(font, sportScarf, sportCap, sportVisor, headset, medalSash);
@@ -124,7 +122,7 @@ namespace EachOneCoin.Editor
 
                 AssetDatabase.SaveAssets();
                 AssetDatabase.Refresh();
-                Debug.Log("[Task1CosmeticAssetSetup] Completed successfully: 5 Appearance SOs, DefaultAppearanceCatalog, WardrobePanel/StartPanel/LanRoomPanel prefabs, BootScene & ArenaScene wired.");
+                Debug.Log("[Task1CosmeticAssetSetup] Completed successfully: 4 Appearance SOs, DefaultAppearanceCatalog, WardrobePanel/StartPanel/LanRoomPanel prefabs, BootScene & ArenaScene wired.");
                 return true;
             }
             finally
@@ -318,7 +316,7 @@ namespace EachOneCoin.Editor
                 EnsureLabel(optionsCol.transform, "OptionsHeader", "选择装扮", font, 28f, new Vector2(0f, 215f), new Vector2(240f, 52f));
                 EnsureStyledButton(optionsCol.transform, "NextButton", ">", font, 28f, new Vector2(170f, 215f), new Vector2(76f, 52f));
 
-                string[] defaultNames = { "运动帽围巾", "遮阳帽", "运动耳机", "荣誉绶带", "无配饰" };
+                string[] defaultNames = { "运动帽围巾", "遮阳帽", "运动耳机", "荣誉绶带", "预留" };
                 Sprite[] defaultIcons = { sportCap, sportVisor, headset, medalSash, null };
                 for (int i = 0; i < 5; i++)
                 {
@@ -331,6 +329,7 @@ namespace EachOneCoin.Editor
                         font,
                         new Vector2(0f, y),
                         new Vector2(416f, 64f));
+                    optionsCol.transform.Find("PresetButton_" + i).gameObject.SetActive(i < 4);
                 }
 
                 // Bottom Back Button

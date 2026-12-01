@@ -356,7 +356,7 @@ namespace EachOneCoin.Gameplay.Codex
             var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
             if (progression != null)
             {
-                progression.RecordCodexEntryViewed(entryId);
+                ProjectProgression.RecordCodexEntryViewed(progression, entryId);
             }
         }
 

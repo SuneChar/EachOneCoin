@@ -234,7 +234,7 @@ namespace EachOneCoin.Editor
                         var tmp = outfitNameTr.GetComponent<TMP_Text>();
                         if (tmp != null)
                         {
-                            tmp.text = "无配饰";
+                            tmp.text = "运动帽围巾";
                             tmp.font = boldFont;
                             tmp.fontSize = 24f;
                             tmp.fontStyle = FontStyles.Normal;
@@ -350,7 +350,7 @@ namespace EachOneCoin.Editor
                     }
                 }
 
-                // 4. 右栏 OptionsColumn（昵称锚点槽 + 选择装扮 + 翻页钮 + 置顶无配饰与 4 套配饰 + 右下页码）
+                // 4. 右栏 OptionsColumn（昵称锚点槽 + 选择装扮 + 翻页钮 + 装扮槽位 + 右下页码）
                 RectTransform playerNameSlotRt = null;
                 RectTransform playerNameStatusSlotRt = null;
                 if (optionsColTr != null)
@@ -417,14 +417,15 @@ namespace EachOneCoin.Editor
                     StyleWardrobeSmallNavButton(optionsColTr.Find("PrevButton"), new Vector2(190f, 152f), "<", boldFont, cardFill, cardOutline, darkCardBg, darkCardBorder, inkLight, out prevBtnBg, out prevBtnBorder, out prevBtnLabel);
                     StyleWardrobeSmallNavButton(optionsColTr.Find("NextButton"), new Vector2(232f, 152f), ">", boldFont, cardFill, cardOutline, darkCardBg, darkCardBorder, inkLight, out nextBtnBg, out nextBtnBorder, out nextBtnLabel);
 
-                    string[] defaultNames = { "无配饰", "运动帽围巾", "遮阳帽", "运动耳机", "荣誉绶带" };
-                    string[] defaultTags = { "CLASSIC", "SPORT CAP & SCARF", "SUN VISOR", "HEADSET", "MEDAL SASH" };
+                    string[] defaultNames = { "运动帽围巾", "遮阳帽", "运动耳机", "荣誉绶带", "预留" };
+                    string[] defaultTags = { "SPORT CAP & SCARF", "SUN VISOR", "HEADSET", "MEDAL SASH", "RESERVED" };
                     Color selectedTagColor = new Color(inkDark.r, inkDark.g, inkDark.b, 0.70f);
 
                     for (int i = 0; i < 5; i++)
                     {
                         Transform pb = optionsColTr.Find("PresetButton_" + i);
                         if (pb == null) continue;
+                        pb.gameObject.SetActive(i < 4);
                         var pbrt = pb as RectTransform;
                         pbrt.anchorMin = new Vector2(0.5f, 0.5f);
                         pbrt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -479,7 +480,7 @@ namespace EachOneCoin.Editor
                             {
                                 iImg.preserveAspect = true;
                                 iImg.raycastTarget = false;
-                                iImg.enabled = i > 0;
+                                iImg.enabled = i < 4;
                             }
                         }
 

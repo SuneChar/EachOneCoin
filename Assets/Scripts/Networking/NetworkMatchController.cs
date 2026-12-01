@@ -74,6 +74,8 @@ namespace EachOneCoin.Networking
         private Vector3 aimDirection = Vector3.forward;
         private float nextCombatState;
         public bool HasCombatState => NetworkServer.active || hasCombatState;
+        public bool HasMatchState => NetworkServer.active || hasMatchState;
+        public int LocalPlayerSlot => network != null ? network.LocalSlot : -1;
         public int HealthAt(int id) => NetworkServer.active ? match.Model.Participants[id].Health : replicaCombat[id].health;
         public int MaxHealthAt(int id) => NetworkServer.active ? match.Model.Participants[id].MaxHealth : replicaCombat[id].maxHealth;
         public float StaminaAt(int id) => NetworkServer.active ? match.StaminaAt(id).Current : replicaCombat[id].stamina;

@@ -91,7 +91,7 @@ namespace EachOneCoin.Editor
             header.rectTransform.anchoredPosition = new Vector2(210f, -48f);
             header.rectTransform.sizeDelta = new Vector2(420f, 52f);
 
-            var summary = BootSetupCommon.CreateTmpChild(stageGo.transform, "SummaryText", "成就进度：0 / 11", regularFont, 15f, new Color(1f, 0.992f, 0.973f, 0.82f), TextAlignmentOptions.MidlineRight);
+            var summary = BootSetupCommon.CreateTmpChild(stageGo.transform, "SummaryText", "成就进度：0 / 10", regularFont, 15f, new Color(1f, 0.992f, 0.973f, 0.82f), TextAlignmentOptions.MidlineRight);
             summary.rectTransform.anchorMin = new Vector2(1f, 1f);
             summary.rectTransform.anchorMax = new Vector2(1f, 1f);
             summary.rectTransform.pivot = new Vector2(1f, 1f);
