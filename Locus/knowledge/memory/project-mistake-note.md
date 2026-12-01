@@ -12,7 +12,7 @@ maintenanceRules: |-
   - Remove outdated issues, non-reproducible issues, and unsupported guesses
 ---
 
-- PlayMode 自动化在本项目无法通过 Locus 内置测试集成执行：Unity Test Framework 为 1.1.33，而 `Packages/com.farlocus.locus` 的测试服务要求 ≥1.4（`LOCUS_HAS_UNITY_TEST_FRAMEWORK` 未定义），且 `UnityEditor.TestRunner` 为 `autoReferenced=false`。EditMode 可用 TestRunnerApi 反射运行；PlayMode 需人工在 Test Runner 运行，代理验证改用 Play Mode 内脚本直接调用被测方法，并注明“脚本实测，非 Test Runner 结果”。
+- 项目已将 Unity Test Framework 从 1.1.33 升级到 1.4.6；Locus 内置测试程序集要求 ≥1.4，已验证两种模式的测试发现及各一项执行。Unity 原生命令行也可在隔离副本运行两种模式并生成 XML，注意独立项目锁、已有失败及 `-nographics` 限制；Play Mode 直接脚本调用不等于 Test Runner 测试。
 - Reflection.Emit 实现 `ICallbacks` 收集测试结果时，`ArrayList.Add` 返回 int，必须补 `Pop` 否则抛 `InvalidProgramException`；`ExecutionSettings` 只有 `ExecutionSettings(Filter[])` 构造，`Activator.CreateInstance(type)` 会失败。
 - 改动 `MatchRulesProtocol.Version` 会让 `NetworkMatchRulesTests` 中原有版本字面量成批失效；测试应读取 `MatchRulesProtocol.Version` 常量，只用 `Version±1` 表示不匹配版本。
 - 纯代码创建（无场景/Prefab 序列化）的 `MatchCoordinator` 的 `mapDefinition` 为 null，`NetworkMatchController.ReceiveAuthoritativeRules` 会直接返回 false；写联机规则测试或验收前需显式赋值地图资源。
