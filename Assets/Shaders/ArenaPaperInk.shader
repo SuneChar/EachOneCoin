@@ -5,6 +5,9 @@ Shader "EachOneCoin/Arena Paper Ink"
         [MainTexture] _BaseMap("Paper fibers", 2D) = "white" {}
         [MainColor] _BaseColor("Ink", Color) = (1, 1, 1, 1)
         _InkStrength("Ink strength", Range(0, 1)) = 0.68
+        [NoScaleOffset] _SpawnStamp("Spawn stamp mask", 2D) = "black" {}
+        _SpawnStampStrength("Spawn stamp strength", Range(0, 1)) = 0.90
+        [HideInInspector] [PerRendererData] _SpawnStampVisible("Spawn stamp visibility", Float) = 0
     }
     SubShader
     {
@@ -22,11 +25,15 @@ Shader "EachOneCoin/Arena Paper Ink"
 
             TEXTURE2D(_BaseMap);
             SAMPLER(sampler_BaseMap);
+            TEXTURE2D(_SpawnStamp);
+            SAMPLER(sampler_SpawnStamp);
 
             CBUFFER_START(UnityPerMaterial)
                 float4 _BaseMap_ST;
                 half4 _BaseColor;
                 half _InkStrength;
+                half _SpawnStampStrength;
+                half _SpawnStampVisible;
             CBUFFER_END
 
             struct Attributes
@@ -58,7 +65,15 @@ Shader "EachOneCoin/Arena Paper Ink"
                 half border = 1.0 - smoothstep(0.053 - antialias, 0.053 + antialias, edge);
                 half grain = SAMPLE_TEXTURE2D(_BaseMap, sampler_BaseMap, TRANSFORM_TEX(input.uv, _BaseMap)).r;
                 half opacity = _BaseColor.a * lerp(_InkStrength, 0.96, border) * coverage;
-                return half4(_BaseColor.rgb * lerp(0.81, 1.0, grain), opacity);
+                half3 ink = _BaseColor.rgb * lerp(0.81, 1.0, grain);
+                UNITY_BRANCH
+                if (_SpawnStampVisible > 0.5)
+                {
+                    half stamp = SAMPLE_TEXTURE2D(_SpawnStamp, sampler_SpawnStamp, input.uv).r * _SpawnStampStrength;
+                    ink *= lerp(1.0, 0.42, stamp);
+                    opacity = lerp(opacity, 0.96 * coverage, stamp);
+                }
+                return half4(ink, opacity);
             }
             ENDHLSL
         }

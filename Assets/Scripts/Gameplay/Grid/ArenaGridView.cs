@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace EachOneCoin.Gameplay
@@ -11,12 +12,15 @@ namespace EachOneCoin.Gameplay
         [SerializeField, Range(0.1f, 1f)] private float tileBrightness = 0.55f;
         [SerializeField, Range(0f, 1f)] private float paintOpacity = 0.55f;
         public const int Size = 21;
+        private static readonly int SpawnStampVisible = Shader.PropertyToID("_SpawnStampVisible");
+        private readonly HashSet<GridPosition> spawnCells = new HashSet<GridPosition>();
         private Renderer[,] tiles = new Renderer[Size, Size];
         private int[,] displayedState = new int[Size, Size];
         private Mesh overlayMesh;
         private Material fallbackOverlayMaterial;
         private bool[][,] connected = { new bool[Size, Size], new bool[Size, Size], new bool[Size, Size], new bool[Size, Size] };
         private ArenaMapDefinition map;
+        private bool drawsSpawnStamp;
         public int Width { get; private set; } = Size;
         public int Height { get; private set; } = Size;
 
@@ -24,6 +28,7 @@ namespace EachOneCoin.Gameplay
         {
             if (width <= 0 || height <= 0) throw new System.ArgumentOutOfRangeException(nameof(width));
             map = null;
+            spawnCells.Clear();
             Width = width; Height = height;
             tiles = new Renderer[width, height];
             displayedState = new int[width, height];
@@ -37,6 +42,9 @@ namespace EachOneCoin.Gameplay
             if (definition == null) throw new System.ArgumentNullException(nameof(definition));
             ConfigureSize(definition.Width, definition.Height);
             map = definition;
+            if (definition.Spawns != null)
+                foreach (var spawn in definition.Spawns)
+                    spawnCells.Add(new GridPosition(spawn.x, spawn.y));
         }
 
         public float SurfaceHeightAt(Vector3 world) => map != null ? ArenaMapTopology.SurfaceHeight(map, world) : 0f;
@@ -46,6 +54,7 @@ namespace EachOneCoin.Gameplay
         internal void Initialize(Material paperOverlayMaterial)
         {
             block = new MaterialPropertyBlock();
+            drawsSpawnStamp = paperOverlayMaterial != null && paperOverlayMaterial.HasProperty(SpawnStampVisible);
             var overlayMaterial = paperOverlayMaterial != null ? paperOverlayMaterial : CreateFallbackOverlayMaterial();
             overlayMesh = new Mesh { name = "Arena Color Overlay" };
             overlayMesh.vertices = new[] { new Vector3(-0.48f, 0, -0.48f), new Vector3(-0.48f, 0, 0.48f), new Vector3(0.48f, 0, 0.48f), new Vector3(0.48f, 0, -0.48f) };
@@ -119,7 +128,8 @@ namespace EachOneCoin.Gameplay
             {
                 var renderer = tiles[x, y];
                 if (renderer == null) continue;
-                int? owner = grid.IsBlocked(new GridPosition(x, y)) ? null : grid.OwnerAt(new GridPosition(x, y));
+                var cell = new GridPosition(x, y);
+                int? owner = grid.IsBlocked(cell) ? null : grid.OwnerAt(cell);
                 int state = owner.HasValue ? owner.Value * 2 + (connected[owner.Value][x, y] ? 1 : 0) : -1;
                 if (state == displayedState[x, y]) continue;
                 displayedState[x, y] = state;
@@ -130,6 +140,8 @@ namespace EachOneCoin.Gameplay
                 block.Clear();
                 block.SetColor("_BaseColor", color);
                 block.SetColor("_Color", color);
+                if (drawsSpawnStamp && spawnCells.Contains(cell))
+                    block.SetFloat(SpawnStampVisible, 1f);
                 renderer.SetPropertyBlock(block);
             }
         }

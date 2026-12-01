@@ -81,6 +81,15 @@ MonoBehaviour:
     - {fileID: 2100000, guid: f07ffd920ff2775428aec43444cba41c, type: 2}
     - {fileID: 2100000, guid: 3fc3e529f461cf54ab6fc4c625ea061f, type: 2}
     - {fileID: 2100000, guid: a752e74135274c644996fdeba267792c, type: 2}
+  - source: {fileID: 499509927964860573, guid: b35d872a496049c44884163be125ba14, type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: c6e469c1f40009340ab11dcc97c3b4fe, type: 2}
+    materials: []
+  - source: {fileID: -9113646534211321542, guid: b35d872a496049c44884163be125ba14,
+      type: 3}
+    sourceMaterial: {fileID: 0}
+    replacement: {fileID: 4300000, guid: c6e469c1f40009340ab11dcc97c3b4fe, type: 2}
+    materials: []
   redFence: {fileID: 2100000, guid: baebe0a95a990a74b980ae55ae12c90b, type: 2}
   blueFence: {fileID: 2100000, guid: 2b887f06da15df84796479558b83b137, type: 2}
   tabletopMaterial: {fileID: 2100000, guid: 8bbcfa64bc2348e4cab9e3a17e513bc6, type: 2}

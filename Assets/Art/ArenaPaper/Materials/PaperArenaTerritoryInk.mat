@@ -27,9 +27,15 @@ Material:
         m_Texture: {fileID: 2800000, guid: f482b5e6f0db354438f0bf55a521e3cc, type: 3}
         m_Scale: {x: 1.12, y: 1.12}
         m_Offset: {x: 0, y: 0}
+    - _SpawnStamp:
+        m_Texture: {fileID: 2800000, guid: 4ad366a3b9dab9a45a7eb9a91b860f4e, type: 3}
+        m_Scale: {x: 1, y: 1}
+        m_Offset: {x: 0, y: 0}
     m_Ints: []
     m_Floats:
     - _InkStrength: 0.68
+    - _SpawnStampStrength: 0.9
+    - _SpawnStampVisible: 0
     m_Colors:
     - _BaseColor: {r: 1, g: 1, b: 1, a: 1}
   m_BuildTextureStacks: []
