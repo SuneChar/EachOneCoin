@@ -14,6 +14,7 @@ namespace EachOneCoin.Tests.EditMode
             public ProgressionSaveData Stored;
             public int SaveCount;
             public int ClearCount;
+            public bool FailClear;
 
             public bool TryLoad(out ProgressionSaveData data)
             {
@@ -34,8 +35,16 @@ namespace EachOneCoin.Tests.EditMode
 
             public void Clear()
             {
-                Stored = null;
+                TryClear(out _);
+            }
+
+            public bool TryClear(out string error)
+            {
                 ClearCount++;
+                error = FailClear ? "模拟存档清理失败" : string.Empty;
+                if (FailClear) return false;
+                Stored = null;
+                return true;
             }
         }
 
@@ -69,6 +78,7 @@ namespace EachOneCoin.Tests.EditMode
         [TearDown]
         public void TearDown()
         {
+            storage.FailClear = false;
             system.ClearAllProgress();
             system.Configure(null, Array.Empty<AchievementRuleSpec>());
             if (!string.IsNullOrEmpty(tempDir) && Directory.Exists(tempDir))
@@ -196,6 +206,72 @@ namespace EachOneCoin.Tests.EditMode
         }
 
         [Test]
+        public void HistoryConfirmation_CancelDoesNotClearProgress()
+        {
+            ProjectProgression.RecordMatch(system, new MatchOutcomeRecord { Won = true });
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<UnityEngine.GameObject>("Assets/Prefabs/UI/Boot/SettingsPanel.prefab");
+            Assert.IsNotNull(prefab);
+            var panel = UnityEngine.Object.Instantiate(prefab);
+            var ownerObject = new UnityEngine.GameObject("HistoryConfirmationOwner");
+            ownerObject.SetActive(false);
+            try
+            {
+                var bootType = Type.GetType("BootMenu, Assembly-CSharp", true);
+                var pageType = Type.GetType("EachOneCoin.Gameplay.Boot.BootMenuPage, Assembly-CSharp", true);
+                var viewType = Type.GetType("EachOneCoin.Gameplay.Boot.PlayerHistorySettingsView, Assembly-CSharp", true);
+                var owner = ownerObject.AddComponent(bootType);
+                var state = bootType.GetField("navState", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(owner);
+                state.GetType().GetMethod("SetPageOpen").Invoke(state, new object[] { Enum.Parse(pageType, "Settings"), true });
+                var view = panel.GetComponent(viewType);
+                Assert.IsNotNull(view);
+                viewType.GetMethod("Initialize").Invoke(view, new[] { owner });
+                viewType.GetMethod("OpenConfirmation").Invoke(view, null);
+                Assert.IsTrue((bool)viewType.GetProperty("IsConfirmOpen").GetValue(view));
+                viewType.GetMethod("CancelConfirmation").Invoke(view, null);
+                Assert.IsFalse((bool)viewType.GetProperty("IsConfirmOpen").GetValue(view));
+                Assert.AreEqual(1, model.GetMetricValue(AchievementMetric.MatchesPlayed));
+                Assert.IsTrue(model.IsAchievementUnlocked("first_match"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(panel);
+                UnityEngine.Object.DestroyImmediate(ownerObject);
+            }
+        }
+
+        [Test]
+        public void ClearAllProgress_FailurePreservesProgressAndSkipsNameClear()
+        {
+            ProjectProgression.RecordMatch(system, new MatchOutcomeRecord { Won = true });
+            storage.FailClear = true;
+            bool nameCleared = false;
+            var type = Type.GetType("EachOneCoin.Gameplay.Boot.PlayerHistorySettingsView, Assembly-CSharp", true);
+            var method = type.GetMethod("TryClearHistory", BindingFlags.Public | BindingFlags.Static);
+            object[] args = { system, (Action)(() => nameCleared = true), null };
+            Assert.IsFalse((bool)method.Invoke(null, args));
+            Assert.IsFalse(nameCleared);
+            Assert.AreEqual(1, model.GetMetricValue(AchievementMetric.MatchesPlayed));
+            Assert.IsTrue(model.IsAchievementUnlocked("first_match"));
+            Assert.IsNotEmpty((string)args[2]);
+            storage.FailClear = false;
+        }
+
+        [Test]
+        public void ClearAllProgress_SuccessResetsProgressAndClearsName()
+        {
+            ProjectProgression.RecordMatch(system, new MatchOutcomeRecord { Won = true });
+            bool nameCleared = false;
+            var type = Type.GetType("EachOneCoin.Gameplay.Boot.PlayerHistorySettingsView, Assembly-CSharp", true);
+            object[] args = { system, (Action)(() => nameCleared = true), null };
+            Assert.IsTrue((bool)type.GetMethod("TryClearHistory").Invoke(null, args));
+            Assert.IsTrue(nameCleared);
+            Assert.AreEqual(0, model.GetMetricValue(AchievementMetric.MatchesPlayed));
+            Assert.IsFalse(model.IsAchievementUnlocked("first_match"));
+            Assert.IsNull(storage.Stored);
+            Assert.IsFalse(model.TryTakeNotification(out _));
+        }
+
+        [Test]
         public void Unlock_RecordTimeOnce_AndLegacyDataHasNoInventedTime()
         {
             var old = new ProgressionSaveData();
@@ -304,6 +380,13 @@ namespace EachOneCoin.Tests.EditMode
             Assert.IsFalse(jsonStorage.TryLoad(out var recovered));
             Assert.IsNull(recovered);
             Assert.IsTrue(File.Exists(filePath + ".corrupt"));
+            jsonStorage.Save(sample);
+            File.WriteAllText(filePath + ".tmp", "stale progress");
+            Assert.IsTrue(jsonStorage.TryClear(out var clearError), clearError);
+            Assert.IsFalse(File.Exists(filePath));
+            Assert.IsFalse(File.Exists(filePath + ".tmp"));
+            Assert.IsFalse(File.Exists(filePath + ".corrupt"));
+            Assert.IsTrue(jsonStorage.TryClear(out clearError), clearError);
 
             var buildFileName = storageType.GetMethod("BuildFileName", BindingFlags.Public | BindingFlags.Static);
             Assert.IsNotNull(buildFileName);

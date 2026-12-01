@@ -63,8 +63,23 @@ namespace EachOneCoin
 
         public void ClearAllProgress()
         {
-            storage?.Clear();
+            TryClearAllProgress(out _);
+        }
+
+        public bool TryClearAllProgress(out string error)
+        {
+            if (storage == null) { error = "成就存档尚未初始化，请返回主菜单后重试。"; return false; }
+            try
+            {
+                if (!storage.TryClear(out error)) return false;
+            }
+            catch (System.Exception)
+            {
+                error = "清除成就存档时发生错误，请重试。";
+                return false;
+            }
             model.ResetAll();
+            return true;
         }
 
         private void EvaluateUnlocks(bool saveIfChanged)

@@ -26,6 +26,11 @@ namespace EachOneCoin.Gameplay.Codex
         private void Update()
         {
             if (model == null || group == null) return;
+            if (currentId != null && !model.IsAchievementUnlocked(currentId))
+            {
+                currentId = null;
+                group.alpha = 0f;
+            }
             if (currentId != null)
             {
                 remaining -= Time.unscaledDeltaTime;
@@ -50,7 +55,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void OnDisable()
         {
-            if (model != null && currentId != null) model.RestoreNotification(currentId);
+            if (model != null && currentId != null && model.IsAchievementUnlocked(currentId)) model.RestoreNotification(currentId);
             currentId = null;
             model = null;
         }

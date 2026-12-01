@@ -92,17 +92,26 @@ namespace EachOneCoin.Gameplay.Codex
 
         public void Clear()
         {
-            if (string.IsNullOrWhiteSpace(filePath)) return;
+            TryClear(out _);
+        }
+
+        public bool TryClear(out string error)
+        {
+            error = string.Empty;
+            if (string.IsNullOrWhiteSpace(filePath)) { error = "存档路径无效"; return false; }
             try
             {
-                if (File.Exists(filePath))
-                {
-                    File.Delete(filePath);
-                }
+                // Stale temporary/corrupt backups can also contain previous player progress.
+                // Delete the primary file last, so a backup failure leaves the active save intact.
+                foreach (string candidate in new[] { filePath + ".tmp", filePath + ".corrupt", filePath })
+                    if (File.Exists(candidate)) File.Delete(candidate);
+                return true;
             }
             catch (Exception ex)
             {
+                error = "无法删除成就进度文件，请检查文件权限后重试。";
                 Debug.LogWarning($"[JsonProgressionStorage] Failed to clear progression file '{filePath}': {ex.Message}");
+                return false;
             }
         }
 

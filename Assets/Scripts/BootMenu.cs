@@ -32,6 +32,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
     private bool initialized;
     private IBootTransitionHost transitionHost;
     private CodexUI codexUi;
+    private PlayerHistorySettingsView historySettingsView;
     [SerializeField] private EachOneCoin.Gameplay.Replay.ReplayBrowser replayBrowser;
     [SerializeField] private SinglePlayerMenuUI singlePlayerMenu;
     [SerializeField] private Button startButton;
@@ -79,6 +80,11 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
         {
             navComponent.BindHost(CreateHostBindings());
             navComponent.InitializeIfNeeded();
+        }
+        if (settingsPanel != null)
+        {
+            historySettingsView = settingsPanel.GetComponent<PlayerHistorySettingsView>();
+            if (historySettingsView != null) historySettingsView.Initialize(this);
         }
         if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.AddListener(OpenKeyboardBindings);
         if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed += OnKeyboardBindingsClosed;
@@ -165,6 +171,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
     }
     private GameObject GetActiveNavigationPanel()
     {
+        if (historySettingsView != null && historySettingsView.IsConfirmOpen) return historySettingsView.ConfirmationPanel;
         if (navState.ActiveSettingsSubModal == BootSettingsSubModal.TouchLayout && touchLayoutPanel != null) return touchLayoutPanel.gameObject;
         if (navState.ActiveSettingsSubModal == BootSettingsSubModal.KeyboardBindings && keyboardBindingsPanel != null) return keyboardBindingsPanel.gameObject;
         switch (navState.CurrentPage)
@@ -191,7 +198,11 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
         if (transitionHost != null && transitionHost.IsTransitionLocked) return;
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton1))
         {
-            if (navState.ActiveSettingsSubModal == BootSettingsSubModal.TouchLayout && touchLayoutPanel != null)
+            if (historySettingsView != null && historySettingsView.IsConfirmOpen)
+            {
+                historySettingsView.CancelConfirmation();
+            }
+            else if (navState.ActiveSettingsSubModal == BootSettingsSubModal.TouchLayout && touchLayoutPanel != null)
             {
                 touchLayoutPanel.Cancel();
             }
@@ -352,6 +363,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
         Refresh();
     }
     private void OnTouchLayoutClosed(bool saved) { navState.CloseSettingsSubModal(BootSettingsSubModal.TouchLayout); Refresh(); }
+    public void RefreshHistoryNavigation() => Refresh();
     public void CloseSettings() { navState.SetPageOpen(BootMenuPage.Settings, false); Refresh(); }
     public void SetVolume(float value)
     {
