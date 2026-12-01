@@ -342,6 +342,7 @@ namespace EachOneCoin.Gameplay
                 participantAppearanceIndices[i] = i;
                 participantAppearances[i] = ResolveAppearanceProfile(i, i);
             }
+            gameObject.AddComponent<HazardOutlineController>().Initialize(this);
             if (appearanceCatalog == null)
             {
                 Debug.LogWarning("MatchCoordinator 尚未绑定 DefaultAppearanceCatalog.asset，已回退至角色预制体默认装扮（可能缺少“无配饰”及头像配饰叠层）。请在 Unity 菜单执行 EachOneCoin/Setup/Apply All 4 Tasks Assets (1+4+2+3) 完成装配。", this);
