@@ -693,7 +693,7 @@ namespace EachOneCoin.Networking
             var selected = ResolveCompatibleMap(room.SelectedMapId) ?? ResolveFirstCompatibleMap();
             if (!ArenaMapFingerprint.IsFixedProtocolCompatible(selected))
             {
-                Status = "所选地图不支持联机（尺寸最多 21×21，且地形受限）";
+                Status = "所选地图不支持联机（尺寸最多 21×21，且障碍物数量受限）";
                 return;
             }
             selectedMapId = selected.MapId;

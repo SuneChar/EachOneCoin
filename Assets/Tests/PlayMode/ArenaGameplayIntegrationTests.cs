@@ -1487,6 +1487,64 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator PredictedMovement_OnSlowTerrainAndRamp_MatchesAuthoritativeMovement()
+        {
+            var mapField = match.GetType().GetField("mapDefinition", Private);
+            var original = (ScriptableObject)mapField.GetValue(match);
+            var custom = UnityEngine.Object.Instantiate(original);
+            try
+            {
+                var cells = (Array)custom.GetType().GetField("cells", Private).GetValue(custom);
+                var cellType = cells.GetType().GetElementType();
+                var terrain = cellType.GetField("terrain");
+                var height = cellType.GetField("height");
+                var direction = cellType.GetField("direction");
+                void SetCell(int x, int y, string kind, int level, int facing)
+                {
+                    int index = x * 21 + y;
+                    object cell = cells.GetValue(index);
+                    terrain.SetValue(cell, Enum.Parse(terrain.FieldType, kind));
+                    height.SetValue(cell, level);
+                    direction.SetValue(cell, facing);
+                    cells.SetValue(cell, index);
+                }
+                SetCell(4, 2, "Slow", 0, 0);
+                SetCell(5, 2, "Ramp", 0, 1);
+                SetCell(6, 2, "Ground", 1, 0);
+                mapField.SetValue(match, custom);
+                Call(grid, "ConfigureMap", custom);
+                var character = Character(0);
+                var controller = character.GetComponent<CharacterController>();
+                float offset = controller.height * 0.5f - controller.center.y + controller.skinWidth;
+                foreach (var cell in new[] { new GridPosition(4, 2), new GridPosition(5, 2), new GridPosition(6, 2) })
+                {
+                    Vector3 start = CellToWorld(cell) + Vector3.up * offset;
+                    Call(character, "RestoreNetworkMovement", start, Vector3.zero);
+                    Physics.SyncTransforms();
+                    if (cell.X == 4)
+                        Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo((float)custom.GetType().GetProperty("SlowMultiplier").GetValue(custom)).Within(0.001f));
+                    Call(character, "PredictNetworkMovement", Vector3.right * 2f, 0.05f, true);
+                    Vector3 predicted = character.transform.position;
+                    Vector3 velocity = (Vector3)Get(character, "MovementVelocity");
+                    Assert.That(predicted.x, Is.GreaterThan(start.x), $"No movement on cell {cell.X}.");
+                    if (cell.X == 5) Assert.That(predicted.y, Is.GreaterThan(start.y), "Ramp movement must climb.");
+                    Call(character, "RestoreNetworkMovement", start, Vector3.zero);
+                    Physics.SyncTransforms();
+                    Call(character, "MoveWithVelocity", Vector3.right * 2f, 0.05f);
+                    Assert.That(Vector3.Distance(character.transform.position, predicted), Is.LessThan(0.001f), $"Movement diverged on cell {cell.X}.");
+                    Assert.That(Vector3.Distance((Vector3)Get(character, "MovementVelocity"), velocity), Is.LessThan(0.001f));
+                }
+            }
+            finally
+            {
+                mapField.SetValue(match, original);
+                Call(grid, "ConfigureMap", original);
+                UnityEngine.Object.DestroyImmediate(custom);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Reconcile_ReplaysOnlyInputsAfterAcknowledgement()
         {
             var root = new GameObject("prediction-reconcile-test");

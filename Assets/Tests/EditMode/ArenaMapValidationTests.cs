@@ -250,7 +250,7 @@ public class ArenaMapValidationTests
         object[] args = { shipped, null };
         Assert.That(validate.Invoke(null, args), Is.True, args[1] as string);
         var fingerprints = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true);
-        Assert.That(fingerprints.GetMethod("IsFixedProtocolCompatible").Invoke(null, new object[] { shipped }), Is.False);
+        Assert.That(fingerprints.GetMethod("IsFixedProtocolCompatible").Invoke(null, new object[] { shipped }), Is.True);
 
         var clone = UnityEngine.Object.Instantiate(shipped);
         try
@@ -277,8 +277,9 @@ public class ArenaMapValidationTests
         Assert.That(IsValid(out var error), Is.True, error);
     }
 
+    [TestCase("PaperWorkshopMap", true)]
     [TestCase("TidalHarborMap", true)]
-    [TestCase("OchreQuarryMap", false)]
+    [TestCase("OchreQuarryMap", true)]
     [TestCase("NightPrintworksMap", true)]
     public void ThemedMap_IsInCatalog_WithConnectedSpawnsAndMines(string assetName, bool supportsLan)
     {
@@ -438,21 +439,24 @@ public class ArenaMapValidationTests
     }
 
     [Test]
-    public void NetworkCompatibility_SupportsShippedHolesButRejectsElevatedTerrain()
+    public void NetworkCompatibility_SupportsShippedHolesAndValidElevatedTerrain()
     {
         var compatibility = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("IsFixedProtocolCompatible");
         var shipped = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/ArenaMap2.asset");
         Assert.That(compatibility.Invoke(null, new object[] { shipped }), Is.True);
-        var clone = UnityEngine.Object.Instantiate(shipped);
-        try
-        {
-            var data = new SerializedObject(clone);
-            var cells = data.FindProperty("cells");
-            cells.GetArrayElementAtIndex(0).FindPropertyRelative("height").intValue = 1;
-            data.ApplyModifiedPropertiesWithoutUndo();
-            Assert.That(compatibility.Invoke(null, new object[] { clone }), Is.False);
-        }
-        finally { UnityEngine.Object.DestroyImmediate(clone); }
+        var cells = serialized.FindProperty("cells");
+        var ramp = cells.GetArrayElementAtIndex(11 * 21 + 10);
+        ramp.FindPropertyRelative("terrain").enumValueIndex = 4;
+        ramp.FindPropertyRelative("direction").intValue = 1;
+        cells.GetArrayElementAtIndex(12 * 21 + 10).FindPropertyRelative("height").intValue = 1;
+        cells.GetArrayElementAtIndex(10 * 21 + 10).FindPropertyRelative("terrain").enumValueIndex = 2;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Assert.That(IsValid(out var error), Is.True, error);
+        Assert.That(compatibility.Invoke(null, new object[] { map }), Is.True);
+        ramp.FindPropertyRelative("direction").intValue = 0;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Assert.That(IsValid(out _), Is.False);
+        Assert.That(compatibility.Invoke(null, new object[] { map }), Is.False, "Invalid ramps must still be rejected.");
     }
 
     [Test]

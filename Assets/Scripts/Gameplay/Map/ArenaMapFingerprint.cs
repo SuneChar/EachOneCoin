@@ -11,11 +11,8 @@ namespace EachOneCoin.Gameplay
         public static bool IsFixedProtocolCompatible(ArenaMapDefinition map)
         {
             if (!ArenaMapValidator.TryValidate(map, out _) || map.Width > ArenaGridView.Size || map.Height > ArenaGridView.Size) return false;
-            // The existing protocol budget permits flat maps up to the original 21x21 size.
-            // Elevated cells, ramps and slow terrain remain restricted.
-            foreach (var cell in map.Cells)
-                if (cell.height != 0 || (cell.terrain != ArenaTerrain.Ground && cell.terrain != ArenaTerrain.Wall &&
-                    cell.terrain != ArenaTerrain.Hole && cell.terrain != ArenaTerrain.Step)) return false;
+            // Terrain and height are reconstructed from the fingerprint-verified map on both peers.
+            // Keep the existing grid and obstacle budgets until larger snapshots are supported.
             int patrols = 0, spikes = 0;
             foreach (var item in map.Objects)
             {
