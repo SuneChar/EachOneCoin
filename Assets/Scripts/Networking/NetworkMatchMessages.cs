@@ -13,8 +13,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        // 12: schedules a shared reveal time after every participant is ready.
-        public const ushort Version = 12;
+        // 13: attack hit detection includes an omnidirectional close radius.
+        public const ushort Version = 13;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 

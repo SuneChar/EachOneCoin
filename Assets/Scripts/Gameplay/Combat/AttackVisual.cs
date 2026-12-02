@@ -9,6 +9,8 @@ namespace EachOneCoin.Gameplay
     {
         private const int Segments = 32;
         private const int RadialSegments = 8;
+        private const int ArcPoints = (Segments + 1) * 2;
+        private const int ArcSegments = ArcPoints - 1;
         private const float SwingDuration = 0.22f;
         private static readonly Color AimColdColor = new Color(0.1f, 0.8f, 1f, 0.3f);
         private static readonly Color AimHotColor = new Color(1f, 0.6f, 0.15f, 0.45f);
@@ -30,6 +32,7 @@ namespace EachOneCoin.Gameplay
         private MaterialPropertyBlock block;
         private float configuredRange = -1f;
         private float configuredAngle = -1f;
+        private float configuredCloseRadius = -1f;
         private Transform chargeFill;
         private MeshRenderer chargeFillRenderer;
         private float swingRemaining;
@@ -59,7 +62,7 @@ namespace EachOneCoin.Gameplay
             mesh = CreateMesh("Attack Aim Sector");
             swingMesh = CreateMesh("Attack Swing Sector");
             chargeMesh = CreateMesh("Attack Charge Sector");
-            int vertexCount = 1 + RadialSegments * (Segments + 1);
+            int vertexCount = 1 + RadialSegments * ArcPoints;
             baseVertices = new Vector3[vertexCount];
             aimVertices = new Vector3[vertexCount];
             swingVertices = new Vector3[vertexCount];
@@ -103,20 +106,27 @@ namespace EachOneCoin.Gameplay
 
         private void Configure(float range, float angle)
         {
-            if (Mathf.Approximately(configuredRange, range) && Mathf.Approximately(configuredAngle, angle)) return;
+            float closeRadius = match != null && match.Combat != null ? match.Combat.CloseAttackRadius : 0f;
+            if (Mathf.Approximately(configuredRange, range) && Mathf.Approximately(configuredAngle, angle) && Mathf.Approximately(configuredCloseRadius, closeRadius)) return;
             configuredRange = range;
             configuredAngle = angle;
-            var triangles = new int[Segments * 3 + (RadialSegments - 1) * Segments * 6];
+            configuredCloseRadius = closeRadius;
+            var triangles = new int[ArcSegments * 3 + (RadialSegments - 1) * ArcSegments * 6];
             int triangle = 0;
             for (int ring = 1; ring <= RadialSegments; ring++)
             {
-                float radius = range * ring / RadialSegments;
-                for (int i = 0; i <= Segments; i++)
+                for (int i = 0; i < ArcPoints; i++)
                 {
-                    float radians = Mathf.Lerp(-angle * 0.5f, angle * 0.5f, (float)i / Segments) * Mathf.Deg2Rad;
-                    int index = 1 + (ring - 1) * (Segments + 1) + i;
+                    // Duplicate the sector boundary at both radii so the union has a sharp edge
+                    // without drawing the transparent circle over the transparent sector.
+                    bool sector = i <= Segments;
+                    float degrees = sector ? Mathf.Lerp(-angle * 0.5f, angle * 0.5f, (float)i / Segments) :
+                        Mathf.Lerp(angle * 0.5f, 360f - angle * 0.5f, (float)(i - Segments - 1) / Segments);
+                    float radius = (sector ? Mathf.Max(range, closeRadius) : closeRadius) * ring / RadialSegments;
+                    float radians = degrees * Mathf.Deg2Rad;
+                    int index = 1 + (ring - 1) * ArcPoints + i;
                     baseVertices[index] = new Vector3(Mathf.Sin(radians) * radius, 0f, Mathf.Cos(radians) * radius);
-                    if (i == Segments) continue;
+                    if (i == ArcSegments) continue;
                     if (ring == 1)
                     {
                         triangles[triangle++] = 0;
@@ -125,7 +135,7 @@ namespace EachOneCoin.Gameplay
                     }
                     else
                     {
-                        int inner = index - (Segments + 1);
+                        int inner = index - ArcPoints;
                         triangles[triangle++] = inner;
                         triangles[triangle++] = index;
                         triangles[triangle++] = index + 1;

@@ -496,7 +496,7 @@ namespace EachOneCoin.Gameplay
                 chargeHeld[id] += dt;
                 windup[id] = Mathf.Max(0.00001f, windup[id] - dt);
                 float charge = CombatController.NormalizeCharge(chargeHeld[id], FullChargeSeconds);
-                bool inSector = CombatController.IsWithinAttack(offset, windupDirection[id], range, match.Combat.AttackAngle);
+                bool inSector = CombatController.IsWithinAttackWithCloseRadius(offset, windupDirection[id], range, match.Combat.AttackAngle, match.Combat.CloseAttackRadius);
                 if (dt > 0f)
                     retreatSpeed[id] = Mathf.Lerp(retreatSpeed[id], (distance - previousTargetDistance[id]) / dt, 1f - Mathf.Exp(-8f * dt));
                 bool escaping = distance > range * 0.7f && retreatSpeed[id] > 0.3f;

@@ -6,6 +6,7 @@ namespace EachOneCoin.Gameplay
     {
         [SerializeField, Min(0.1f)] private float attackCooldown = 0.8f;
         [SerializeField, Min(0.1f)] private float attackRange = 2f;
+        [SerializeField, Min(0f)] private float closeAttackRadius = 0.7f;
         [SerializeField, Range(1f, 360f)] private float attackAngle = 100f;
         [SerializeField, Min(1)] private int damage = 1;
         [SerializeField, Min(0)] private int droppedCoins = 1;
@@ -32,6 +33,7 @@ namespace EachOneCoin.Gameplay
         public float FallProgress(int id) => IsFalling(id) ? Mathf.Clamp01(fallElapsed[id] / Mathf.Max(0.05f, fallAnimationSeconds)) : 0f;
         private MatchCoordinator match;
         public float AttackRange => Mathf.Max(0.1f, attackRange);
+        public float CloseAttackRadius => Mathf.Max(0f, closeAttackRadius);
         public float AttackAngle => Mathf.Clamp(attackAngle, 1f, 360f);
         public float FullChargeSeconds => Mathf.Max(0.1f, fullChargeSeconds);
         public int MinimumKnockbackCells => Mathf.Max(0, minimumKnockbackCells);
@@ -172,11 +174,11 @@ namespace EachOneCoin.Gameplay
                 }
                 Vector3 direction = match.Characters[target].transform.position - origin;
                 direction.y = 0f;
-                if (!IsWithinAttack(direction, aimDirection, AttackRange, AttackAngle))
+                if (!IsWithinAttackWithCloseRadius(direction, aimDirection, AttackRange, AttackAngle, CloseAttackRadius))
                 {
                     if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
                         match.NetworkController.LogServerAttackTarget(attacker, requestSequence, target, origin, aimDirection, match.Characters[target].transform.position,
-                            direction.sqrMagnitude > AttackRange * AttackRange + 0.000001f ? "out_of_range" : "outside_angle");
+                            direction.sqrMagnitude > Mathf.Max(AttackRange, CloseAttackRadius) * Mathf.Max(AttackRange, CloseAttackRadius) + 0.000001f ? "out_of_range" : "outside_angle");
                     continue;
                 }
                 if (direction.sqrMagnitude < 0.000001f) direction = aimDirection;
@@ -231,6 +233,15 @@ namespace EachOneCoin.Gameplay
             match.Characters[target].SetActiveState(false);
             match.Npcs.ResetPath(target);
             match.BeginKnockoutView(target, reason);
+        }
+
+        public static bool IsWithinAttackWithCloseRadius(Vector3 offset, Vector3 direction, float range, float angle, float closeRadius)
+        {
+            direction.y = 0f;
+            if (direction.sqrMagnitude < 0.000001f || range < 0f) return false;
+            offset.y = 0f;
+            float radius = Mathf.Max(0f, closeRadius);
+            return (radius > 0f && offset.sqrMagnitude <= radius * radius + 0.000001f) || IsWithinAttack(offset, direction, range, angle);
         }
 
         public static bool IsWithinAttack(Vector3 offset, Vector3 direction, float range, float angle)

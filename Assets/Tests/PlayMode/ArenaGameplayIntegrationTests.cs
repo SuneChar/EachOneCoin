@@ -721,6 +721,9 @@ namespace EachOneCoin.Tests
                 }
                 AssertSector("aim", 0.06f);
                 AssertSector("chargeFill", 0.065f);
+                var aimSector = (Transform)visualType.GetField("aim", Private).GetValue(visual);
+                float minimumZ = aimSector.GetComponent<MeshFilter>().sharedMesh.vertices.Min(v => aimSector.TransformPoint(v).z);
+                Assert.That(minimumZ, Is.EqualTo(0.15f - 0.7f).Within(0.01f), "The aim mesh must show the close radius behind the attacker.");
                 Call(character, "PlayAttack", Vector3.forward, 1.5f, 100f, 0.5f);
                 AssertSector("swing", 0.07f);
             }
@@ -897,6 +900,22 @@ namespace EachOneCoin.Tests
             Assert.That(model.Participants[1].Health, Is.EqualTo(2));
             Assert.That(model.Participants[2].Health, Is.EqualTo(2));
             Assert.That(model.Participants[3].Health, Is.EqualTo(3));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Attack_CloseCircleHitsBehindAndDoesNotDoubleHitInSector()
+        {
+            var origin = CellToWorld(new GridPosition(10, 2));
+            Call(Character(0), "Teleport", origin);
+            Call(Character(1), "Teleport", origin + Vector3.left * 0.6f);
+            Call(Character(2), "Teleport", origin + Vector3.right * 0.6f);
+            Call(Character(3), "Teleport", origin + Vector3.left * 0.9f);
+            Physics.SyncTransforms();
+            Call(combat, "Attack", 0, Vector3.right);
+            Assert.That(model.Participants[1].Health, Is.EqualTo(2), "Close targets behind the attacker are hit.");
+            Assert.That(model.Participants[2].Health, Is.EqualTo(2), "Overlapping circle and sector hit only once.");
+            Assert.That(model.Participants[3].Health, Is.EqualTo(3), "Targets outside both shapes are not hit.");
             yield return null;
         }
 

@@ -40575,7 +40575,7 @@ MonoBehaviour:
   - {fileID: 1927585860}
   - {fileID: 1927585859}
   enableGamepadMinimapToggle: 1
-  showTouchControlsInEditor: 1
+  showTouchControlsInEditor: 0
   touchControls: {fileID: 1087743266}
   networkStatusBannerRoot: {fileID: 451236159}
   networkStatusBannerText: {fileID: 451236157}
@@ -44301,6 +44301,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   attackCooldown: 0.8
   attackRange: 2
+  closeAttackRadius: 0.7
   attackAngle: 100
   damage: 1
   droppedCoins: 1

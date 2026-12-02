@@ -75,6 +75,21 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void AttackRange_CombinesCloseCircleAndSectorWithoutChangingDirectionValidation()
+        {
+            var within = type.GetMethod("IsWithinAttackWithCloseRadius");
+            bool Hit(Vector3 offset, Vector3 direction) => (bool)within.Invoke(null, new object[] { offset, direction, 2f, 100f, 0.7f });
+            Assert.That(Hit(Vector3.back * 0.7f, Vector3.forward), Is.True);
+            Assert.That(Hit(Vector3.left * 0.69f, Vector3.forward), Is.True);
+            Assert.That(Hit(Vector3.right * 0.69f, Vector3.forward), Is.True);
+            Assert.That(Hit(Vector3.back * 0.71f, Vector3.forward), Is.False);
+            Assert.That(Hit(Vector3.forward * 1.9f, Vector3.forward), Is.True);
+            Assert.That(Hit(Vector3.forward * 2.01f, Vector3.forward), Is.False);
+            Assert.That(Hit(Vector3.back * 0.5f, Vector3.zero), Is.False);
+            Assert.That(Field("closeAttackRadius"), Is.EqualTo(0.7f).Within(0.0001f));
+        }
+
+        [Test]
         public void FullCharge_IsRequiredForDamage()
         {
             var isFull = type.GetMethod("IsFullCharge");

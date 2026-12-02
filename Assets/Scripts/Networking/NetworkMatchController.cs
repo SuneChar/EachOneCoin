@@ -613,7 +613,7 @@ namespace EachOneCoin.Networking
                 var target = match.Characters[i];
                 Vector3 shown = target.transform.position + target.NetworkPresentationOffset;
                 Vector3 relative = shown - origin; relative.y = 0f;
-                bool within = CombatController.IsWithinAttack(relative, direction, match.Combat.AttackRange, match.Combat.AttackAngle);
+                bool within = CombatController.IsWithinAttackWithCloseRadius(relative, direction, match.Combat.AttackRange, match.Combat.AttackAngle, match.Combat.CloseAttackRadius);
                 Debug.Log($"[LAN Attack] side=client phase=target slot={slot} seq={sequence} target={i} active={IsSlotActive(i)} status={StatusAt(i)} targetView={shown.ToString("F3")} distance={relative.magnitude:F3} angle={Vector3.Angle(direction, relative):F1} visibleWithin={within}", this);
             }
         }
