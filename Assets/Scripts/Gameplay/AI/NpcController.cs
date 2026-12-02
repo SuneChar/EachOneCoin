@@ -13,6 +13,11 @@ namespace EachOneCoin.Gameplay
         private readonly float[] windup = new float[4];
         private readonly int[] reactionTarget = { -1, -1, -1, -1 };
         private readonly float[] reactionElapsed = new float[4];
+        private readonly float[] commitRemaining = new float[4];
+        private readonly float[] decisionRecovery = new float[4];
+        private readonly float[] coinFocusRemaining = new float[4];
+        private readonly GridPosition[] coinFocusTarget = new GridPosition[4];
+        private readonly bool[] hasCoinFocus = new bool[4];
         private readonly float[] chaseElapsed = new float[4];
         private readonly float[] chaseCooldown = new float[4];
         private readonly bool[] chasing = new bool[4];
@@ -25,6 +30,8 @@ namespace EachOneCoin.Gameplay
         private readonly float[] chaseRepath = new float[4];
         private readonly float[] guardRepath = new float[4];
         private readonly int[] chaseTarget = { -1, -1, -1, -1 };
+        private readonly int[] observedChaseTarget = { -1, -1, -1, -1 };
+        private readonly float[] chaseObservation = new float[4];
         private readonly bool[] chasePaths = new bool[4];
         private readonly List<GridPosition> coinTargets = new List<GridPosition>();
         private readonly List<GridPosition> warningTargets = new List<GridPosition>();
@@ -107,7 +114,9 @@ namespace EachOneCoin.Gameplay
                 default: return "NPC";
             }
         }
-        private float ReactionSeconds => difficulty == Difficulty.Easy ? 0.3f : 0f;
+        private float ReactionSeconds => difficulty == Difficulty.Easy ? 0.45f : difficulty == Difficulty.Hard ? 0.08f : 0.22f;
+        private float CommitSeconds => difficulty == Difficulty.Easy ? 0.30f : difficulty == Difficulty.Hard ? 0.12f : 0.22f;
+        private float RecoverySeconds => difficulty == Difficulty.Easy ? 0.65f : difficulty == Difficulty.Hard ? 0.15f : 0.4f;
         // Fully charged attacks cannot release before the shared combat charge time.
         private float FullChargeSeconds => match != null && match.Combat != null ? match.Combat.FullChargeSeconds : 1f;
         private float WindupDuration => Mathf.Max(FullChargeSeconds,
@@ -116,7 +125,7 @@ namespace EachOneCoin.Gameplay
         private void ClearReaction(int id) { reactionTarget[id] = -1; reactionElapsed[id] = 0f; }
         private void ResetWaypointTracking(int id) { blockedSeconds[id] = 0f; progressDistance[id] = -1f; alignmentAxis[id] = 0; }
         private void ClearPath(int id) { paths[id].Clear(); pathIndices[id] = 0; retries[id] = 0f; ResetWaypointTracking(id); explorationPaths[id] = false; chasePaths[id] = false; }
-        public void ResetPath(int id) { ClearPath(id); StopChase(id, false); CancelWindup(id); ClearReaction(id); escapeRemaining[id] = 0f; failedPlans[id] = 0; avoidRemaining[id] = 0f; }
+        public void ResetPath(int id) { ClearPath(id); StopChase(id, false); CancelWindup(id); ClearReaction(id); escapeRemaining[id] = 0f; failedPlans[id] = 0; avoidRemaining[id] = 0f; coinFocusRemaining[id] = 0f; hasCoinFocus[id] = false; decisionRecovery[id] = 0f; }
         public bool IsWindingUp(int id) => windup[id] > 0f;
         public Vector3 WindupDirection(int id) => windupDirection[id];
         // Present the same actual held-time ratio that CombatController receives.
@@ -129,6 +138,8 @@ namespace EachOneCoin.Gameplay
             var character = match.Characters[id];
             if (character.IsKnockedBack) { ResetPath(id); ClearReaction(id); return; }
             chaseCooldown[id] = Mathf.Max(0f, chaseCooldown[id] - deltaTime);
+            coinFocusRemaining[id] = Mathf.Max(0f, coinFocusRemaining[id] - Mathf.Max(0f, deltaTime));
+            decisionRecovery[id] = Mathf.Max(0f, decisionRecovery[id] - Mathf.Max(0f, deltaTime));
             avoidRemaining[id] = Mathf.Max(0f, avoidRemaining[id] - Mathf.Max(0f, deltaTime));
             if (escapeRemaining[id] > 0f) { TickAttack(id, deltaTime); TickEscape(id, deltaTime); return; }
             var cell = match.Grid.WorldToCell(character.transform.position);
@@ -165,6 +176,11 @@ namespace EachOneCoin.Gameplay
                     match.Telemetry?.NpcEvent(id, "path_failed"); retries[id] = 0.25f;
                     if (++failedPlans[id] >= 2) BeginEscape(id, character.MovementVelocity);
                     character.MoveWithVelocity(Vector3.zero, deltaTime); return;
+                }
+                if (!returning && !explorationPaths[id] && path.Count > 0 && (!hasCoinFocus[id] || !coinFocusTarget[id].Equals(path[path.Count - 1])))
+                {
+                    coinFocusTarget[id] = path[path.Count - 1]; hasCoinFocus[id] = true;
+                    coinFocusRemaining[id] = personalities[id] == Personality.TreasureHunter ? 1.2f : personalities[id] == Personality.Explorer ? 0.7f : 0.3f;
                 }
                 returningPaths[id] = returning;
                 pathIndices[id] = 0;
@@ -324,6 +340,7 @@ namespace EachOneCoin.Gameplay
             if (windup[id] <= 0f) return;
             windup[id] = 0f;
             windupTarget[id] = -1;
+            commitRemaining[id] = 0f;
             chargeHeld[id] = 0f;
             targetOutsideSeconds[id] = 0f;
             match.Characters[id].SetAttackAim(false, Vector3.zero, 0f, 0f);
@@ -365,7 +382,7 @@ namespace EachOneCoin.Gameplay
         private void StopChase(int id, bool cooldown)
         {
             if (chasePaths[id]) ClearPath(id);
-            chasing[id] = false; chaseTarget[id] = -1; chaseElapsed[id] = 0f; chaseRepath[id] = 0f;
+            chasing[id] = false; chaseTarget[id] = -1; observedChaseTarget[id] = -1; chaseObservation[id] = 0f; chaseElapsed[id] = 0f; chaseRepath[id] = 0f;
             if (cooldown) chaseCooldown[id] = 3f;
         }
 
@@ -375,7 +392,7 @@ namespace EachOneCoin.Gameplay
             float guard = GuardTendency(id);
             float difficultyFactor = difficulty == Difficulty.Easy ? 0.75f : difficulty == Difficulty.Hard ? 1.2f : 1f;
             float radius = (personalities[id] == Personality.Challenger ? 6f : personalities[id] == Personality.Explorer ? 3.5f : 2.5f) * (1f - guard * 0.5f) * difficultyFactor;
-            if (returning || !match.Combat.CanAttack(id))
+            if (returning || !match.Combat.CanAttack(id) || decisionRecovery[id] > 0f)
             {
                 if (chasing[id]) StopChase(id, true);
                 return;
@@ -383,8 +400,12 @@ namespace EachOneCoin.Gameplay
             if (!chasing[id])
             {
                 if (chaseCooldown[id] > 0f) return;
+                if (coinFocusRemaining[id] > 0f && NearestTarget(id, match.Combat.AttackRange * 0.55f) < 0) return;
                 int target = IsWindingUp(id) ? windupTarget[id] : NearestTarget(id, radius);
-                if (!ValidTarget(id, target)) return;
+                if (!ValidTarget(id, target)) { observedChaseTarget[id] = -1; chaseObservation[id] = 0f; return; }
+                if (observedChaseTarget[id] != target) { observedChaseTarget[id] = target; chaseObservation[id] = 0f; }
+                chaseObservation[id] += dt;
+                if (!IsWindingUp(id) && chaseObservation[id] < ReactionSeconds) return;
                 chasing[id] = true; chaseTarget[id] = target; chaseElapsed[id] = 0f; chaseRepath[id] = 0f;
             }
             int tracked = chaseTarget[id];
@@ -443,6 +464,22 @@ namespace EachOneCoin.Gameplay
             float dt = Mathf.Max(0f, deltaTime);
             if (windup[id] > 0f)
             {
+                if (commitRemaining[id] > 0f)
+                {
+                    commitRemaining[id] -= dt;
+                    chargeHeld[id] += dt;
+                    if (commitRemaining[id] > 0f)
+                    {
+                        match.Characters[id].SetAttackAim(true, windupDirection[id], match.Combat.AttackRange, match.Combat.AttackAngle, WindupCharge(id));
+                        return true;
+                    }
+                    Vector3 lockedDirection = windupDirection[id];
+                    float committedCharge = WindupCharge(id);
+                    CancelWindup(id);
+                    match.Combat.TrySwing(id, lockedDirection, committedCharge);
+                    decisionRecovery[id] = RecoverySeconds;
+                    return true;
+                }
                 int target = windupTarget[id];
                 if (!ValidTarget(id, target)) { CancelWindup(id); return false; }
                 Vector3 offset = match.Characters[target].transform.position - match.Characters[id].transform.position;
@@ -469,17 +506,17 @@ namespace EachOneCoin.Gameplay
                 bool readyLight = charge >= 0.15f && charge < 0.999f && (escaping || defensive);
                 if (inSector && (readyFull || readyLight))
                 {
-                    Vector3 direction = windupDirection[id];
-                    CancelWindup(id);
-                    match.Combat.TrySwing(id, direction, charge);
+                    // Commit to this direction; charge continues until the swing is released.
+                    commitRemaining[id] = CommitSeconds;
+                    match.Characters[id].SetAttackAim(true, windupDirection[id], range, match.Combat.AttackAngle, charge);
                     return true;
                 }
                 match.Characters[id].SetAttackAim(true, windupDirection[id], range, match.Combat.AttackAngle, charge);
                 return true;
             }
-            if (!match.Combat.CanAttack(id)) { ClearReaction(id); return false; }
+            if (!match.Combat.CanAttack(id) || decisionRecovery[id] > 0f) { ClearReaction(id); return false; }
             int nearest = NearestTarget(id, match.Combat.AttackRange);
-            if (nearest < 0) { ClearReaction(id); return false; }
+            if (nearest < 0 || (coinFocusRemaining[id] > 0f && NearestTarget(id, match.Combat.AttackRange * 0.55f) < 0)) { ClearReaction(id); return false; }
             if (reactionTarget[id] != nearest) { reactionTarget[id] = nearest; reactionElapsed[id] = 0f; }
             if (reactionElapsed[id] < ReactionSeconds)
             {

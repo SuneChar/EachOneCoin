@@ -1788,6 +1788,8 @@ namespace EachOneCoin.Tests
             int dx = spawn.X < 10 ? 1 : -1;
             var target = new GridPosition(spawn.X + dx * 3, spawn.Y);
             var npc = Character(1);
+            var personalities = (Array)npcs.GetType().GetField("personalities", Private).GetValue(npcs);
+            personalities.SetValue(Enum.Parse(personalities.GetType().GetElementType(), "TreasureHunter"), 1);
             Call(npc, "Teleport", CellToWorld(spawn));
             Call(coins, "Drop", target, 1);
             var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
@@ -1956,18 +1958,18 @@ namespace EachOneCoin.Tests
             difficultyField.SetValue(npcs, Enum.Parse(difficultyField.FieldType, "Easy"));
             Assert.That((bool)tickAttack.Invoke(npcs, new object[] { 1, 0.1f }), Is.False);
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.False);
-            Assert.That((bool)tickAttack.Invoke(npcs, new object[] { 1, 0.21f }), Is.True);
+            Assert.That((bool)tickAttack.Invoke(npcs, new object[] { 1, 0.36f }), Is.True);
             float fullCharge = (float)Get(combat, "FullChargeSeconds");
             Assert.That(windups[1], Is.EqualTo(Mathf.Max(fullCharge, 0.9f)).Within(0.001f));
             Call(npcs, "ResetPath", 1);
 
             difficultyField.SetValue(npcs, Enum.Parse(difficultyField.FieldType, "Normal"));
-            Assert.That((bool)tickAttack.Invoke(npcs, new object[] { 1, 0.01f }), Is.True);
+            Assert.That((bool)tickAttack.Invoke(npcs, new object[] { 1, 0.23f }), Is.True);
             Assert.That(windups[1], Is.EqualTo(Mathf.Max(fullCharge, 0.6f)).Within(0.001f));
             Call(npcs, "ResetPath", 1);
 
             difficultyField.SetValue(npcs, Enum.Parse(difficultyField.FieldType, "Hard"));
-            Assert.That((bool)tickAttack.Invoke(npcs, new object[] { 1, 0.01f }), Is.True);
+            Assert.That((bool)tickAttack.Invoke(npcs, new object[] { 1, 0.09f }), Is.True);
             Assert.That(windups[1], Is.EqualTo(Mathf.Max(fullCharge, 0.42f)).Within(0.001f));
             Assert.That((byte)Call(npcs, "PersonalityCode", 1), Is.EqualTo(personality));
             yield return null;
@@ -1990,7 +1992,7 @@ namespace EachOneCoin.Tests
             Call(Character(0), "Teleport", CellToWorld(new GridPosition(11, 2)));
             Physics.SyncTransforms();
             Assert.That((bool)tick.Invoke(npcs, new object[] { 1, 0.2f }), Is.False, "Reaction time must restart when a target is reacquired.");
-            Assert.That((bool)tick.Invoke(npcs, new object[] { 1, 0.11f }), Is.True);
+            Assert.That((bool)tick.Invoke(npcs, new object[] { 1, 0.26f }), Is.True);
             yield return null;
         }
 
@@ -2003,7 +2005,7 @@ namespace EachOneCoin.Tests
             Call(player, "Teleport", CellToWorld(new GridPosition(11, 2)));
             Physics.SyncTransforms();
             int health = model.Participants[0].Health;
-            Call(npcs, "Tick", 1, 0.1f);
+            Call(npcs, "Tick", 1, 0.23f);
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.True);
             Assert.That(model.Participants[0].Health, Is.EqualTo(health));
             Call(player, "Teleport", CellToWorld(new GridPosition(13, 2)));
@@ -2024,12 +2026,13 @@ namespace EachOneCoin.Tests
             Physics.SyncTransforms();
             var tick = npcs.GetType().GetMethod("TickAttack", Private);
             int health = model.Participants[0].Health;
-            tick.Invoke(npcs, new object[] { 1, 0.01f });
+            tick.Invoke(npcs, new object[] { 1, 0.23f });
             tick.Invoke(npcs, new object[] { 1, 0.2f });
             Assert.That((float)Call(npcs, "WindupCharge", 1), Is.GreaterThan(0f).And.LessThan(1f));
             player.transform.position = npc.transform.position + Vector3.right * 1.7f;
             Physics.SyncTransforms();
             tick.Invoke(npcs, new object[] { 1, 0.05f });
+            tick.Invoke(npcs, new object[] { 1, 0.23f });
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.False);
             Assert.That(model.Participants[0].Health, Is.EqualTo(health));
             Assert.That((bool)Get(player, "IsKnockedBack"), Is.True);
@@ -2044,7 +2047,7 @@ namespace EachOneCoin.Tests
             Call(player, "Teleport", CellToWorld(new GridPosition(11, 2)));
             Physics.SyncTransforms();
             var tick = npcs.GetType().GetMethod("TickAttack", Private);
-            tick.Invoke(npcs, new object[] { 1, 0.01f });
+            tick.Invoke(npcs, new object[] { 1, 0.23f });
             player.transform.position = npc.transform.position + Vector3.forward;
             Physics.SyncTransforms();
             tick.Invoke(npcs, new object[] { 1, 0.25f });
@@ -2079,7 +2082,7 @@ namespace EachOneCoin.Tests
             Call(player, "Teleport", CellToWorld(new GridPosition(10, 3)));
             Physics.SyncTransforms();
             var tick = npcs.GetType().GetMethod("TickAttack", Private);
-            tick.Invoke(npcs, new object[] { 1, 0.01f });
+            tick.Invoke(npcs, new object[] { 1, 0.23f });
             Vector3 start = npc.transform.position;
             for (int i = 0; i < 2; i++) Call(npcs, "Tick", 1, 0.05f);
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.True);
@@ -2096,8 +2099,9 @@ namespace EachOneCoin.Tests
             Physics.SyncTransforms();
             var tick = npcs.GetType().GetMethod("TickAttack", Private);
             int health = model.Participants[0].Health;
-            tick.Invoke(npcs, new object[] { 1, 0.01f });
+            tick.Invoke(npcs, new object[] { 1, 0.23f });
             tick.Invoke(npcs, new object[] { 1, (float)npcs.GetType().GetProperty("WindupDuration", Private).GetValue(npcs) + 0.01f });
+            tick.Invoke(npcs, new object[] { 1, 0.23f });
             Assert.That(model.Participants[0].Health, Is.LessThan(health));
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.False);
             yield return null;
@@ -2114,7 +2118,7 @@ namespace EachOneCoin.Tests
             var personalities = (Array)type.GetField("personalities", Private).GetValue(npcs);
             personalities.SetValue(Enum.Parse(personalities.GetType().GetElementType(), "Challenger"), 1);
             var update = type.GetMethod("UpdateChase", Private);
-            update.Invoke(npcs, new object[] { 1, false, 0.1f });
+            update.Invoke(npcs, new object[] { 1, false, 0.23f });
             var chasing = (bool[])type.GetField("chasing", Private).GetValue(npcs);
             Assert.That(chasing[1], Is.True);
             Assert.That((bool)type.GetMethod("HasWaypoint", Private).Invoke(npcs, new object[] { 1 }), Is.True);
@@ -2162,12 +2166,55 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator Npc_CommittedSwingKeepsDirectionAndCanMissTargetWhoDodges()
+        {
+            var npc = Character(1); var player = Character(0);
+            Call(npc, "Teleport", CellToWorld(new GridPosition(10, 2)));
+            Call(player, "Teleport", CellToWorld(new GridPosition(11, 2)));
+            Physics.SyncTransforms();
+            var tick = npcs.GetType().GetMethod("TickAttack", Private);
+            tick.Invoke(npcs, new object[] { 1, 0.23f });
+            float duration = (float)npcs.GetType().GetProperty("WindupDuration", Private).GetValue(npcs);
+            tick.Invoke(npcs, new object[] { 1, duration + 0.01f });
+            Vector3 locked = (Vector3)Call(npcs, "WindupDirection", 1);
+            int health = model.Participants[0].Health;
+            player.transform.position = npc.transform.position + Vector3.forward;
+            Physics.SyncTransforms();
+            tick.Invoke(npcs, new object[] { 1, 0.1f });
+            Assert.That(Vector3.Angle(locked, (Vector3)Call(npcs, "WindupDirection", 1)), Is.LessThan(0.01f));
+            tick.Invoke(npcs, new object[] { 1, 0.2f });
+            Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.False);
+            Assert.That(model.Participants[0].Health, Is.EqualTo(health));
+            Assert.That((float[])npcs.GetType().GetField("decisionRecovery", Private).GetValue(npcs), Has.Some.GreaterThan(0f));
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Npc_CoinFocusDelaysCombatButAllowsCloseDefence()
+        {
+            var npc = Character(1); var player = Character(0);
+            Call(npc, "Teleport", CellToWorld(new GridPosition(10, 2)));
+            Call(player, "Teleport", CellToWorld(new GridPosition(11, 2)));
+            Physics.SyncTransforms();
+            var type = npcs.GetType();
+            ((float[])type.GetField("coinFocusRemaining", Private).GetValue(npcs))[1] = 1f;
+            var tick = type.GetMethod("TickAttack", Private);
+            player.transform.position = npc.transform.position + Vector3.right * 1.5f;
+            Physics.SyncTransforms();
+            Assert.That((bool)tick.Invoke(npcs, new object[] { 1, 0.3f }), Is.False);
+            player.transform.position = npc.transform.position + Vector3.right * 0.8f;
+            Physics.SyncTransforms();
+            Assert.That((bool)tick.Invoke(npcs, new object[] { 1, 0.3f }), Is.True);
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Npc_WindupIsCancelledWhenPathIsReset()
         {
             Call(Character(1), "Teleport", CellToWorld(new GridPosition(10, 2)));
             Call(Character(0), "Teleport", CellToWorld(new GridPosition(11, 2)));
             Physics.SyncTransforms();
-            Call(npcs, "Tick", 1, 0.01f);
+            Call(npcs, "Tick", 1, 0.23f);
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.True);
             Call(npcs, "ResetPath", 1);
             Assert.That((bool)Call(npcs, "IsWindingUp", 1), Is.False);
