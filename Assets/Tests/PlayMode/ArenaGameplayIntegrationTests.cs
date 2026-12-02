@@ -1551,6 +1551,126 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator Npc_EscapesRealStaggeredScreensInsteadOfRepeatingBlockedRoute()
+        {
+#if UNITY_EDITOR
+            var prefab = UnityEditor.AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/World/BoardPieces/PaperBoardStaggeredScreens.prefab");
+            Assert.That(prefab, Is.Not.Null);
+            var spawn = model.Participants[1].Spawn;
+            int dx = spawn.X < 10 ? 1 : -1;
+            var target = new GridPosition(spawn.X + dx * 3, spawn.Y);
+            var screen = UnityEngine.Object.Instantiate(prefab);
+            SceneManager.MoveGameObjectToScene(screen, arena);
+            try
+            {
+                var personalities = (Array)npcs.GetType().GetField("personalities", Private).GetValue(npcs);
+                personalities.SetValue(Enum.Parse(personalities.GetType().GetElementType(), "TreasureHunter"), 1);
+                for (int rotation = 0; rotation < 4; rotation++)
+                for (int sample = 0; sample < 5; sample++)
+                {
+                    if (!(bool)Call(coins, "HasCoin", target)) Call(coins, "Drop", target, 1);
+                    model.Participants[1].GetType().GetProperty("Coins").SetValue(model.Participants[1], 0);
+                    screen.transform.SetPositionAndRotation(CellToWorld(spawn), Quaternion.Euler(0f, rotation * 90f, 0f));
+                    Vector3 local = new Vector3((sample - 2) * 0.18f, 0f, (sample % 2 == 0 ? 0.16f : -0.16f));
+                    Vector3 start = CellToWorld(spawn) + screen.transform.rotation * local;
+                    Call(Character(1), "Teleport", start);
+                    Call(npcs, "ResetPath", 1);
+                    Physics.SyncTransforms();
+                    Vector3 end = Character(1).transform.position;
+                    Vector3 center = CellToWorld(spawn);
+                    float maxDistance = 0f;
+                    for (int i = 0; i < 400 && maxDistance <= 1.2f; i++)
+                    {
+                        Call(npcs, "Tick", 1, 0.02f);
+                        end = Character(1).transform.position; end.y = center.y;
+                        maxDistance = Mathf.Max(maxDistance, Vector3.Distance(center, end));
+                    }
+                    Assert.That(maxDistance, Is.GreaterThan(1.2f), $"NPC never left screens: rotation={rotation * 90}, sample={sample}, start={start}, end={end}.");
+                }
+            }
+            finally { UnityEngine.Object.Destroy(screen); }
+#endif
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Npc_BlockedEdgeMemoryExpiresAndDoesNotPreventFutureTravel()
+        {
+            var type = npcs.GetType();
+            var from = model.Participants[1].Spawn;
+            int dx = from.X < 10 ? 1 : -1;
+            var to = new GridPosition(from.X + dx, from.Y);
+            ((GridPosition[])type.GetField("avoidedFrom", Private).GetValue(npcs))[1] = from;
+            ((GridPosition[])type.GetField("avoidedTo", Private).GetValue(npcs))[1] = to;
+            var timers = (float[])type.GetField("avoidRemaining", Private).GetValue(npcs);
+            timers[1] = 0.1f;
+            var canPlan = type.GetMethod("CanPlanStep", Private);
+            Assert.That((bool)canPlan.Invoke(npcs, new object[] { 1, from, to }), Is.False);
+            Call(npcs, "Tick", 1, 0.11f);
+            Assert.That((bool)canPlan.Invoke(npcs, new object[] { 1, from, to }), Is.True);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Npc_ResumesTravelAfterBlockingColliderIsRemoved()
+        {
+            var spawn = model.Participants[1].Spawn;
+            int dx = spawn.X < 10 ? 1 : -1;
+            var target = new GridPosition(spawn.X + dx * 3, spawn.Y);
+            var npc = Character(1);
+            Call(npc, "Teleport", CellToWorld(spawn));
+            Call(coins, "Drop", target, 1);
+            var wall = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            try
+            {
+                wall.transform.position = CellToWorld(spawn) + new Vector3(dx * 0.7f, 0.5f, 0f);
+                wall.transform.localScale = new Vector3(0.3f, 1f, 3f);
+                Physics.SyncTransforms();
+                for (int i = 0; i < 100; i++) Call(npcs, "Tick", 1, 0.02f);
+                wall.SetActive(false);
+                Physics.SyncTransforms();
+                for (int i = 0; i < 400 && model.Grid.OwnerAt(target) != 1; i++) Call(npcs, "Tick", 1, 0.02f);
+                Assert.That(model.Grid.OwnerAt(target), Is.EqualTo(1), "NPC failed to resume travel after the obstacle was removed.");
+            }
+            finally { UnityEngine.Object.Destroy(wall); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Npc_EscapeDoesNotStepIntoAdjacentHole()
+        {
+            var mapField = match.GetType().GetField("mapDefinition", Private);
+            var original = (ScriptableObject)mapField.GetValue(match);
+            var custom = UnityEngine.Object.Instantiate(original);
+            try
+            {
+                var cells = (Array)custom.GetType().GetField("cells", Private).GetValue(custom);
+                var terrain = cells.GetType().GetElementType().GetField("terrain");
+                var holeCell = new GridPosition(9, 10);
+                int index = holeCell.X * 21 + holeCell.Y;
+                object hole = cells.GetValue(index);
+                terrain.SetValue(hole, Enum.ToObject(terrain.FieldType, 1)); cells.SetValue(hole, index);
+                mapField.SetValue(match, custom); Call(grid, "ConfigureMap", custom);
+                var npc = Character(1);
+                Call(npc, "Teleport", CellToWorld(new GridPosition(10, 10)));
+                Physics.SyncTransforms();
+                npcs.GetType().GetMethod("BeginEscape", Private).Invoke(npcs, new object[] { 1, Vector3.forward });
+                for (int i = 0; i < 40; i++)
+                {
+                    npcs.GetType().GetMethod("TickEscape", Private).Invoke(npcs, new object[] { 1, 0.02f });
+                    Assert.That((GridPosition)Call(grid, "WorldToCell", npc.transform.position), Is.Not.EqualTo(holeCell));
+                    Assert.That(model.Participants[1].Status, Is.EqualTo(ParticipantStatus.Active));
+                }
+                yield return null;
+            }
+            finally
+            {
+                mapField.SetValue(match, original); Call(grid, "ConfigureMap", original);
+                UnityEngine.Object.DestroyImmediate(custom);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Npc_OpenAreaExplorationPrefersMultipleCells()
         {
             var npc = Character(1);
@@ -1942,6 +2062,9 @@ namespace EachOneCoin.Tests
             Call(coins, "Drop", target, 1);
             Assert.That((bool)Call(coins, "HasCoin", target), Is.True);
             var character = Character(1);
+            // This test asserts coin pursuit rather than the Explorer's random exploration choice.
+            var personalities = (Array)npcs.GetType().GetField("personalities", Private).GetValue(npcs);
+            personalities.SetValue(Enum.Parse(personalities.GetType().GetElementType(), "TreasureHunter"), 1);
             var start = character.transform.position;
             Physics.SyncTransforms();
             float deadline = Time.realtimeSinceStartup + 5f;
@@ -1951,7 +2074,7 @@ namespace EachOneCoin.Tests
                 yield return null;
             }
             Assert.That(Vector3.Distance(start, character.transform.position), Is.GreaterThan(0.1f), "NPC did not move toward the coin.");
-            Assert.That(model.Grid.OwnerAt(next), Is.EqualTo(1), "NPC did not paint the intermediate cell within five seconds.");
+            Assert.That(model.Grid.OwnerAt(next), Is.EqualTo(1), $"NPC did not paint the intermediate cell within five seconds. position={character.transform.position}, target={CellToWorld(target)}, personality={Call(npcs, "PersonalityCode", 1)}, retries={((float[])npcs.GetType().GetField("retries", Private).GetValue(npcs))[1]}, escape={((float[])npcs.GetType().GetField("escapeRemaining", Private).GetValue(npcs))[1]}.");
         }
 
         [UnityTest]

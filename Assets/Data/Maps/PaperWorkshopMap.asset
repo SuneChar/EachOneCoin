@@ -1783,7 +1783,7 @@ MonoBehaviour:
     direction: 0
     tilePrefabOverride: {fileID: 0}
     meshOverride: {fileID: 0}
-  - terrain: 0
+  - terrain: 1
     height: 0
     direction: 0
     tilePrefabOverride: {fileID: 0}
@@ -2369,13 +2369,13 @@ MonoBehaviour:
     direction: 1
   - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
     origin: {x: 4, y: 12}
-    direction: 1
+    direction: 0
   - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
     origin: {x: 16, y: 8}
     direction: 3
   - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
     origin: {x: 7, y: 12}
-    direction: 3
+    direction: 0
   - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
     origin: {x: 13, y: 8}
     direction: 1
@@ -2388,12 +2388,12 @@ MonoBehaviour:
   - piece: {fileID: 11400000, guid: 7ade31636bdbaa34f9c0ce22c76e203c, type: 2}
     origin: {x: 9, y: 9}
     direction: 1
-  - piece: {fileID: 11400000, guid: 7ade31636bdbaa34f9c0ce22c76e203c, type: 2}
+  - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
     origin: {x: 11, y: 11}
-    direction: 3
-  - piece: {fileID: 11400000, guid: 100af5bb7227cd148839fccb442dc564, type: 2}
+    direction: 0
+  - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
     origin: {x: 3, y: 12}
-    direction: 1
+    direction: 0
   - piece: {fileID: 11400000, guid: 100af5bb7227cd148839fccb442dc564, type: 2}
     origin: {x: 17, y: 8}
     direction: 3
@@ -2403,5 +2403,20 @@ MonoBehaviour:
   - piece: {fileID: 11400000, guid: 100af5bb7227cd148839fccb442dc564, type: 2}
     origin: {x: 11, y: 13}
     direction: 3
+  - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
+    origin: {x: 11, y: 10}
+    direction: 0
+  - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
+    origin: {x: 10, y: 12}
+    direction: 0
+  - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
+    origin: {x: 9, y: 12}
+    direction: 0
+  - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
+    origin: {x: 10, y: 9}
+    direction: 0
+  - piece: {fileID: 11400000, guid: 19da1c9f6b566f544ab1e503218f4af0, type: 2}
+    origin: {x: 2, y: 15}
+    direction: 0
   heightUnit: 0.25
   slowMultiplier: 0.64

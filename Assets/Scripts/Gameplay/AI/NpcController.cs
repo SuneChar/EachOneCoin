@@ -38,6 +38,15 @@ namespace EachOneCoin.Gameplay
         private readonly float[] progressDistance = { -1f, -1f, -1f, -1f };
         // 0 follows the path axis; 1/2 commits to correcting X/Z until aligned.
         private readonly int[] alignmentAxis = new int[4];
+        private readonly int[] failedPlans = new int[4];
+        private readonly float[] escapeRemaining = new float[4];
+        private readonly int[] escapeAttempt = new int[4];
+        private readonly Vector3[] escapeOrigin = new Vector3[4];
+        private readonly Vector3[] escapeForward = new Vector3[4];
+        private readonly GridPosition[] avoidedFrom = new GridPosition[4];
+        private readonly GridPosition[] avoidedTo = new GridPosition[4];
+        private readonly float[] avoidRemaining = new float[4];
+        private readonly RaycastHit[] escapeHits = new RaycastHit[24];
         private const float AlignmentExit = 0.1f;
         private const float ProgressEpsilon = 0.02f;
         private const float ArrivalRadius = 0.15f;
@@ -107,7 +116,7 @@ namespace EachOneCoin.Gameplay
         private void ClearReaction(int id) { reactionTarget[id] = -1; reactionElapsed[id] = 0f; }
         private void ResetWaypointTracking(int id) { blockedSeconds[id] = 0f; progressDistance[id] = -1f; alignmentAxis[id] = 0; }
         private void ClearPath(int id) { paths[id].Clear(); pathIndices[id] = 0; retries[id] = 0f; ResetWaypointTracking(id); explorationPaths[id] = false; chasePaths[id] = false; }
-        public void ResetPath(int id) { ClearPath(id); StopChase(id, false); CancelWindup(id); ClearReaction(id); }
+        public void ResetPath(int id) { ClearPath(id); StopChase(id, false); CancelWindup(id); ClearReaction(id); escapeRemaining[id] = 0f; failedPlans[id] = 0; avoidRemaining[id] = 0f; }
         public bool IsWindingUp(int id) => windup[id] > 0f;
         public Vector3 WindupDirection(int id) => windupDirection[id];
         // Present the same actual held-time ratio that CombatController receives.
@@ -120,6 +129,8 @@ namespace EachOneCoin.Gameplay
             var character = match.Characters[id];
             if (character.IsKnockedBack) { ResetPath(id); ClearReaction(id); return; }
             chaseCooldown[id] = Mathf.Max(0f, chaseCooldown[id] - deltaTime);
+            avoidRemaining[id] = Mathf.Max(0f, avoidRemaining[id] - Mathf.Max(0f, deltaTime));
+            if (escapeRemaining[id] > 0f) { TickAttack(id, deltaTime); TickEscape(id, deltaTime); return; }
             var cell = match.Grid.WorldToCell(character.transform.position);
             bool returning = !match.Model.Grid.IsConnected(id, cell);
             TickAttack(id, deltaTime);
@@ -152,6 +163,7 @@ namespace EachOneCoin.Gameplay
                 if (!found)
                 {
                     match.Telemetry?.NpcEvent(id, "path_failed"); retries[id] = 0.25f;
+                    if (++failedPlans[id] >= 2) BeginEscape(id, character.MovementVelocity);
                     character.MoveWithVelocity(Vector3.zero, deltaTime); return;
                 }
                 returningPaths[id] = returning;
@@ -162,6 +174,7 @@ namespace EachOneCoin.Gameplay
             if (HasWaypoint(id) && match.IsBlocked(path[pathIndices[id]]))
             {
                 ClearPath(id); retries[id] = 0.25f;
+                if (++failedPlans[id] >= 2) BeginEscape(id, character.MovementVelocity);
                 character.MoveWithVelocity(Vector3.zero, deltaTime); return;
             }
             Vector3 target = match.Grid.CellToWorld(path[pathIndices[id]]);
@@ -231,12 +244,74 @@ namespace EachOneCoin.Gameplay
             {
                 progressDistance[id] = remainingDistance;
                 blockedSeconds[id] = 0f;
+                failedPlans[id] = 0;
             }
             else if (desired.sqrMagnitude > 0.04f) blockedSeconds[id] += Mathf.Max(0f, deltaTime);
             if (blockedSeconds[id] >= BlockedTimeout)
             {
-                match.Telemetry?.NpcEvent(id, "blocked_retry"); ClearPath(id); retries[id] = 0.25f;
+                match.Telemetry?.NpcEvent(id, "blocked_retry");
+                var failedFrom = match.Grid.WorldToCell(character.transform.position);
+                var failedTo = path[pathIndices[id]];
+                if (!failedFrom.Equals(failedTo)) { avoidedFrom[id] = failedFrom; avoidedTo[id] = failedTo; avoidRemaining[id] = 3f; }
+                ClearPath(id); retries[id] = 0.25f;
+                BeginEscape(id, desired);
             }
+        }
+
+        private bool CanPlanStep(int id, GridPosition from, GridPosition to)
+        {
+            return match.CanTraverse(from, to) && !(avoidRemaining[id] > 0f && avoidedFrom[id].Equals(from) && avoidedTo[id].Equals(to));
+        }
+
+        private void BeginEscape(int id, Vector3 blockedDirection)
+        {
+            blockedDirection.y = 0f;
+            if (blockedDirection.sqrMagnitude < 0.001f) blockedDirection = match.Characters[id].MovementVelocity;
+            if (blockedDirection.sqrMagnitude < 0.001f) blockedDirection = Vector3.forward;
+            escapeForward[id] = Mathf.Abs(blockedDirection.x) >= Mathf.Abs(blockedDirection.z)
+                ? new Vector3(Mathf.Sign(blockedDirection.x), 0f, 0f)
+                : new Vector3(0f, 0f, Mathf.Sign(blockedDirection.z));
+            escapeOrigin[id] = match.Characters[id].transform.position;
+            escapeAttempt[id] = 0;
+            escapeRemaining[id] = 0.45f;
+            failedPlans[id] = 0;
+        }
+
+        private void TickEscape(int id, float deltaTime)
+        {
+            float dt = Mathf.Max(0f, deltaTime);
+            var character = match.Characters[id];
+            Vector3 displacement = character.transform.position - escapeOrigin[id]; displacement.y = 0f;
+            if (displacement.sqrMagnitude >= 0.65f * 0.65f)
+            {
+                escapeRemaining[id] = 0f; ClearPath(id); return;
+            }
+            Vector3 forward = escapeForward[id];
+            Vector3 side = new Vector3(-forward.z, 0f, forward.x);
+            Vector3 direction = escapeAttempt[id] == 0 ? side : escapeAttempt[id] == 1 ? -side : escapeAttempt[id] == 2 ? -forward : forward;
+            Vector3 position = character.transform.position;
+            float travel = Mathf.Max(0.15f, match.MoveSpeed * dt + 0.1f);
+            var from = match.Grid.WorldToCell(position);
+            var to = match.Grid.WorldToCell(position + direction * travel);
+            bool safe = match.Model.Grid.Contains(to) && !match.IsHole(to) &&
+                (from.Equals(to) || (match.CanTraverse(from, to) && !match.IsOtherSpawn(id, to) && !match.IsBlocked(to)));
+            // Never deliberately move through a lethal trigger while escaping, including inside the same cell.
+            if (safe)
+            {
+                int hits = Physics.SphereCastNonAlloc(position + Vector3.up * 0.5f, 0.25f, direction, escapeHits, travel, ~0, QueryTriggerInteraction.Collide);
+                for (int i = 0; i < hits; i++)
+                    if (match.IsHazard(escapeHits[i].collider)) { safe = false; break; }
+            }
+            // Stop residual velocity before a direction change or unsafe step; acceleration otherwise
+            // can carry the controller toward the previous direction even with zero desired input.
+            Vector3 velocity = character.MovementVelocity;
+            if (!safe || (velocity.sqrMagnitude > 0.0001f && Vector3.Dot(velocity, direction) < velocity.magnitude * 0.99f))
+                character.StopNetworkInput();
+            character.MoveWithVelocity(safe ? direction * match.MoveSpeed : Vector3.zero, dt);
+            escapeRemaining[id] -= dt;
+            if (escapeRemaining[id] > 0f) return;
+            if (++escapeAttempt[id] < 4) { escapeRemaining[id] = 0.45f; return; }
+            escapeRemaining[id] = 0f; ClearPath(id); retries[id] = 0.25f;
         }
 
         public void CancelAllWindups()
@@ -356,7 +431,7 @@ namespace EachOneCoin.Gameplay
                 for (int i = 0; i < 4; i++)
                 {
                     var next = new GridPosition(cell.X + Dx[i], cell.Y + Dy[i]);
-                    if (!match.Model.Grid.Contains(next) || visited[next.X, next.Y] || match.IsOtherSpawn(id, next) || !match.CanTraverse(cell, next) || match.IsBlocked(next)) continue;
+                    if (!match.Model.Grid.Contains(next) || visited[next.X, next.Y] || match.IsOtherSpawn(id, next) || !CanPlanStep(id, cell, next) || match.IsBlocked(next)) continue;
                     visited[next.X, next.Y] = true; parent[next.X, next.Y] = cell; queue.Enqueue(next);
                 }
             }
@@ -459,7 +534,7 @@ namespace EachOneCoin.Gameplay
                 for (int i = 0; i < 4; i++)
                 {
                     var candidate = new GridPosition(cell.X + Dx[i], cell.Y + Dy[i]);
-                    if (!match.Model.Grid.Contains(candidate) || visited[candidate.X, candidate.Y] || match.IsOtherSpawn(id, candidate) || !match.CanTraverse(cell, candidate) || match.IsBlocked(candidate)) continue;
+                    if (!match.Model.Grid.Contains(candidate) || visited[candidate.X, candidate.Y] || match.IsOtherSpawn(id, candidate) || !CanPlanStep(id, cell, candidate) || match.IsBlocked(candidate)) continue;
                     visited[candidate.X, candidate.Y] = true; parent[candidate.X, candidate.Y] = cell; distance[candidate.X, candidate.Y] = dist + 1; queue.Enqueue(candidate);
                 }
             }
@@ -495,7 +570,7 @@ namespace EachOneCoin.Gameplay
                 for (int i = 0; i < 4; i++)
                 {
                     var next = new GridPosition(cell.X + Dx[i], cell.Y + Dy[i]);
-                    if (!grid.Contains(next) || match.IsOtherSpawn(id, next) || !match.CanTraverse(cell, next)) continue;
+                    if (!grid.Contains(next) || match.IsOtherSpawn(id, next) || !CanPlanStep(id, cell, next)) continue;
                     if (blocked[next.X, next.Y] == 0) blocked[next.X, next.Y] = match.IsBlocked(next) ? (byte)2 : (byte)1;
                     if (blocked[next.X, next.Y] == 2) continue;
                     if (!riskKnown[next.X, next.Y])
@@ -568,7 +643,7 @@ namespace EachOneCoin.Gameplay
                 for (int i = 0; i < 4; i++)
                 {
                     var candidate = new GridPosition(cell.X + Dx[i], cell.Y + Dy[i]);
-                    if (!match.Model.Grid.Contains(candidate) || visited[candidate.X, candidate.Y] || match.IsOtherSpawn(id, candidate) || !match.CanTraverse(cell, candidate) || match.IsBlocked(candidate)) continue;
+                    if (!match.Model.Grid.Contains(candidate) || visited[candidate.X, candidate.Y] || match.IsOtherSpawn(id, candidate) || !CanPlanStep(id, cell, candidate) || match.IsBlocked(candidate)) continue;
                     visited[candidate.X, candidate.Y] = true; parent[candidate.X, candidate.Y] = cell; queue.Enqueue(candidate);
                 }
             }
