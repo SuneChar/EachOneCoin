@@ -8,6 +8,7 @@ namespace EachOneCoin.Gameplay
     public sealed class AttackVisual : MonoBehaviour
     {
         private const int Segments = 32;
+        private const int RadialSegments = 8;
         private const float SwingDuration = 0.22f;
         private static readonly Color AimColdColor = new Color(0.1f, 0.8f, 1f, 0.3f);
         private static readonly Color AimHotColor = new Color(1f, 0.6f, 0.15f, 0.45f);
@@ -17,6 +18,12 @@ namespace EachOneCoin.Gameplay
         private Transform aim;
         private Transform swing;
         private Mesh mesh;
+        private Mesh swingMesh;
+        private Mesh chargeMesh;
+        private Vector3[] baseVertices;
+        private Vector3[] aimVertices;
+        private Vector3[] swingVertices;
+        private Vector3[] chargeVertices;
         private Material material;
         private MeshRenderer aimRenderer;
         private MeshRenderer swingRenderer;
@@ -49,21 +56,35 @@ namespace EachOneCoin.Gameplay
             material.SetInt("_ZWrite", 0);
             material.EnableKeyword("_SURFACE_TYPE_TRANSPARENT");
             material.renderQueue = (int)RenderQueue.Transparent + 10;
-            mesh = new Mesh { name = "Attack Sector" };
+            mesh = CreateMesh("Attack Aim Sector");
+            swingMesh = CreateMesh("Attack Swing Sector");
+            chargeMesh = CreateMesh("Attack Charge Sector");
+            int vertexCount = 1 + RadialSegments * (Segments + 1);
+            baseVertices = new Vector3[vertexCount];
+            aimVertices = new Vector3[vertexCount];
+            swingVertices = new Vector3[vertexCount];
+            chargeVertices = new Vector3[vertexCount];
             block = new MaterialPropertyBlock();
-            aim = CreateSector("Attack Aim", AimColdColor, out aimRenderer);
-            swing = CreateSector("Attack Swing", new Color(1f, 0.85f, 0.35f, 0.65f), out swingRenderer);
-            chargeFill = CreateSector("Attack Charge", ChargeFillColor, out chargeFillRenderer);
+            aim = CreateSector("Attack Aim", AimColdColor, mesh, out aimRenderer);
+            swing = CreateSector("Attack Swing", new Color(1f, 0.85f, 0.35f, 0.65f), swingMesh, out swingRenderer);
+            chargeFill = CreateSector("Attack Charge", ChargeFillColor, chargeMesh, out chargeFillRenderer);
             aim.gameObject.SetActive(false);
             swing.gameObject.SetActive(false);
             chargeFill.gameObject.SetActive(false);
         }
 
-        private Transform CreateSector(string label, Color color, out MeshRenderer renderer)
+        private static Mesh CreateMesh(string name)
+        {
+            var result = new Mesh { name = name };
+            result.MarkDynamic();
+            return result;
+        }
+
+        private Transform CreateSector(string label, Color color, Mesh sectorMesh, out MeshRenderer renderer)
         {
             var go = new GameObject(label, typeof(MeshFilter), typeof(MeshRenderer));
             go.transform.SetParent(transform.parent, false);
-            go.GetComponent<MeshFilter>().sharedMesh = mesh;
+            go.GetComponent<MeshFilter>().sharedMesh = sectorMesh;
             renderer = go.GetComponent<MeshRenderer>();
             renderer.sharedMaterial = material;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -85,21 +106,41 @@ namespace EachOneCoin.Gameplay
             if (Mathf.Approximately(configuredRange, range) && Mathf.Approximately(configuredAngle, angle)) return;
             configuredRange = range;
             configuredAngle = angle;
-            var vertices = new Vector3[Segments + 2];
-            var triangles = new int[Segments * 3];
-            for (int i = 0; i <= Segments; i++)
+            var triangles = new int[Segments * 3 + (RadialSegments - 1) * Segments * 6];
+            int triangle = 0;
+            for (int ring = 1; ring <= RadialSegments; ring++)
             {
-                float radians = Mathf.Lerp(-angle * 0.5f, angle * 0.5f, (float)i / Segments) * Mathf.Deg2Rad;
-                vertices[i + 1] = new Vector3(Mathf.Sin(radians) * range, 0f, Mathf.Cos(radians) * range);
-                if (i == Segments) continue;
-                triangles[i * 3] = 0;
-                triangles[i * 3 + 1] = i + 1;
-                triangles[i * 3 + 2] = i + 2;
+                float radius = range * ring / RadialSegments;
+                for (int i = 0; i <= Segments; i++)
+                {
+                    float radians = Mathf.Lerp(-angle * 0.5f, angle * 0.5f, (float)i / Segments) * Mathf.Deg2Rad;
+                    int index = 1 + (ring - 1) * (Segments + 1) + i;
+                    baseVertices[index] = new Vector3(Mathf.Sin(radians) * radius, 0f, Mathf.Cos(radians) * radius);
+                    if (i == Segments) continue;
+                    if (ring == 1)
+                    {
+                        triangles[triangle++] = 0;
+                        triangles[triangle++] = index;
+                        triangles[triangle++] = index + 1;
+                    }
+                    else
+                    {
+                        int inner = index - (Segments + 1);
+                        triangles[triangle++] = inner;
+                        triangles[triangle++] = index;
+                        triangles[triangle++] = index + 1;
+                        triangles[triangle++] = inner;
+                        triangles[triangle++] = index + 1;
+                        triangles[triangle++] = inner + 1;
+                    }
+                }
             }
-            mesh.Clear();
-            mesh.vertices = vertices;
-            mesh.triangles = triangles;
-            mesh.RecalculateBounds();
+            foreach (var sectorMesh in new[] { mesh, swingMesh, chargeMesh })
+            {
+                sectorMesh.Clear();
+                sectorMesh.vertices = baseVertices;
+                sectorMesh.triangles = triangles;
+            }
         }
 
         public void SetAim(bool visible, Vector3 direction, float range, float angle, float chargeRatio = 0f)
@@ -127,9 +168,9 @@ namespace EachOneCoin.Gameplay
                 chargeFill.gameObject.SetActive(false);
                 return;
             }
-            Place(chargeFill, direction, 0.065f);
             float scale = Mathf.Max(0.02f, charge);
             chargeFill.localScale = new Vector3(scale, 1f, scale);
+            Place(chargeFill, direction, 0.065f);
             SetColor(chargeFillRenderer, Color.Lerp(ChargeFillColor, ChargeFullColor, charge));
             chargeFill.gameObject.SetActive(true);
         }
@@ -169,8 +210,20 @@ namespace EachOneCoin.Gameplay
         private void Place(Transform target, Vector3 direction, float height)
         {
             Vector3 position = transform.position + (character != null ? character.NetworkPresentationOffset : Vector3.zero);
-            target.position = new Vector3(position.x, height, position.z);
+            float ground = match != null && match.Grid != null ? match.Grid.SurfaceHeightAt(position) : 0f;
+            target.position = new Vector3(position.x, ground + height, position.z);
             if (direction.sqrMagnitude > 0.000001f) target.rotation = Quaternion.LookRotation(direction, Vector3.up);
+
+            Mesh sectorMesh = target == aim ? mesh : target == swing ? swingMesh : chargeMesh;
+            Vector3[] vertices = target == aim ? aimVertices : target == swing ? swingVertices : chargeVertices;
+            for (int i = 0; i < baseVertices.Length; i++)
+            {
+                Vector3 world = target.TransformPoint(baseVertices[i]);
+                world.y = (match != null && match.Grid != null ? match.Grid.SurfaceHeightAt(world) : 0f) + height;
+                vertices[i] = target.InverseTransformPoint(world);
+            }
+            sectorMesh.vertices = vertices;
+            sectorMesh.RecalculateBounds();
         }
 
         private void LateUpdate()
@@ -192,6 +245,8 @@ namespace EachOneCoin.Gameplay
             if (swing != null) Destroy(swing.gameObject);
             if (chargeFill != null) Destroy(chargeFill.gameObject);
             if (mesh != null) Destroy(mesh);
+            if (swingMesh != null) Destroy(swingMesh);
+            if (chargeMesh != null) Destroy(chargeMesh);
             if (material != null) Destroy(material);
         }
     }

@@ -623,6 +623,66 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator AttackSectors_FollowRampAndPresentationOffsetIncludingScaledCharge()
+        {
+            var mapField = grid.GetType().GetField("map", Private);
+            var originalMap = (ScriptableObject)mapField.GetValue(grid);
+            Assert.That(originalMap, Is.Not.Null);
+            var testMap = UnityEngine.Object.Instantiate(originalMap);
+            var cells = (Array)testMap.GetType().GetProperty("Cells").GetValue(testMap);
+            var cellType = cells.GetType().GetElementType();
+            var terrain = cellType.GetField("terrain");
+            var height = cellType.GetField("height");
+            var direction = cellType.GetField("direction");
+            for (int i = 0; i < cells.Length; i++)
+            {
+                object cell = cells.GetValue(i);
+                terrain.SetValue(cell, Enum.Parse(terrain.FieldType, "Ramp"));
+                height.SetValue(cell, 1);
+                direction.SetValue(cell, 0);
+                cells.SetValue(cell, i);
+            }
+            var character = Character(0);
+            var visualType = Type.GetType("EachOneCoin.Gameplay.AttackVisual, Assembly-CSharp", true);
+            var visual = character.GetComponent(visualType);
+            var offsetField = character.GetType().GetField("networkPresentationOffset", Private);
+            var originalPosition = character.transform.position;
+            var originalOffset = (Vector3)offsetField.GetValue(character);
+            try
+            {
+                Call(grid, "ConfigureMap", testMap);
+                character.transform.position = new Vector3(0f, 1f, 0f);
+                offsetField.SetValue(character, new Vector3(0.2f, 0f, 0.15f));
+                Call(character, "SetAttackAim", true, Vector3.forward, 1.5f, 100f, 0.5f);
+                void AssertSector(string field, float offset)
+                {
+                    var sector = (Transform)visualType.GetField(field, Private).GetValue(visual);
+                    Assert.That(sector.gameObject.activeSelf, Is.True, field);
+                    Assert.That(sector.position.x, Is.EqualTo(0.2f).Within(0.0001f));
+                    Assert.That(sector.position.z, Is.EqualTo(0.15f).Within(0.0001f));
+                    foreach (var vertex in sector.GetComponent<MeshFilter>().sharedMesh.vertices)
+                    {
+                        Vector3 world = sector.TransformPoint(vertex);
+                        float surface = (float)Call(grid, "SurfaceHeightAt", world);
+                        Assert.That(world.y, Is.EqualTo(surface + offset).Within(0.0001f), field);
+                    }
+                }
+                AssertSector("aim", 0.06f);
+                AssertSector("chargeFill", 0.065f);
+                Call(character, "PlayAttack", Vector3.forward, 1.5f, 100f, 0.5f);
+                AssertSector("swing", 0.07f);
+            }
+            finally
+            {
+                Call(grid, "ConfigureMap", originalMap);
+                offsetField.SetValue(character, originalOffset);
+                character.transform.position = originalPosition;
+                UnityEngine.Object.DestroyImmediate(testMap);
+            }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator HumanAim_ReplicaShowsOtherPlayerAndNpcButDoesNotOverwriteOwner()
         {
             var root = new GameObject("human-aim-replica-test");
