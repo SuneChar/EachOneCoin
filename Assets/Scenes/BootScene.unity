@@ -4403,6 +4403,16 @@ PrefabInstance:
       propertyPath: m_OnValueChanged.m_PersistentCalls.m_Calls.Array.data[0].m_Target
       value: 
       objectReference: {fileID: 30481014}
+    - target: {fileID: 6694526471694652338, guid: 190a56009d6d6a549993b886a245761b,
+        type: 3}
+      propertyPath: m_AnchorMax.x
+      value: 0
+      objectReference: {fileID: 0}
+    - target: {fileID: 6694526471694652338, guid: 190a56009d6d6a549993b886a245761b,
+        type: 3}
+      propertyPath: m_AnchorMax.y
+      value: 0
+      objectReference: {fileID: 0}
     - target: {fileID: 7564836644795411487, guid: 190a56009d6d6a549993b886a245761b,
         type: 3}
       propertyPath: m_AnchorMax.x

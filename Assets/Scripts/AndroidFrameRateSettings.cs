@@ -1,12 +1,1 @@
-using UnityEngine;
-
-internal static class AndroidFrameRateSettings
-{
-#if UNITY_ANDROID && !UNITY_EDITOR
-    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-    private static void Apply()
-    {
-        Application.targetFrameRate = 60;
-    }
-#endif
-}
+// DisplaySettings now applies the saved mobile frame-rate limit at startup.
