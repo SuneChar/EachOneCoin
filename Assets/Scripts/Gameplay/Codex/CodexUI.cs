@@ -44,6 +44,10 @@ namespace EachOneCoin.Gameplay.Codex
         [SerializeField] private TMP_Text detailLoreText;
         [SerializeField] private Image detailImage;
         [SerializeField] private Image achievementLargeImage;
+        [SerializeField] private Button achievementImageButton;
+        [SerializeField] private GameObject achievementZoomPanel;
+        [SerializeField] private Button achievementZoomCloseButton;
+        [SerializeField] private Image achievementZoomImage;
         [SerializeField] private TMP_Text achievementDescText;
         [SerializeField] private TMP_Text achievementStatsText;
         [SerializeField] private TMP_Text achievementLoreText;
@@ -66,6 +70,7 @@ namespace EachOneCoin.Gameplay.Codex
         private string selectedEntryId;
         private Coroutine revealRoutine;
         private string revealingId;
+        private GameObject focusBeforeZoom;
 
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
@@ -111,6 +116,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void OnDisable()
         {
+            CloseAchievementZoom(false);
             CancelReveal();
             if (observedProgression != null) observedProgression.Changed -= HandleProgressChanged;
             observedProgression = null;
@@ -140,6 +146,11 @@ namespace EachOneCoin.Gameplay.Codex
 
         public void Close()
         {
+            if (achievementZoomPanel != null && achievementZoomPanel.activeSelf)
+            {
+                CloseAchievementZoom();
+                return;
+            }
             if (transitionHost != null)
             {
                 transitionHost.RequestCloseCodex(CloseImmediate);
@@ -152,6 +163,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         public void CloseImmediate()
         {
+            CloseAchievementZoom(false);
             CancelReveal();
             if (panel != null) panel.SetActive(false);
             onOpenChanged?.Invoke(false);
@@ -159,7 +171,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         public void SelectCategory(CodexCategory category)
         {
-            if (activeCategory != category) { CancelReveal(); selectedEntryId = null; }
+            if (activeCategory != category) { CloseAchievementZoom(); CancelReveal(); selectedEntryId = null; }
             activeCategory = category;
             ApplyDetailLayout();
             RefreshTabs();
@@ -393,6 +405,31 @@ namespace EachOneCoin.Gameplay.Codex
             if (summaryText != null) summaryText.text = $"地图图鉴：共 {count} 张";
         }
 
+        private void OpenAchievementZoom()
+        {
+            if (!IsOpen || activeCategory != CodexCategory.Achievements || revealRoutine != null || revealingId != null || achievementZoomPanel == null || achievementZoomImage == null) return;
+            EntryRecord selected = currentEntries.Find(entry => entry.Id == selectedEntryId);
+            if (selected == null || !selected.Unlocked || selected.PendingReveal || selected.Icon == null) return;
+            focusBeforeZoom = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
+            achievementZoomImage.sprite = selected.Icon;
+            achievementZoomPanel.SetActive(true);
+            if (EventSystem.current != null && achievementZoomCloseButton != null) EventSystem.current.SetSelectedGameObject(achievementZoomCloseButton.gameObject);
+        }
+
+        private void CloseAchievementZoom() => CloseAchievementZoom(true);
+
+        private void CloseAchievementZoom(bool restoreFocus)
+        {
+            if (achievementZoomPanel == null || !achievementZoomPanel.activeSelf) return;
+            achievementZoomPanel.SetActive(false);
+            if (restoreFocus && EventSystem.current != null)
+            {
+                var target = focusBeforeZoom != null && focusBeforeZoom.activeInHierarchy ? focusBeforeZoom : achievementImageButton != null ? achievementImageButton.gameObject : null;
+                EventSystem.current.SetSelectedGameObject(target);
+            }
+            focusBeforeZoom = null;
+        }
+
         private void ApplyDetailLayout()
         {
             bool achievement = activeCategory == CodexCategory.Achievements && achievementLargeImage != null;
@@ -451,6 +488,7 @@ namespace EachOneCoin.Gameplay.Codex
             bool revealing = achievement && revealingId == entry.Id;
             if (detailLoreText != null) detailLoreText.text = entry.PendingReveal || revealing ? string.Empty : entry.Lore ?? string.Empty;
             if (achievementLoreText != null) achievementLoreText.text = entry.PendingReveal || revealing ? string.Empty : entry.Lore ?? string.Empty;
+            if (achievementImageButton != null) achievementImageButton.interactable = achievement && entry.Unlocked && !entry.PendingReveal && !revealing && entry.Icon != null;
             if (detailImage != null) { detailImage.sprite = entry.Icon; detailImage.enabled = !achievement && entry.Icon != null; }
             if (achievement && !revealing)
             {
@@ -471,6 +509,7 @@ namespace EachOneCoin.Gameplay.Codex
             if (achievementStatsText != null) achievementStatsText.text = string.Empty;
             if (detailLoreText != null) detailLoreText.text = string.Empty;
             if (achievementLoreText != null) achievementLoreText.text = string.Empty;
+            if (achievementImageButton != null) achievementImageButton.interactable = false;
             if (achievementLargeImage != null) achievementLargeImage.enabled = false;
             if (detailImage != null) { detailImage.sprite = null; detailImage.enabled = false; }
         }
@@ -542,6 +581,8 @@ namespace EachOneCoin.Gameplay.Codex
                 returnCornerFold.Clicked += Close;
                 returnCornerFold.HoverChanged += HandleReturnFoldHover;
             }
+            if (achievementImageButton != null) achievementImageButton.onClick.AddListener(OpenAchievementZoom);
+            if (achievementZoomCloseButton != null) achievementZoomCloseButton.onClick.AddListener(CloseAchievementZoom);
             if (fallbackBackButton != null) fallbackBackButton.onClick.AddListener(Close);
 
             if (tabButtons != null)
@@ -565,6 +606,8 @@ namespace EachOneCoin.Gameplay.Codex
                 returnCornerFold.Clicked -= Close;
                 returnCornerFold.HoverChanged -= HandleReturnFoldHover;
             }
+            if (achievementImageButton != null) achievementImageButton.onClick.RemoveListener(OpenAchievementZoom);
+            if (achievementZoomCloseButton != null) achievementZoomCloseButton.onClick.RemoveListener(CloseAchievementZoom);
             if (fallbackBackButton != null) fallbackBackButton.onClick.RemoveListener(Close);
             if (tabButtons != null)
             {

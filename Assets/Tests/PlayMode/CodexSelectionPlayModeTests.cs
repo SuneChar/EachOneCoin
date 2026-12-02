@@ -77,6 +77,18 @@ namespace EachOneCoin.Tests
                     onClick.GetType().GetMethod("Invoke", Type.EmptyTypes).Invoke(onClick, null);
                 }
 
+                var zoom = (GameObject)uiType.GetField("achievementZoomPanel", hidden).GetValue(ui);
+                var zoomImage = uiType.GetField("achievementZoomImage", hidden).GetValue(ui);
+                var openZoom = uiType.GetMethod("OpenAchievementZoom", hidden);
+                var zoomClose = uiType.GetField("achievementZoomCloseButton", hidden).GetValue(ui);
+                void ClickZoomClose()
+                {
+                    var onClick = zoomClose.GetType().GetProperty("onClick").GetValue(zoomClose);
+                    onClick.GetType().GetMethod("Invoke", Type.EmptyTypes).Invoke(onClick, null);
+                }
+                openZoom.Invoke(ui, null);
+                Assert.IsFalse(zoom.activeSelf, "locked achievements cannot be enlarged");
+
                 // A newly unlocked achievement stays pending until its reveal completes.
                 model.Data.Unlock(rules[0].id);
                 uiType.GetField("achievementRevealSeconds", hidden).SetValue(ui, 0.15f);
@@ -86,6 +98,8 @@ namespace EachOneCoin.Tests
                 Assert.AreEqual(string.Empty, Text(lore));
                 Click((Component)Cards()[0]);
                 Assert.IsTrue(model.Data.IsAchievementRevealPending(rules[0].id));
+                openZoom.Invoke(ui, null);
+                Assert.IsFalse(zoom.activeSelf, "reveal in progress cannot be enlarged");
                 Assert.AreEqual(string.Empty, Text(lore));
                 Assert.Less((float)image.GetType().GetProperty("fillAmount").GetValue(image), 1f);
                 selectCategory.Invoke(ui, new object[] { CodexCategory.Cosmetics });
@@ -97,6 +111,18 @@ namespace EachOneCoin.Tests
                 Assert.IsFalse(model.Data.IsAchievementRevealPending(rules[0].id), "completed reveal is saved as viewed");
                 Assert.AreEqual(rules[0].lore, Text(lore));
                 Assert.AreEqual(1f, (float)image.GetType().GetProperty("fillAmount").GetValue(image));
+                openZoom.Invoke(ui, null);
+                Assert.IsTrue(zoom.activeSelf, "revealed achievement can be enlarged");
+                Assert.AreSame(rules[0].image, zoomImage.GetType().GetProperty("sprite").GetValue(zoomImage));
+                ClickZoomClose();
+                Assert.IsFalse(zoom.activeSelf, "click closes enlarged image");
+                openZoom.Invoke(ui, null);
+                uiType.GetMethod("Close").Invoke(ui, null);
+                Assert.IsFalse(zoom.activeSelf, "back closes enlarged image first");
+                Assert.IsTrue((bool)uiType.GetProperty("IsOpen").GetValue(ui));
+                openZoom.Invoke(ui, null);
+                selectCategory.Invoke(ui, new object[] { CodexCategory.Cosmetics });
+                Assert.IsFalse(zoom.activeSelf, "switching category closes enlarged image");
 
                 foreach (CodexCategory category in Enum.GetValues(typeof(CodexCategory)))
                 {
