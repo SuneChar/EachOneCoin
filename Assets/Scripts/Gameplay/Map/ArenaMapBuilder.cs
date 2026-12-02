@@ -175,21 +175,21 @@ namespace EachOneCoin.Gameplay
             var created = new List<GameObject>();
             try
             {
+                var southHeights = EdgeHeights(map, true, false);
+                var northHeights = EdgeHeights(map, true, true);
+                var westHeights = EdgeHeights(map, false, false);
+                var eastHeights = EdgeHeights(map, false, true);
                 for (int i = 0; i < map.Width; i++)
                 {
                     float x = i - map.Width / 2f + 0.5f;
-                    float south = ArenaMapTopology.SurfaceHeight(map, new Vector3(x, 0f, -map.Height / 2f + 0.001f));
-                    float north = ArenaMapTopology.SurfaceHeight(map, new Vector3(x, 0f, map.Height / 2f - 0.001f));
-                    AddFence(template, staging.transform, created, new Vector3(x, south + fenceHalfHeight, -map.Height / 2f), 0f);
-                    AddFence(template, staging.transform, created, new Vector3(x, north + fenceHalfHeight, map.Height / 2f), 180f);
+                    AddFence(template, staging.transform, created, new Vector3(x, southHeights[i] + fenceHalfHeight, -map.Height / 2f), 0f);
+                    AddFence(template, staging.transform, created, new Vector3(x, northHeights[i] + fenceHalfHeight, map.Height / 2f), 180f);
                 }
                 for (int i = 0; i < map.Height; i++)
                 {
                     float z = i - map.Height / 2f + 0.5f;
-                    float west = ArenaMapTopology.SurfaceHeight(map, new Vector3(-map.Width / 2f + 0.001f, 0f, z));
-                    float east = ArenaMapTopology.SurfaceHeight(map, new Vector3(map.Width / 2f - 0.001f, 0f, z));
-                    AddFence(template, staging.transform, created, new Vector3(-map.Width / 2f, west + fenceHalfHeight, z), 90f);
-                    AddFence(template, staging.transform, created, new Vector3(map.Width / 2f, east + fenceHalfHeight, z), 270f);
+                    AddFence(template, staging.transform, created, new Vector3(-map.Width / 2f, westHeights[i] + fenceHalfHeight, z), 90f);
+                    AddFence(template, staging.transform, created, new Vector3(map.Width / 2f, eastHeights[i] + fenceHalfHeight, z), 270f);
                 }
                 for (int i = boundary.childCount - 1; i >= 0; i--)
                     if (boundary.GetChild(i).GetComponent<MeshRenderer>() != null) UnityEngine.Object.DestroyImmediate(boundary.GetChild(i).gameObject);
@@ -206,6 +206,38 @@ namespace EachOneCoin.Gameplay
                 foreach (var fence in created) fence.transform.SetParent(boundary, true);
             }
             finally { UnityEngine.Object.DestroyImmediate(staging); }
+        }
+
+        // Holes have no surface to support a fence. Continue the nearest solid edge height
+        // across them; an entirely empty edge retains its original height data.
+        private static float[] EdgeHeights(ArenaMapDefinition map, bool horizontal, bool positive)
+        {
+            int count = horizontal ? map.Width : map.Height;
+            int fixedIndex = horizontal ? (positive ? map.Height - 1 : 0) : (positive ? map.Width - 1 : 0);
+            var heights = new float[count];
+            var nearest = new int[count];
+            int last = -1;
+            for (int i = 0; i < count; i++)
+            {
+                int x = horizontal ? i : fixedIndex;
+                int y = horizontal ? fixedIndex : i;
+                float worldX = horizontal ? i - map.Width / 2f + 0.5f : (positive ? map.Width / 2f - 0.001f : -map.Width / 2f + 0.001f);
+                float worldZ = horizontal ? (positive ? map.Height / 2f - 0.001f : -map.Height / 2f + 0.001f) : i - map.Height / 2f + 0.5f;
+                heights[i] = ArenaMapTopology.SurfaceHeight(map, new Vector3(worldX, 0f, worldZ));
+                if (map.Cells[x * map.Height + y].terrain != ArenaTerrain.Hole) last = i;
+                nearest[i] = last;
+            }
+            last = -1;
+            for (int i = count - 1; i >= 0; i--)
+            {
+                int x = horizontal ? i : fixedIndex;
+                int y = horizontal ? fixedIndex : i;
+                if (map.Cells[x * map.Height + y].terrain != ArenaTerrain.Hole) last = i;
+                if (last >= 0 && (nearest[i] < 0 || last - i < i - nearest[i])) nearest[i] = last;
+            }
+            var result = new float[count];
+            for (int i = 0; i < count; i++) result[i] = heights[nearest[i] >= 0 ? nearest[i] : i];
+            return result;
         }
 
         private static void AddFence(Transform template, Transform parent, List<GameObject> output, Vector3 position, float rotation)

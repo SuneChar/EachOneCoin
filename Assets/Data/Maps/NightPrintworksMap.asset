@@ -27,6 +27,8 @@ MonoBehaviour:
     type: 3}
   wallPrefab: {fileID: 6216730844494549634, guid: 2e63ab0c18f90ee43942e7834fd4e9cf,
     type: 3}
+  environmentPrefab: {fileID: 926324431314473148, guid: 3bf0fcd56d21e534b8d311cba48b81ef,
+    type: 3}
   cells:
   - terrain: 0
     height: 0

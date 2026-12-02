@@ -184,6 +184,58 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator Boundary_HoleEdgesFollowNearestSolidHeight_AndEmptyEdgesKeepTheirOwnHeight()
+        {
+#if UNITY_EDITOR
+            var quarry = UnityEditor.AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/OchreQuarryMap.asset");
+            Assert.That(quarry, Is.Not.Null);
+            var builder = Type.GetType("EachOneCoin.Gameplay.ArenaMapBuilder, Assembly-CSharp", true);
+            var boundary = arena.GetRootGameObjects().Single(r => r.name == "---World---").transform.Find("Arena Boundary");
+            var resize = builder.GetMethod("ResizeBoundary");
+            resize.Invoke(null, new object[] { quarry, arena });
+            var fences = boundary.Cast<Transform>().Where(t => t.GetComponent<MeshRenderer>() != null).ToArray();
+            Assert.That(fences, Has.Length.EqualTo(84));
+            foreach (var fence in fences)
+                Assert.That(fence.position.y, Is.EqualTo(0.88f).Within(0.001f), $"Incorrect fence height at {fence.position}");
+
+            var emptyEdge = UnityEngine.Object.Instantiate(quarry);
+            try
+            {
+                var type = emptyEdge.GetType();
+                var cells = (Array)type.GetField("cells", Private).GetValue(emptyEdge);
+                var cellType = cells.GetType().GetElementType();
+                var terrain = cellType.GetField("terrain");
+                var height = cellType.GetField("height");
+                for (int x = 0; x < 21; x++)
+                {
+                    object cell = cells.GetValue(x * 21);
+                    terrain.SetValue(cell, Enum.Parse(terrain.FieldType, "Hole"));
+                    height.SetValue(cell, 1);
+                    cells.SetValue(cell, x * 21);
+                }
+                resize.Invoke(null, new object[] { emptyEdge, arena });
+                var south = boundary.Cast<Transform>().Where(t => t.GetComponent<MeshRenderer>() != null && Mathf.Abs(t.position.z + 10.5f) < 0.001f).ToArray();
+                Assert.That(south, Has.Length.EqualTo(21));
+                foreach (var fence in south) Assert.That(fence.position.y, Is.EqualTo(0.54f).Within(0.001f));
+
+                foreach (int x in new[] { 0, 20 })
+                {
+                    object cell = cells.GetValue(x * 21);
+                    terrain.SetValue(cell, Enum.Parse(terrain.FieldType, "Ground"));
+                    height.SetValue(cell, x == 0 ? 1 : 2);
+                    cells.SetValue(cell, x * 21);
+                }
+                resize.Invoke(null, new object[] { emptyEdge, arena });
+                south = boundary.Cast<Transform>().Where(t => t.GetComponent<MeshRenderer>() != null && Mathf.Abs(t.position.z + 10.5f) < 0.001f).OrderBy(t => t.position.x).ToArray();
+                Assert.That(south[10].position.y, Is.EqualTo(0.54f).Within(0.001f), "Equal-distance ties use the lower edge index.");
+                Assert.That(south[11].position.y, Is.EqualTo(0.88f).Within(0.001f), "A hole uses the closest solid edge cell.");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(emptyEdge); }
+#endif
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Fall_DropsCoinsKeepsCameraHeightAndRespawnsAtCurrentMaximum()
         {
             var character = Character(0);
