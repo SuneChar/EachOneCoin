@@ -271,6 +271,7 @@ namespace EachOneCoin.Gameplay
                     ArenaMapBuilder.BuildTiles(mapDefinition, gameObject.scene);
                     ArenaMapBuilder.BuildObstacles(mapDefinition, gameObject.scene);
                     ArenaMapBuilder.ResizeBoundary(mapDefinition, gameObject.scene);
+                    ArenaMapBuilder.BuildEnvironment(mapDefinition, gameObject.scene);
                 }
                 catch (System.Exception exception)
                 {

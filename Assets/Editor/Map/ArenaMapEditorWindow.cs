@@ -206,6 +206,7 @@ namespace EachOneCoin.Editor
             {
                 var data = new SerializedObject(map);
                 EditorGUILayout.PropertyField(data.FindProperty("displayName"), new GUIContent("地图名称"));
+                EditorGUILayout.PropertyField(data.FindProperty("environmentPrefab"), new GUIContent("环境模型", "仅供视觉装饰；不包含地块、碰撞体、刚体或脚本。"));
                 EditorGUILayout.PropertyField(data.FindProperty("heightUnit"), new GUIContent("每级高度"));
                 EditorGUILayout.PropertyField(data.FindProperty("slowMultiplier"), new GUIContent("减速倍率"));
                 if (data.ApplyModifiedProperties()) Invalidate();

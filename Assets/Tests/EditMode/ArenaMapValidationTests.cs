@@ -498,6 +498,21 @@ public class ArenaMapValidationTests
     }
 
     [Test]
+    public void Fingerprint_DoesNotChangeForVisualEnvironment()
+    {
+        var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+        string original = (string)fingerprint.Invoke(null, new object[] { map });
+        var visual = new GameObject("Visual Environment");
+        try
+        {
+            serialized.FindProperty("environmentPrefab").objectReferenceValue = visual;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That((string)fingerprint.Invoke(null, new object[] { map }), Is.EqualTo(original));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(visual); }
+    }
+
+    [Test]
     public void Fingerprint_IsStableForCloneAndChangesWithTerrain()
     {
         var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");

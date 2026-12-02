@@ -5,9 +5,53 @@ using UnityEngine.SceneManagement;
 
 namespace EachOneCoin.Gameplay
 {
+    // Marks only instances owned by the map environment builder.
+    internal sealed class ArenaMapEnvironmentInstance : MonoBehaviour { }
+
     // Rebuilds the existing scene's obstacle groups from a validated map.
     public static class ArenaMapBuilder
     {
+        public static void BuildEnvironment(ArenaMapDefinition map, Scene scene)
+        {
+            if (!Application.isPlaying) throw new InvalidOperationException("Map construction requires Play Mode.");
+            if (map == null) throw new ArgumentNullException(nameof(map));
+
+            var prefab = map.EnvironmentPrefab;
+            if (prefab != null && (prefab.GetComponentInChildren<Collider>(true) != null ||
+                prefab.GetComponentInChildren<Collider2D>(true) != null ||
+                prefab.GetComponentInChildren<Rigidbody>(true) != null ||
+                prefab.GetComponentInChildren<Rigidbody2D>(true) != null ||
+                prefab.GetComponentInChildren<MonoBehaviour>(true) != null))
+            {
+                Debug.LogWarning("地图环境模型只能包含视觉内容，不可包含碰撞体、刚体或脚本；已跳过环境模型。", map);
+                prefab = null;
+            }
+
+            GameObject replacement = null;
+            if (prefab != null)
+            {
+                replacement = new GameObject("Map Environment (Generated)");
+                replacement.SetActive(false);
+                SceneManager.MoveGameObjectToScene(replacement, scene);
+                try
+                {
+                    var instance = UnityEngine.Object.Instantiate(prefab, replacement.transform);
+                    instance.transform.SetPositionAndRotation(Vector3.zero, Quaternion.identity);
+                    replacement.AddComponent<ArenaMapEnvironmentInstance>();
+                }
+                catch
+                {
+                    UnityEngine.Object.DestroyImmediate(replacement);
+                    throw;
+                }
+            }
+
+            foreach (var root in scene.GetRootGameObjects())
+                if (root != replacement && root.GetComponent<ArenaMapEnvironmentInstance>() != null)
+                    UnityEngine.Object.DestroyImmediate(root);
+            if (replacement != null) replacement.SetActive(true);
+        }
+
         public static void BuildTiles(ArenaMapDefinition map, Scene scene)
         {
             if (!Application.isPlaying) throw new InvalidOperationException("Map construction requires Play Mode.");
