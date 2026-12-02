@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Reflection;
 using EachOneCoin;
 using NUnit.Framework;
@@ -32,6 +33,127 @@ public class ArenaMapValidationTests
         bool result = (bool)validate.Invoke(null, arguments);
         error = (string)arguments[1];
         return result;
+    }
+
+    private void SetBoardPiece(int index, string id, Vector2Int origin, int direction)
+    {
+        var placements = serialized.FindProperty("boardPieces");
+        if (placements.arraySize <= index) placements.arraySize = index + 1;
+        var definition = AssetDatabase.LoadAssetAtPath<ScriptableObject>($"Assets/Data/Maps/BoardPieces/{id}.asset");
+        Assert.That(definition, Is.Not.Null, id);
+        var entry = placements.GetArrayElementAtIndex(index);
+        entry.FindPropertyRelative("piece").objectReferenceValue = definition;
+        entry.FindPropertyRelative("origin").vector2IntValue = origin;
+        entry.FindPropertyRelative("direction").intValue = direction;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+    }
+
+    [Test]
+    public void RotatedBoardPiece_ReservesBothCellsAndCannotCoverAMineOrMapEdge()
+    {
+        SetBoardPiece(0, "StaggeredScreens", new Vector2Int(5, 9), 1);
+        Assert.That(IsValid(out var error), Is.False);
+        Assert.That(error, Does.Contain("重叠"));
+
+        SetBoardPiece(0, "StaggeredScreens", new Vector2Int(6, 9), 1);
+        Assert.That(IsValid(out error), Is.True, error);
+        SetBoardPiece(1, "CollageFloor", new Vector2Int(6, 10), 0);
+        Assert.That(IsValid(out error), Is.False);
+        Assert.That(error, Does.Contain("重叠"));
+
+        SetBoardPiece(0, "StaggeredScreens", new Vector2Int(6, 20), 1);
+        Assert.That(IsValid(out error), Is.False);
+        Assert.That(error, Does.Contain("占格"));
+    }
+
+    [Test]
+    public void NarrowBridge_UsesWalkableCellsAndRequiresHolesBesideTheSpan()
+    {
+        var cells = serialized.FindProperty("cells");
+        foreach (int x in new[] { 7, 8 })
+        foreach (int y in new[] { 9, 11 })
+            cells.GetArrayElementAtIndex(x * 21 + y).FindPropertyRelative("terrain").enumValueIndex = 1;
+        SetBoardPiece(0, "NarrowBridge", new Vector2Int(7, 10), 1);
+        Assert.That(IsValid(out var error), Is.True, error);
+
+        var traverse = Type.GetType("EachOneCoin.Gameplay.ArenaMapTopology, Assembly-CSharp", true).GetMethod("CanTraverse");
+        bool Can(GridPosition from, GridPosition to, bool allowHole = false) => (bool)traverse.Invoke(null, new object[] { map, from, to, allowHole });
+        Assert.That(Can(new GridPosition(7, 10), new GridPosition(8, 10)), Is.True);
+        Assert.That(Can(new GridPosition(8, 10), new GridPosition(9, 10)), Is.True);
+        Assert.That(Can(new GridPosition(7, 10), new GridPosition(7, 9)), Is.False);
+        Assert.That(Can(new GridPosition(7, 10), new GridPosition(7, 9), true), Is.True);
+
+        cells.GetArrayElementAtIndex(8 * 21 + 11).FindPropertyRelative("terrain").enumValueIndex = 0;
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Assert.That(IsValid(out error), Is.False);
+        Assert.That(error, Does.Contain("两侧必须是空洞"));
+    }
+
+    [Test]
+    public void BoardPieceBrush_RotatesAndErasesFromEitherOccupiedCell()
+    {
+        var type = Type.GetType("EachOneCoin.Editor.ArenaMapEditorWindow, Assembly-CSharp-Editor", true);
+        var window = ScriptableObject.CreateInstance(type);
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
+        try
+        {
+            var brush = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/BoardPieces/StaggeredScreens.asset");
+            Assert.That(brush, Is.Not.Null);
+            type.GetField("map", flags).SetValue(window, map);
+            type.GetField("boardBrush", flags).SetValue(window, brush);
+            var facing = type.GetField("boardDirection", flags);
+            var mode = type.GetField("paintMode", flags);
+            mode.SetValue(window, Enum.Parse(mode.FieldType, "BoardPiece"));
+            var paint = type.GetMethod("PaintCell", flags);
+            void Click(int x, int y) => paint.Invoke(window, new object[] { x, y });
+
+            Click(7, 7);
+            facing.SetValue(window, 1);
+            Click(7, 7);
+            Click(7, 8);
+            serialized.Update();
+            var entries = serialized.FindProperty("boardPieces");
+            Assert.That(entries.arraySize, Is.EqualTo(1));
+            Assert.That(entries.GetArrayElementAtIndex(0).FindPropertyRelative("direction").intValue, Is.EqualTo(1));
+            Assert.That(IsValid(out var error), Is.True, error);
+
+            mode.SetValue(window, Enum.Parse(mode.FieldType, "EraseBoardPiece"));
+            Click(7, 8);
+            serialized.Update();
+            Assert.That(serialized.FindProperty("boardPieces").arraySize, Is.Zero);
+        }
+        finally { Undo.ClearUndo(map); UnityEngine.Object.DestroyImmediate(window); }
+    }
+
+    [Test]
+    public void PaperWorkshop_UsesAllFourteenPieces_AndTracksPlacementChangesForReplay()
+    {
+        var shipped = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/PaperWorkshopMap.asset");
+        var catalog = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/ArenaMapCatalog.asset");
+        Assert.That(shipped, Is.Not.Null);
+        Assert.That((Array)catalog.GetType().GetProperty("Maps").GetValue(catalog), Does.Contain(shipped));
+        object[] args = { shipped, null };
+        Assert.That(validate.Invoke(null, args), Is.True, args[1] as string);
+        var fingerprints = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true);
+        Assert.That(fingerprints.GetMethod("IsFixedProtocolCompatible").Invoke(null, new object[] { shipped }), Is.False);
+
+        var clone = UnityEngine.Object.Instantiate(shipped);
+        try
+        {
+            var data = new SerializedObject(clone);
+            var entries = data.FindProperty("boardPieces");
+            var placements = Enumerable.Range(0, entries.arraySize).Select(entries.GetArrayElementAtIndex).ToArray();
+            Assert.That(placements.Select(p => p.FindPropertyRelative("piece").objectReferenceValue).Distinct().Count(), Is.EqualTo(14));
+            var sign = placements.First(p => p.FindPropertyRelative("piece").objectReferenceValue.name == "FoldedWaymarker");
+            var compute = fingerprints.GetMethod("Compute");
+            string original = (string)compute.Invoke(null, new object[] { shipped });
+            Assert.That(compute.Invoke(null, new object[] { clone }), Is.EqualTo(original));
+            var direction = sign.FindPropertyRelative("direction");
+            direction.intValue = (direction.intValue + 1) % 4;
+            data.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(compute.Invoke(null, new object[] { clone }), Is.Not.EqualTo(original));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(clone); }
     }
 
     [Test]

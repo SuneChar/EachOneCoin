@@ -63,8 +63,35 @@ namespace EachOneCoin.Gameplay
                     for (int i = 0; i < 4; i++) { writer.Write(map.MineDisplayName(i)); writer.Write(map.MineAnnouncementName(i)); }
                     foreach (var item in map.Objects) writer.Write(item.overridePatrolPhase ? Mathf.Repeat(item.patrolPhase, 1f) : 0f);
                 }
+                if (map.BoardPieces.Length > 0) WriteBoardPieces(writer, map.BoardPieces);
                 writer.Flush();
                 using (var hash = SHA256.Create()) return BitConverter.ToString(hash.ComputeHash(stream.ToArray())).Replace("-", "").ToLowerInvariant();
+            }
+        }
+
+        private static void WriteBoardPieces(BinaryWriter writer, ArenaBoardPiecePlacement[] entries)
+        {
+            writer.Write("board-pieces-v1");
+            writer.Write(entries.Length);
+            foreach (var entry in entries)
+            {
+                var piece = entry.piece;
+                writer.Write(entry.origin.x); writer.Write(entry.origin.y); writer.Write(entry.direction);
+                writer.Write(piece.Size.x); writer.Write(piece.Size.y);
+                writer.Write((int)piece.Mount); writer.Write(piece.ReplacesFloor);
+                if (piece.Mount == ArenaBoardPieceMount.Floor) writer.Write((int)piece.FloorTerrain);
+                WriteObjectName(writer, piece.Prefab);
+                var parts = piece.Prefab.GetComponentsInChildren<Transform>(true);
+                writer.Write(parts.Length);
+                foreach (var part in parts)
+                {
+                    writer.Write(part.gameObject.activeSelf);
+                    writer.Write(part.gameObject.layer);
+                    writer.Write(part.childCount);
+                    WriteVector(writer, part.localPosition);
+                    WriteVector(writer, part.localEulerAngles);
+                    WriteVector(writer, part.localScale);
+                }
             }
         }
 

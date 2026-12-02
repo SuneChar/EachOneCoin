@@ -26,6 +26,7 @@ namespace EachOneCoin.Gameplay
             staging.SetActive(false);
             SceneManager.MoveGameObjectToScene(staging, scene);
             var created = new List<GameObject>(map.Cells.Length);
+            var boardTiles = map.BoardPieces.Length > 0 ? new GameObject[map.Width, map.Height] : null;
             try
             {
                 for (int x = 0; x < map.Width; x++) for (int y = 0; y < map.Height; y++)
@@ -62,11 +63,39 @@ namespace EachOneCoin.Gameplay
                         wall.transform.rotation = Quaternion.identity;
                     }
                     created.Add(tile);
+                    if (boardTiles != null) boardTiles[x, y] = tile;
                 }
+                if (boardTiles != null) PlaceBoardPieces(map, boardTiles);
                 while (tiles.childCount > 0) UnityEngine.Object.DestroyImmediate(tiles.GetChild(0).gameObject);
                 foreach (var tile in created) tile.transform.SetParent(tiles, true);
             }
             finally { UnityEngine.Object.DestroyImmediate(staging); }
+        }
+
+        private static void PlaceBoardPieces(ArenaMapDefinition map, GameObject[,] tiles)
+        {
+            foreach (var entry in map.BoardPieces)
+            {
+                var area = entry.Footprint;
+                var piece = entry.piece;
+                if (piece.ReplacesFloor)
+                    foreach (var point in area.allPositionsWithin)
+                        foreach (var renderer in tiles[point.x, point.y].GetComponentsInChildren<Renderer>(true))
+                            renderer.enabled = false;
+
+                var tile = tiles[entry.origin.x, entry.origin.y];
+                var instance = UnityEngine.Object.Instantiate(piece.Prefab, tile.transform);
+                instance.name = piece.Prefab.name;
+                float surface = map.Cells[entry.origin.x * map.Height + entry.origin.y].height * map.HeightUnit;
+                var position = new Vector3(area.center.x - map.Width * 0.5f, surface, area.center.y - map.Height * 0.5f);
+                instance.transform.SetPositionAndRotation(position, entry.Rotation);
+                if (piece.Mount == ArenaBoardPieceMount.Ramp)
+                {
+                    Vector3 scale = instance.transform.localScale;
+                    scale.y *= map.HeightUnit / ArenaMapTopology.DefaultHeightUnit;
+                    instance.transform.localScale = scale;
+                }
+            }
         }
 
         public static void ResizeBoundary(ArenaMapDefinition map, Scene scene)

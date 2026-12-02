@@ -61,6 +61,12 @@ namespace EachOneCoin.Gameplay
             overlayMesh.triangles = new[] { 0, 1, 2, 0, 2, 3 };
             overlayMesh.uv = new[] { Vector2.zero, Vector2.up, Vector2.one, Vector2.right };
             overlayMesh.RecalculateNormals();
+            var boardSurfaces = new Dictionary<GridPosition, ArenaBoardPiecePlacement>();
+            if (map != null)
+                foreach (var entry in map.BoardPieces)
+                    if (entry.piece.ReplacesFloor)
+                        foreach (var point in entry.Footprint.allPositionsWithin)
+                            boardSurfaces.Add(new GridPosition(point.x, point.y), entry);
             foreach (Transform tile in tileRoot)
             {
                 var cell = WorldToCell(tile.position);
@@ -69,8 +75,15 @@ namespace EachOneCoin.Gameplay
                 var overlay = new GameObject("Color Overlay " + cell.X + "," + cell.Y, typeof(MeshFilter), typeof(MeshRenderer));
                 overlay.transform.SetParent(overlayRoot, false);
                 bool ramp = map != null && map.Cells[cell.X * map.Height + cell.Y].terrain == ArenaTerrain.Ramp;
-                overlay.transform.position = new Vector3(tile.position.x, ramp ? SurfaceHeightAt(tile.position) + 0.015f : original.bounds.max.y + 0.015f, tile.position.z);
+                bool hasBoardSurface = boardSurfaces.TryGetValue(cell, out var boardSurface);
+                float surface = ramp || hasBoardSurface ? SurfaceHeightAt(tile.position) : original.bounds.max.y;
+                overlay.transform.position = new Vector3(tile.position.x, surface + (hasBoardSurface ? 0.022f : 0.015f), tile.position.z);
                 if (ramp) overlay.transform.rotation = tile.rotation;
+                if (hasBoardSurface && boardSurface.piece.Mount == ArenaBoardPieceMount.Bridge)
+                {
+                    overlay.transform.rotation = boardSurface.Rotation;
+                    overlay.transform.localScale = new Vector3(0.94f, 1f, 1f);
+                }
                 overlay.GetComponent<MeshFilter>().sharedMesh = overlayMesh;
                 var renderer = overlay.GetComponent<MeshRenderer>();
                 renderer.sharedMaterial = overlayMaterial;

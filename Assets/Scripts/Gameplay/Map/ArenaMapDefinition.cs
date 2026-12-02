@@ -52,6 +52,7 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private string[] mineDisplayNames = new string[4];
         [SerializeField] private string[] mineAnnouncementNames = new string[4];
         [SerializeField] private ArenaMapObject[] objects = Array.Empty<ArenaMapObject>();
+        [SerializeField] private ArenaBoardPiecePlacement[] boardPieces = Array.Empty<ArenaBoardPiecePlacement>();
         [SerializeField, Min(0.01f)] private float heightUnit = ArenaMapTopology.DefaultHeightUnit;
         [SerializeField, Range(0.01f, 1f)] private float slowMultiplier = 0.5f;
 
@@ -74,6 +75,7 @@ namespace EachOneCoin.Gameplay
             return names != null && index < names.Length && !string.IsNullOrWhiteSpace(names[index]) ? names[index] : "矿点" + (index + 1);
         }
         public ArenaMapObject[] Objects => objects;
+        public ArenaBoardPiecePlacement[] BoardPieces => boardPieces ?? Array.Empty<ArenaBoardPiecePlacement>();
         public float HeightUnit => heightUnit;
         public float SlowMultiplier => slowMultiplier;
     }

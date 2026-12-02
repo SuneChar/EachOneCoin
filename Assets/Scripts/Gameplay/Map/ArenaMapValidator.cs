@@ -78,8 +78,101 @@ namespace EachOneCoin.Gameplay
                 if (!objectCells.Add(point) || occupied.Contains(point) || terrain == ArenaTerrain.Hole || terrain == ArenaTerrain.Wall)
                 { error = $"障碍物 ({cell.X}, {cell.Y}) 与其他对象、点位或地形冲突"; return false; }
             }
+            return ValidateBoardPieces(map, occupied, objectCells, out error);
+        }
+
+        private static bool ValidateBoardPieces(ArenaMapDefinition map, HashSet<Vector2Int> points, HashSet<Vector2Int> objects, out string error)
+        {
+            error = null;
+            if (map.BoardPieces.Length == 0) return true;
+            var reserved = new HashSet<Vector2Int>();
+            var checkedDefinitions = new HashSet<ArenaBoardPieceDefinition>();
+            foreach (var entry in map.BoardPieces)
+            {
+                var piece = entry.piece;
+                if (piece == null || entry.direction < 0 || entry.direction > 3 || !entry.Fits(map.Width, map.Height))
+                { error = $"板块 ({entry.origin.x}, {entry.origin.y}) 的资源、占格或方向无效"; return false; }
+                string label = $"{piece.DisplayName} ({entry.origin.x}, {entry.origin.y})";
+                if (checkedDefinitions.Add(piece) && !ValidBoardPiecePrefab(piece))
+                { error = $"板块 {label} 的 Prefab、占格或放置方式无效"; return false; }
+
+                var area = entry.Footprint;
+                int level = map.Cells[entry.origin.x * map.Height + entry.origin.y].height;
+                foreach (var point in area.allPositionsWithin)
+                {
+                    bool mineMarker = piece.Mount == ArenaBoardPieceMount.Mine && Array.IndexOf(map.Mines, point) >= 0;
+                    if (!reserved.Add(point) || objects.Contains(point) || (points.Contains(point) && !mineMarker))
+                    { error = $"板块 {label} 与其他板块、点位或障碍物重叠"; return false; }
+                    var cell = map.Cells[point.x * map.Height + point.y];
+                    if (cell.height != level || !ValidBoardPieceTerrain(cell, entry, mineMarker) ||
+                        (piece.ReplacesFloor && (cell.tilePrefabOverride != null || cell.meshOverride != null)))
+                    { error = $"板块 {label} 与底下的地形、高度或地块覆写不匹配"; return false; }
+                }
+                if (piece.Mount == ArenaBoardPieceMount.Edge && !IsHole(map, entry.origin + entry.Forward))
+                { error = $"板块 {label} 必须朝向相邻空洞"; return false; }
+                if (piece.Mount == ArenaBoardPieceMount.Bridge && !ValidBridgeApproaches(map, entry))
+                { error = $"板块 {label} 的两侧必须是空洞，两端必须接通陆地"; return false; }
+                if (piece.Mount == ArenaBoardPieceMount.Ramp && !Finite(map.HeightUnit / ArenaMapTopology.DefaultHeightUnit))
+                { error = $"板块 {label} 的斜坡缩放超出数值范围"; return false; }
+            }
             return true;
         }
+
+        private static bool ValidBoardPiecePrefab(ArenaBoardPieceDefinition piece)
+        {
+            if (piece.Prefab == null || piece.Prefab.GetComponentInChildren<MeshRenderer>() == null ||
+                !Enum.IsDefined(typeof(ArenaBoardPieceMount), piece.Mount) ||
+                piece.Prefab.GetComponentInChildren<ObstacleBehaviour>(true) != null ||
+                piece.Prefab.GetComponentInChildren<LethalObstacle>(true) != null ||
+                piece.Prefab.GetComponentInChildren<LethalContact>(true) != null) return false;
+            var colliders = piece.Prefab.GetComponentsInChildren<Collider>();
+            if (piece.Mount == ArenaBoardPieceMount.Obstacle)
+            {
+                if (!piece.Prefab.TryGetComponent<ArenaWall>(out var wall) || !wall.enabled || colliders.Length == 0) return false;
+                foreach (var collider in colliders)
+                    if (!(collider is BoxCollider box) || !box.enabled || box.isTrigger || !Finite(box.center) ||
+                        !Finite(box.size) || box.size.x <= 0f || box.size.y <= 0f || box.size.z <= 0f) return false;
+                return true;
+            }
+            if (colliders.Length > 0 || piece.Prefab.GetComponentInChildren<ArenaWall>() != null) return false;
+            if (piece.Mount == ArenaBoardPieceMount.Bridge) return piece.Size.x == 1 && piece.Size.y >= 2;
+            if (piece.Mount == ArenaBoardPieceMount.Floor)
+                return piece.FloorTerrain == ArenaTerrain.Ground || piece.FloorTerrain == ArenaTerrain.Step || piece.FloorTerrain == ArenaTerrain.Slow;
+            return piece.Mount == ArenaBoardPieceMount.Decoration || piece.Size == Vector2Int.one;
+        }
+
+        private static bool ValidBoardPieceTerrain(ArenaMapCell cell, ArenaBoardPiecePlacement placement, bool mineMarker)
+        {
+            switch (placement.piece.Mount)
+            {
+                case ArenaBoardPieceMount.Ramp: return cell.terrain == ArenaTerrain.Ramp && cell.direction == placement.direction;
+                case ArenaBoardPieceMount.Floor: return cell.terrain == placement.piece.FloorTerrain;
+                case ArenaBoardPieceMount.Bridge: return cell.terrain == ArenaTerrain.Ground;
+                case ArenaBoardPieceMount.Mine: return mineMarker;
+                default: return cell.terrain == ArenaTerrain.Ground || cell.terrain == ArenaTerrain.Slow || cell.terrain == ArenaTerrain.Step;
+            }
+        }
+
+        private static bool ValidBridgeApproaches(ArenaMapDefinition map, ArenaBoardPiecePlacement placement)
+        {
+            var area = placement.Footprint;
+            var forward = placement.Forward;
+            var side = new Vector2Int(forward.y, -forward.x);
+            foreach (var point in area.allPositionsWithin)
+            {
+                if (!IsHole(map, point + side) || !IsHole(map, point - side)) return false;
+                if (!area.Contains(point + forward) && !ConnectsToLand(map, point, point + forward)) return false;
+                if (!area.Contains(point - forward) && !ConnectsToLand(map, point, point - forward)) return false;
+            }
+            return true;
+        }
+
+        private static bool ConnectsToLand(ArenaMapDefinition map, Vector2Int from, Vector2Int to) =>
+            ArenaMapTopology.CanTraverse(map, new GridPosition(from.x, from.y), new GridPosition(to.x, to.y));
+
+        private static bool IsHole(ArenaMapDefinition map, Vector2Int point) =>
+            point.x >= 0 && point.y >= 0 && point.x < map.Width && point.y < map.Height &&
+            map.Cells[point.x * map.Height + point.y].terrain == ArenaTerrain.Hole;
 
         private static bool ValidPoint(ArenaMapDefinition map, Vector2Int p)
         {

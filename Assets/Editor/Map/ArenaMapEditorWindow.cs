@@ -1,4 +1,5 @@
 using EachOneCoin.Gameplay;
+using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 
@@ -6,8 +7,9 @@ namespace EachOneCoin.Editor
 {
     public sealed class ArenaMapEditorWindow : EditorWindow
     {
-        private enum PaintMode { Terrain, Spawn, Mine, Moving, Spike, EraseObject, StaticHazard }
-        private static readonly string[] PaintModeLabels = { "地形", "出生点", "矿点", "移动障碍", "尖刺陷阱", "擦除障碍", "静止危险障碍" };
+        private enum PaintMode { Terrain, Spawn, Mine, Moving, Spike, EraseObject, StaticHazard, BoardPiece, EraseBoardPiece }
+        private static readonly string[] PaintModeLabels = { "地形", "出生点", "矿点", "移动障碍", "尖刺陷阱", "擦除障碍", "静止危险障碍", "纸质板块", "擦除纸质板块" };
+        private static readonly string[] Directions = { "北", "东", "南", "西" };
         private static readonly string[] RampLabels = { "↑", "→", "↓", "←" };
         private static readonly string[] TerrainLabels = { "普通地面", "空洞", "减速地面", "墙", "斜坡", "台阶" };
         private ArenaMapDefinition map;
@@ -16,6 +18,9 @@ namespace EachOneCoin.Editor
         private ArenaTerrain brush;
         private int brushHeight;
         private int brushDirection;
+        private ArenaBoardPieceDefinition boardBrush;
+        private int boardDirection;
+        private string boardBrushError;
         private int patrolDirection = 1;
         private float patrolDistance = 4f;
         private float patrolSpeed = 1.5f;
@@ -53,7 +58,8 @@ namespace EachOneCoin.Editor
         private UndoPropertyModification[] OnPostprocessModifications(UndoPropertyModification[] changes)
         {
             foreach (var change in changes)
-                if (change.currentValue != null && change.currentValue.target == map) { validationDirty = true; break; }
+                if (change.currentValue != null && (change.currentValue.target == map || change.currentValue.target is ArenaBoardPieceDefinition))
+                { validationDirty = true; break; }
             return changes;
         }
 
@@ -62,7 +68,7 @@ namespace EachOneCoin.Editor
             EditorGUILayout.BeginHorizontal();
             EditorGUI.BeginChangeCheck();
             map = (ArenaMapDefinition)EditorGUILayout.ObjectField("地图", map, typeof(ArenaMapDefinition), false);
-            if (EditorGUI.EndChangeCheck()) { selectedMovingIndex = -1; if (map != null) { requestedWidth = map.Width; requestedHeight = map.Height; } validationDirty = true; }
+            if (EditorGUI.EndChangeCheck()) { selectedMovingIndex = -1; boardBrushError = null; if (map != null) { requestedWidth = map.Width; requestedHeight = map.Height; } validationDirty = true; }
             if (GUILayout.Button("新建", GUILayout.Width(60))) CreateMap();
             EditorGUILayout.EndHorizontal();
             if (map == null) { EditorGUILayout.HelpBox("请选择或新建地图资源。", MessageType.Info); return; }
@@ -78,13 +84,27 @@ namespace EachOneCoin.Editor
             EditorGUILayout.PropertyField(data.FindProperty("spawns"), new GUIContent("出生点"), true);
             EditorGUILayout.PropertyField(data.FindProperty("mines"), new GUIContent("矿点"), true);
             EditorGUILayout.PropertyField(data.FindProperty("objects"), new GUIContent("障碍物"), true);
+            EditorGUILayout.PropertyField(data.FindProperty("boardPieces"), new GUIContent("纸质板块"), true);
             if (data.ApplyModifiedProperties()) validationDirty = true;
             EditorGUILayout.LabelField($"地图尺寸：{map.Width} × {map.Height}");
             requestedWidth = EditorGUILayout.IntField("新宽度", requestedWidth);
             requestedHeight = EditorGUILayout.IntField("新高度", requestedHeight);
             if (GUILayout.Button("调整尺寸")) ResizeMap();
             paintMode = (PaintMode)EditorGUILayout.Popup("编辑模式", (int)paintMode, PaintModeLabels);
-            if (paintMode == PaintMode.Terrain)
+            if (paintMode == PaintMode.BoardPiece)
+            {
+                EditorGUI.BeginChangeCheck();
+                boardBrush = (ArenaBoardPieceDefinition)EditorGUILayout.ObjectField("板块资源", boardBrush, typeof(ArenaBoardPieceDefinition), false);
+                boardDirection = EditorGUILayout.Popup("朝向", boardDirection, Directions);
+                if (EditorGUI.EndChangeCheck()) boardBrushError = null;
+                if (boardBrush != null)
+                {
+                    var area = new ArenaBoardPiecePlacement { piece = boardBrush, direction = boardDirection }.Footprint;
+                    EditorGUILayout.HelpBox($"{boardBrush.DisplayName} · {area.width} × {area.height} 格。点击占位的左下角放置或替换。", MessageType.Info);
+                }
+                if (boardBrushError != null) EditorGUILayout.HelpBox(boardBrushError, MessageType.Warning);
+            }
+            else if (paintMode == PaintMode.Terrain)
             {
                 brush = (ArenaTerrain)EditorGUILayout.Popup("地形画笔", (int)brush, TerrainLabels);
                 brushHeight = EditorGUILayout.IntField("高度等级", brushHeight);
@@ -207,6 +227,7 @@ namespace EachOneCoin.Editor
             EditorGUILayout.EndHorizontal();
             EditorGUILayout.LabelField("P1–P4 出生点   M1–M4 金矿   D 移动障碍   T 尖刺陷阱", EditorStyles.miniLabel);
             EditorGUILayout.LabelField("箭头：斜坡上升方向；数字：非零地形高度等级。", EditorStyles.miniLabel);
+            EditorGUILayout.LabelField("青色边线：纸质板块占位。擦除时点击占位内任意一格。", EditorStyles.miniLabel);
         }
 
         private void DrawGrid()
@@ -229,6 +250,7 @@ namespace EachOneCoin.Editor
                     cellLabelStyle.normal.textColor = Color.white;
                 }
                 var marks = BuildCellLabels();
+                var boardCells = BuildBoardCells();
                 for (int row = bottom; row < top; row++) for (int x = left; x < right; x++)
                 {
                     int y = map.Height - 1 - row;
@@ -239,7 +261,13 @@ namespace EachOneCoin.Editor
                     string content = marks.TryGetValue(key, out string label) ? label : cell.terrain == ArenaTerrain.Ramp ? RampLabels[Mathf.Clamp(cell.direction, 0, 3)] : cell.height != 0 ? cell.height.ToString() : "";
                     if (content == "W" || content == "H")
                         EditorGUI.DrawRect(new Rect(rect.x + 3f, rect.y + 3f, rect.width - 6f, rect.height - 6f), content == "H" ? HazardMarkColor : LegacyWallMarkColor);
-                    if (content.Length > 0) GUI.Label(rect, content, cellLabelStyle);
+                    if (boardCells.TryGetValue(key, out var placement))
+                    {
+                        EditorGUI.DrawRect(new Rect(rect.x, rect.y, rect.width, 2f), new Color(0.37f, 0.83f, 0.68f));
+                        if (content.Length == 0 && placement.origin == new Vector2Int(x, y)) content = RampLabels[placement.direction];
+                        GUI.Label(rect, new GUIContent(content, placement.piece.DisplayName), cellLabelStyle);
+                    }
+                    else if (content.Length > 0) GUI.Label(rect, content, cellLabelStyle);
                 }
             }
             if ((evt.type == EventType.MouseDown || evt.type == EventType.MouseDrag) && evt.button == 0 && area.Contains(evt.mousePosition))
@@ -254,6 +282,18 @@ namespace EachOneCoin.Editor
                 }
             }
             EditorGUILayout.EndScrollView();
+        }
+
+        private Dictionary<int, ArenaBoardPiecePlacement> BuildBoardCells()
+        {
+            var result = new Dictionary<int, ArenaBoardPiecePlacement>();
+            foreach (var placement in map.BoardPieces)
+            {
+                if (placement.direction < 0 || placement.direction > 3 || !placement.Fits(map.Width, map.Height)) continue;
+                foreach (var point in placement.Footprint.allPositionsWithin)
+                    result[point.x * map.Height + point.y] = placement;
+            }
+            return result;
         }
 
         private System.Collections.Generic.Dictionary<int, string> BuildCellLabels()
@@ -280,6 +320,11 @@ namespace EachOneCoin.Editor
         private void PaintCell(int x, int y)
         {
             validationDirty = true;
+            if (paintMode == PaintMode.BoardPiece || paintMode == PaintMode.EraseBoardPiece)
+            {
+                PaintBoardPiece(new Vector2Int(x, y));
+                return;
+            }
             if (paintMode == PaintMode.Terrain)
             {
                 Undo.RecordObject(map, "编辑地图地形");
@@ -342,6 +387,56 @@ namespace EachOneCoin.Editor
             if (group == 1) { selectedMovingIndex = map.Objects.Length - 1; selectedMovingId = map.Objects[selectedMovingIndex].id; }
         }
 
+        private void PaintBoardPiece(Vector2Int origin)
+        {
+            bool erase = paintMode == PaintMode.EraseBoardPiece;
+            var placement = new ArenaBoardPiecePlacement { piece = boardBrush, origin = origin, direction = boardDirection };
+            boardBrushError = null;
+            if (!erase && !placement.Fits(map.Width, map.Height))
+            {
+                boardBrushError = boardBrush == null ? "请选择板块资源。" : "板块占格超出地图范围。";
+                return;
+            }
+
+            int index = -1;
+            var entries = map.BoardPieces;
+            for (int i = 0; i < entries.Length; i++)
+            {
+                var current = entries[i];
+                if (erase)
+                {
+                    if (current.origin != origin && !current.Footprint.Contains(origin)) continue;
+                    index = i;
+                    break;
+                }
+                if (current.origin == origin) index = i;
+                else if (current.Footprint.Overlaps(placement.Footprint))
+                {
+                    boardBrushError = "与其他板块占格重叠。";
+                    return;
+                }
+            }
+
+            if (erase && index < 0) return;
+            if (!erase && index >= 0 && entries[index].piece == boardBrush && entries[index].direction == boardDirection) return;
+            var data = new SerializedObject(map);
+            var list = data.FindProperty("boardPieces");
+            if (erase) list.DeleteArrayElementAtIndex(index);
+            else
+            {
+                if (index < 0)
+                {
+                    index = list.arraySize;
+                    list.InsertArrayElementAtIndex(index);
+                }
+                var entry = list.GetArrayElementAtIndex(index);
+                entry.FindPropertyRelative("piece").objectReferenceValue = boardBrush;
+                entry.FindPropertyRelative("origin").vector2IntValue = origin;
+                entry.FindPropertyRelative("direction").intValue = boardDirection;
+            }
+            data.ApplyModifiedProperties();
+        }
+
         private static Color ColorFor(ArenaTerrain terrain)
         {
             switch (terrain)
@@ -364,6 +459,12 @@ namespace EachOneCoin.Editor
                 EditorUtility.DisplayDialog("尺寸无效", "宽高必须为正，且格子总数不能超出整数范围。", "确定");
                 return;
             }
+            foreach (var placement in map.BoardPieces)
+                if (!placement.Fits(requestedWidth, requestedHeight))
+                {
+                    EditorUtility.DisplayDialog("板块将超出地图", "请先移动或擦除受影响的纸质板块。", "确定");
+                    return;
+                }
             if (count > 1000000 && !EditorUtility.DisplayDialog("大型地图", $"地图包含 {count} 个格子，可能消耗大量内存。继续吗？", "继续", "取消")) return;
             ArenaMapCell[] cells;
             try { cells = new ArenaMapCell[(int)count]; }

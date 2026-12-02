@@ -58,9 +58,6 @@ namespace EachOneCoin.Tests
         public IEnumerator NonFlatSingleMatch_IsSavedAndReplayedOnItsMap()
         {
             Type matchType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
-            Type recorderType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayRecorder, Assembly-CSharp", true);
-            Type storageType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayStorage, Assembly-CSharp", true);
-            Type playerType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayPlayer, Assembly-CSharp", true);
             var match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
             var original = (UnityEngine.Object)matchType.GetProperty("MapDefinition").GetValue(match);
             testMap = UnityEngine.Object.Instantiate(original);
@@ -77,13 +74,50 @@ namespace EachOneCoin.Tests
                 terrain.SetValue(cell, prior); cells.SetValue(cell, i);
             }
             Assert.That(changed, Is.True, "未找到可放置空洞的测试地块");
+            yield return RecordAndReplayMap(testMap);
+        }
+
+#if UNITY_EDITOR
+        [UnityTest]
+        public IEnumerator PaperWorkshop_ReplayResolvesFromCatalogAndRebuildsThePlacedBoard()
+        {
+            var workshop = UnityEditor.AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/PaperWorkshopMap.asset");
+            var catalog = UnityEditor.AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/ArenaMapCatalog.asset");
+            Assert.That(workshop, Is.Not.Null);
+            Assert.That(catalog, Is.Not.Null);
+            var maps = catalog.GetType().GetProperty("Maps").GetValue(catalog);
+            var storageType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayStorage, Assembly-CSharp", true);
+            void CheckBoard(Scene scene)
+            {
+                var tiles = scene.GetRootGameObjects().Single(root => root.name == "---World---").transform.Find("Arena Models");
+                var pieces = tiles.GetComponentsInChildren<Transform>().Where(part => part.name.StartsWith("PaperBoard", StringComparison.Ordinal)).ToArray();
+                Assert.That(pieces.Select(part => part.name).Distinct().Count(), Is.EqualTo(14));
+                Assert.That(pieces.Count(part => part.name == "PaperBoardNarrowBridge"), Is.EqualTo(2));
+            }
+
+            yield return RecordAndReplayMap(workshop, data =>
+            {
+                object[] resolve = { data, maps, null, null };
+                Assert.That(storageType.GetMethod("TryResolveMap").Invoke(null, resolve), Is.True, resolve[3] as string);
+                return (UnityEngine.Object)resolve[2];
+            }, CheckBoard);
+        }
+#endif
+
+        private IEnumerator RecordAndReplayMap(UnityEngine.Object expectedMap, Func<object, UnityEngine.Object> resolveMap = null, Action<Scene> checkBoard = null)
+        {
+            Type matchType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
+            Type recorderType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayRecorder, Assembly-CSharp", true);
+            Type storageType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayStorage, Assembly-CSharp", true);
+            Type playerType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayPlayer, Assembly-CSharp", true);
             yield return SceneManager.UnloadSceneAsync(arena);
-            mapSelectionType.GetProperty("Selected").SetValue(null, testMap);
+            mapSelectionType.GetProperty("Selected").SetValue(null, expectedMap);
             yield return SceneManager.LoadSceneAsync(ArenaPath, LoadSceneMode.Additive);
             arena = SceneManager.GetSceneByPath(ArenaPath);
             yield return null;
-            match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
-            Assert.That(matchType.GetProperty("MapDefinition").GetValue(match), Is.EqualTo(testMap));
+            var match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
+            Assert.That(matchType.GetProperty("MapDefinition").GetValue(match), Is.EqualTo(expectedMap));
+            checkBoard?.Invoke(arena);
             yield return WaitForRecording(match, recorderType);
             var recorder = match.GetComponent(recorderType);
             Assert.That(recorder, Is.Not.Null);
@@ -97,15 +131,18 @@ namespace EachOneCoin.Tests
             object[] args = { generatedPath, null, null };
             Assert.That(storageType.GetMethod("TryLoad").Invoke(null, args), Is.EqualTo(true), args[2] as string);
             object data = args[1];
+            var replayMap = resolveMap != null ? resolveMap(data) : expectedMap;
+            Assert.That(replayMap, Is.SameAs(expectedMap));
             yield return SceneManager.UnloadSceneAsync(arena);
             mapSelectionType.GetProperty("Selected").SetValue(null, null);
             selectionType.GetProperty("Pending").SetValue(null, data);
-            selectionType.GetProperty("PendingMap").SetValue(null, testMap);
+            selectionType.GetProperty("PendingMap").SetValue(null, replayMap);
             yield return SceneManager.LoadSceneAsync(ArenaPath, LoadSceneMode.Additive);
             arena = SceneManager.GetSceneByPath(ArenaPath);
             yield return null;
             match = arena.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren(matchType, true)).Single();
-            Assert.That(matchType.GetProperty("MapDefinition").GetValue(match), Is.EqualTo(testMap));
+            Assert.That(matchType.GetProperty("MapDefinition").GetValue(match), Is.EqualTo(expectedMap));
+            checkBoard?.Invoke(arena);
             var player = match.GetComponent(playerType);
             Assert.That(player, Is.Not.Null);
             Assert.That(playerType.GetField("failed", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player), Is.EqualTo(false));
