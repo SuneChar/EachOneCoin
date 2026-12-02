@@ -68,6 +68,8 @@ namespace EachOneCoin
         public int schemaVersion = 1;
         public List<MetricCounterEntry> counters = new List<MetricCounterEntry>();
         public List<string> unlockedAchievementIds = new List<string>();
+        // Only new unlocks are added here; saves predating this field are already viewed.
+        public List<string> pendingAchievementRevealIds = new List<string>();
         public List<AchievementUnlockTime> achievementUnlockTimes = new List<AchievementUnlockTime>();
         public List<string> playedMapIds = new List<string>();
         public List<string> viewedCodexIds = new List<string>();
@@ -123,9 +125,21 @@ namespace EachOneCoin
             if (unlockedAchievementIds == null) unlockedAchievementIds = new List<string>();
             if (unlockedAchievementIds.Contains(achievementId)) return false;
             unlockedAchievementIds.Add(achievementId);
+            if (pendingAchievementRevealIds == null) pendingAchievementRevealIds = new List<string>();
+            if (!pendingAchievementRevealIds.Contains(achievementId)) pendingAchievementRevealIds.Add(achievementId);
             if (achievementUnlockTimes == null) achievementUnlockTimes = new List<AchievementUnlockTime>();
             achievementUnlockTimes.Add(new AchievementUnlockTime { id = achievementId, utc = DateTime.UtcNow.ToString("O") });
             return true;
+        }
+
+        public bool IsAchievementRevealPending(string id)
+        {
+            return IsUnlocked(id) && pendingAchievementRevealIds != null && pendingAchievementRevealIds.Contains(id);
+        }
+
+        public bool MarkAchievementRevealed(string id)
+        {
+            return IsUnlocked(id) && pendingAchievementRevealIds != null && pendingAchievementRevealIds.Remove(id);
         }
 
         public string GetUnlockTime(string achievementId)
@@ -170,6 +184,7 @@ namespace EachOneCoin
                 }
             }
             if (unlockedAchievementIds != null) copy.unlockedAchievementIds.AddRange(unlockedAchievementIds);
+            if (pendingAchievementRevealIds != null) copy.pendingAchievementRevealIds.AddRange(pendingAchievementRevealIds);
             if (achievementUnlockTimes != null)
                 foreach (var entry in achievementUnlockTimes)
                     if (entry != null) copy.achievementUnlockTimes.Add(new AchievementUnlockTime { id = entry.id, utc = entry.utc });

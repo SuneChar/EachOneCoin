@@ -88,6 +88,21 @@ namespace EachOneCoin.Tests.EditMode
         }
 
         [Test]
+        public void AchievementReveal_LegacySavesAreViewed_NewUnlockPersistsUntilRevealed()
+        {
+            var legacy = UnityEngine.JsonUtility.FromJson<ProgressionSaveData>("{\"unlockedAchievementIds\":[\"old\"]}");
+            Assert.IsFalse(legacy.IsAchievementRevealPending("old"));
+            Assert.IsTrue(legacy.Unlock("new"));
+            Assert.IsTrue(legacy.IsAchievementRevealPending("new"));
+            var reloaded = UnityEngine.JsonUtility.FromJson<ProgressionSaveData>(UnityEngine.JsonUtility.ToJson(legacy.Clone()));
+            Assert.IsTrue(reloaded.IsAchievementRevealPending("new"));
+            Assert.IsTrue(reloaded.MarkAchievementRevealed("new"));
+            Assert.IsFalse(reloaded.MarkAchievementRevealed("new"));
+            Assert.IsFalse(reloaded.IsAchievementRevealPending("new"));
+            Assert.IsTrue(reloaded.IsUnlocked("new"));
+        }
+
+        [Test]
         public void RecordMatchOutcome_IgnoresReplayMatches()
         {
             ProjectProgression.RecordMatch(system, new MatchOutcomeRecord

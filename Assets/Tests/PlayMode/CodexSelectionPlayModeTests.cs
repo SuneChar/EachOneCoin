@@ -77,6 +77,27 @@ namespace EachOneCoin.Tests
                     onClick.GetType().GetMethod("Invoke", Type.EmptyTypes).Invoke(onClick, null);
                 }
 
+                // A newly unlocked achievement stays pending until its reveal completes.
+                model.Data.Unlock(rules[0].id);
+                uiType.GetField("achievementRevealSeconds", hidden).SetValue(ui, 0.15f);
+                uiType.GetMethod("RebuildCards", hidden).Invoke(ui, null);
+                var lore = uiType.GetField("achievementLoreText", hidden).GetValue(ui);
+                var image = uiType.GetField("achievementLargeImage", hidden).GetValue(ui);
+                Assert.AreEqual(string.Empty, Text(lore));
+                Click((Component)Cards()[0]);
+                Assert.IsTrue(model.Data.IsAchievementRevealPending(rules[0].id));
+                Assert.AreEqual(string.Empty, Text(lore));
+                Assert.Less((float)image.GetType().GetProperty("fillAmount").GetValue(image), 1f);
+                selectCategory.Invoke(ui, new object[] { CodexCategory.Cosmetics });
+                Assert.IsTrue(model.Data.IsAchievementRevealPending(rules[0].id), "interrupted reveal remains pending");
+                selectCategory.Invoke(ui, new object[] { CodexCategory.Achievements });
+                Click((Component)Cards()[0]);
+                float deadline = Time.realtimeSinceStartup + 3f;
+                while (model.Data.IsAchievementRevealPending(rules[0].id) && Time.realtimeSinceStartup < deadline) yield return null;
+                Assert.IsFalse(model.Data.IsAchievementRevealPending(rules[0].id), "completed reveal is saved as viewed");
+                Assert.AreEqual(rules[0].lore, Text(lore));
+                Assert.AreEqual(1f, (float)image.GetType().GetProperty("fillAmount").GetValue(image));
+
                 foreach (CodexCategory category in Enum.GetValues(typeof(CodexCategory)))
                 {
                     model.LoadData(new ProgressionSaveData());

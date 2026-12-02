@@ -38,7 +38,8 @@ namespace EachOneCoin.Gameplay.Codex
             Color accentColor,
             Sprite icon,
             bool unlocked,
-            Action<string> selectedCallback)
+            Action<string> selectedCallback,
+            bool pendingReveal = false)
         {
             entryId = id ?? string.Empty;
             onSelected = selectedCallback;
@@ -52,7 +53,7 @@ namespace EachOneCoin.Gameplay.Codex
                 statusBadgeText.color = unlocked ? accentColor : new Color(0.365f, 0.384f, 0.427f, 1f);
             }
             if (accentBar != null) accentBar.color = unlocked ? accentColor : new Color(0.55f, 0.56f, 0.60f, 0.6f);
-            if (cardBackground != null) cardBackground.color = unlocked ? new Color(0.980f, 0.973f, 0.949f, 0.96f) : new Color(0.92f, 0.91f, 0.87f, 0.85f);
+            if (cardBackground != null) cardBackground.color = pendingReveal ? new Color(1f, 0.82f, 0.38f, 1f) : unlocked ? new Color(0.980f, 0.973f, 0.949f, 0.96f) : new Color(0.92f, 0.91f, 0.87f, 0.85f);
             if (iconImage != null)
             {
                 iconImage.sprite = icon;

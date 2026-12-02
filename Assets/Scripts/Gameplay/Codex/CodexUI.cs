@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections;
 using EachOneCoin.Gameplay.Boot;
 using QFramework;
 using TMPro;
@@ -24,6 +25,7 @@ namespace EachOneCoin.Gameplay.Codex
             public Color Accent;
             public Sprite Icon;
             public bool Unlocked;
+            public bool PendingReveal;
         }
 
         [SerializeField] private GameObject panel;
@@ -41,6 +43,11 @@ namespace EachOneCoin.Gameplay.Codex
         [SerializeField] private TMP_Text detailStatsText;
         [SerializeField] private TMP_Text detailLoreText;
         [SerializeField] private Image detailImage;
+        [SerializeField] private Image achievementLargeImage;
+        [SerializeField] private TMP_Text achievementDescText;
+        [SerializeField] private TMP_Text achievementStatsText;
+        [SerializeField] private TMP_Text achievementLoreText;
+        [SerializeField, Min(0.1f)] private float achievementRevealSeconds = 1.15f;
         [SerializeField] private BootCornerFoldView returnCornerFold;
         [SerializeField] private Button fallbackBackButton;
 
@@ -57,6 +64,8 @@ namespace EachOneCoin.Gameplay.Codex
         private bool listenersBound;
         private ProgressionModel observedProgression;
         private string selectedEntryId;
+        private Coroutine revealRoutine;
+        private string revealingId;
 
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
@@ -102,6 +111,7 @@ namespace EachOneCoin.Gameplay.Codex
 
         private void OnDisable()
         {
+            CancelReveal();
             if (observedProgression != null) observedProgression.Changed -= HandleProgressChanged;
             observedProgression = null;
         }
@@ -142,14 +152,16 @@ namespace EachOneCoin.Gameplay.Codex
 
         public void CloseImmediate()
         {
+            CancelReveal();
             if (panel != null) panel.SetActive(false);
             onOpenChanged?.Invoke(false);
         }
 
         public void SelectCategory(CodexCategory category)
         {
-            if (activeCategory != category) selectedEntryId = null;
+            if (activeCategory != category) { CancelReveal(); selectedEntryId = null; }
             activeCategory = category;
+            ApplyDetailLayout();
             RefreshTabs();
             RebuildCards();
         }
@@ -233,7 +245,7 @@ namespace EachOneCoin.Gameplay.Codex
             {
                 var entry = currentEntries[i];
                 var card = SpawnCard();
-                card.Bind(entry.Id, entry.Title, entry.Subtitle, entry.Description, entry.Badge, entry.Accent, entry.Icon, entry.Unlocked, HandleCardSelected);
+                card.Bind(entry.Id, entry.Title, entry.Subtitle, entry.Description, entry.Badge, entry.Accent, entry.PendingReveal && catalog != null ? catalog.LockedImage : entry.Icon, entry.Unlocked, HandleCardSelected, entry.PendingReveal);
                 if (entry.Id == selectedEntryId) selectedIndex = i;
                 if (!string.IsNullOrEmpty(focusedEntryId) && entry.Id == focusedEntryId) restoredFocus = card.gameObject;
             }
@@ -271,7 +283,8 @@ namespace EachOneCoin.Gameplay.Codex
                 var visibility = rule.hidden ? AchievementVisibility.Hidden : rule.visibility;
                 bool showName = unlocked || visibility != AchievementVisibility.Hidden;
                 bool showCondition = unlocked || visibility == AchievementVisibility.Visible;
-                string badge = !showName ? string.Empty : unlocked ? "已解锁" : showCondition ? $"{Mathf.Min(current, target)}/{target}" : "未解锁";
+                bool pending = model != null && model.Data.IsAchievementRevealPending(rule.id);
+                string badge = pending ? "待查看" : !showName ? string.Empty : unlocked ? "已解锁" : showCondition ? $"{Mathf.Min(current, target)}/{target}" : "未解锁";
                 string date = model != null ? model.Data.GetUnlockTime(rule.id) : string.Empty;
                 string completed = DateTime.TryParse(date, null, System.Globalization.DateTimeStyles.RoundtripKind, out var parsed)
                     ? parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "时间未知";
@@ -288,7 +301,8 @@ namespace EachOneCoin.Gameplay.Codex
                     Icon = unlocked ? (rule.image != null ? rule.image : catalog != null ? catalog.MissingArtImage : null) : catalog != null ? catalog.LockedImage : null,
                     Badge = badge,
                     Accent = accent,
-                    Unlocked = unlocked
+                    Unlocked = unlocked,
+                    PendingReveal = pending
                 });
             }
 
@@ -379,6 +393,51 @@ namespace EachOneCoin.Gameplay.Codex
             if (summaryText != null) summaryText.text = $"地图图鉴：共 {count} 张";
         }
 
+        private void ApplyDetailLayout()
+        {
+            bool achievement = activeCategory == CodexCategory.Achievements && achievementLargeImage != null;
+            if (detailDescText != null) detailDescText.gameObject.SetActive(!achievement);
+            if (detailStatsText != null) detailStatsText.gameObject.SetActive(!achievement);
+            if (detailLoreText != null) detailLoreText.gameObject.SetActive(!achievement);
+            if (achievementDescText != null) achievementDescText.gameObject.SetActive(achievement);
+            if (achievementStatsText != null) achievementStatsText.gameObject.SetActive(achievement);
+            if (achievementLoreText != null) achievementLoreText.gameObject.SetActive(achievement);
+            if (achievementLargeImage != null) achievementLargeImage.gameObject.SetActive(achievement);
+        }
+
+        private void CancelReveal()
+        {
+            if (revealRoutine != null) StopCoroutine(revealRoutine);
+            revealRoutine = null; revealingId = null;
+        }
+
+        private IEnumerator RevealAchievement(EntryRecord entry)
+        {
+            revealingId = entry.Id;
+            if (detailLoreText != null) detailLoreText.text = string.Empty;
+            if (achievementLoreText != null) achievementLoreText.text = string.Empty;
+            if (achievementLargeImage != null)
+            {
+                achievementLargeImage.sprite = entry.Icon;
+                achievementLargeImage.enabled = entry.Icon != null;
+                achievementLargeImage.fillAmount = 0;
+                achievementLargeImage.color = new Color(1, 1, 1, 0.35f);
+            }
+            float elapsed = 0;
+            while (elapsed < achievementRevealSeconds)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                float t = Mathf.Clamp01(elapsed / Mathf.Max(0.1f, achievementRevealSeconds));
+                float eased = 1f - Mathf.Pow(1f - t, 3f);
+                if (achievementLargeImage != null) { achievementLargeImage.fillAmount = eased; achievementLargeImage.color = new Color(1, 1, 1, Mathf.Lerp(0.35f, 1f, eased)); }
+                yield return null;
+            }
+            revealRoutine = null; revealingId = null;
+            entry.PendingReveal = false;
+            GameArchitecture.Interface.GetSystem<ProgressionSystem>()?.MarkAchievementRevealed(entry.Id);
+            ShowDetail(entry);
+        }
+
         private void ShowDetail(EntryRecord entry)
         {
             if (entry == null) return;
@@ -386,8 +445,20 @@ namespace EachOneCoin.Gameplay.Codex
             if (detailTitleText != null) detailTitleText.text = entry.Title;
             if (detailDescText != null) detailDescText.text = entry.Description;
             if (detailStatsText != null) detailStatsText.text = entry.Stats;
-            if (detailLoreText != null) detailLoreText.text = entry.Lore ?? string.Empty;
-            if (detailImage != null) { detailImage.sprite = entry.Icon; detailImage.enabled = entry.Icon != null; }
+            if (achievementDescText != null) achievementDescText.text = entry.Description;
+            if (achievementStatsText != null) achievementStatsText.text = entry.Stats;
+            bool achievement = activeCategory == CodexCategory.Achievements && achievementLargeImage != null;
+            bool revealing = achievement && revealingId == entry.Id;
+            if (detailLoreText != null) detailLoreText.text = entry.PendingReveal || revealing ? string.Empty : entry.Lore ?? string.Empty;
+            if (achievementLoreText != null) achievementLoreText.text = entry.PendingReveal || revealing ? string.Empty : entry.Lore ?? string.Empty;
+            if (detailImage != null) { detailImage.sprite = entry.Icon; detailImage.enabled = !achievement && entry.Icon != null; }
+            if (achievement && !revealing)
+            {
+                achievementLargeImage.sprite = entry.PendingReveal ? (catalog != null ? catalog.LockedImage : null) : entry.Icon;
+                achievementLargeImage.enabled = achievementLargeImage.sprite != null;
+                achievementLargeImage.fillAmount = 1f;
+                achievementLargeImage.color = Color.white;
+            }
         }
 
         private void ClearDetail()
@@ -396,7 +467,11 @@ namespace EachOneCoin.Gameplay.Codex
             if (detailTitleText != null) detailTitleText.text = string.Empty;
             if (detailDescText != null) detailDescText.text = string.Empty;
             if (detailStatsText != null) detailStatsText.text = string.Empty;
+            if (achievementDescText != null) achievementDescText.text = string.Empty;
+            if (achievementStatsText != null) achievementStatsText.text = string.Empty;
             if (detailLoreText != null) detailLoreText.text = string.Empty;
+            if (achievementLoreText != null) achievementLoreText.text = string.Empty;
+            if (achievementLargeImage != null) achievementLargeImage.enabled = false;
             if (detailImage != null) { detailImage.sprite = null; detailImage.enabled = false; }
         }
 
@@ -428,8 +503,10 @@ namespace EachOneCoin.Gameplay.Codex
             {
                 if (currentEntries[i].Id == entryId)
                 {
+                    if (revealingId != entryId) CancelReveal();
                     selectedEntryId = entryId;
                     ShowDetail(currentEntries[i]);
+                    if (currentEntries[i].PendingReveal && revealRoutine == null) revealRoutine = StartCoroutine(RevealAchievement(currentEntries[i]));
                     break;
                 }
             }

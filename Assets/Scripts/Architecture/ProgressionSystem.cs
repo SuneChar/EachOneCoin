@@ -61,6 +61,11 @@ namespace EachOneCoin
             PersistAndNotify();
         }
 
+        public void MarkAchievementRevealed(string achievementId)
+        {
+            if (model.Data.MarkAchievementRevealed(achievementId)) PersistAndNotify();
+        }
+
         public void ClearAllProgress()
         {
             TryClearAllProgress(out _);
