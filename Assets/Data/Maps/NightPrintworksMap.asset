@@ -1,0 +1,1587 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 3ac20c950cfb8a24d8489a415ca525c2, type: 3}
+  m_Name: NightPrintworksMap
+  m_EditorClassIdentifier: 
+  mapId: night-printworks
+  displayName: "\u591C\u73ED\u5370\u5382"
+  codexImage: {fileID: 0}
+  codexLore: "\u6D45\u8272\u7EB8\u5E26\u7A7F\u8FC7\u58A8\u8272\u5382\u623F\u3002\u4E24\u53F0\u79FB\u52A8\u538B\u673A\u6A2A\u626B\u4E2D\u6BB5\uFF0C\u4EA4\u9519\u6321\u677F\u5916\u4ECD\u6709\u8DEF\u53EF\u7ED5\u3002"
+  width: 17
+  height: 17
+  defaultTilePrefab: {fileID: 1641411686899873670, guid: 138e419ac7a6c534dbc71b05c1af619a,
+    type: 3}
+  wallPrefab: {fileID: 6216730844494549634, guid: 2e63ab0c18f90ee43942e7834fd4e9cf,
+    type: 3}
+  cells:
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 3
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 861200002174895566, guid: e782ca574315d944a94fb9fd68a717b8,
+      type: 3}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  - terrain: 0
+    height: 0
+    direction: 0
+    tilePrefabOverride: {fileID: 0}
+    meshOverride: {fileID: 0}
+  spawns:
+  - {x: 2, y: 2}
+  - {x: 14, y: 2}
+  - {x: 2, y: 14}
+  - {x: 14, y: 14}
+  mines:
+  - {x: 8, y: 3}
+  - {x: 13, y: 8}
+  - {x: 3, y: 8}
+  - {x: 8, y: 13}
+  mineDisplayNames:
+  - "\u8FDB\u7EB8\u53F0"
+  - "\u538B\u5370\u53F0"
+  - "\u5206\u7EB8\u53F0"
+  - "\u6536\u7EB8\u53F0"
+  mineAnnouncementNames:
+  - "\u8FDB\u7EB8\u53F0"
+  - "\u538B\u5370\u53F0"
+  - "\u5206\u7EB8\u53F0"
+  - "\u6536\u7EB8\u53F0"
+  objects:
+  - id: print-carriage-south
+    group: 1
+    prefab: {fileID: 7486571843818385204, guid: 71848ce737e689543819ed65e0f486c6,
+      type: 3}
+    position: {x: -3, y: 0.01, z: -1}
+    rotation: {x: 0, y: 0, z: 0}
+    overridePatrolSpeed: 1
+    patrolSpeed: 2.15
+    overridePatrolEndOffset: 1
+    patrolEndOffset: {x: 6, y: 0, z: 0}
+    overridePatrolPhase: 1
+    patrolPhase: 0.12
+    overrideInitiallyVisible: 0
+    initiallyVisible: 0
+  - id: print-carriage-north
+    group: 1
+    prefab: {fileID: 7486571843818385204, guid: 71848ce737e689543819ed65e0f486c6,
+      type: 3}
+    position: {x: 3, y: 0.01, z: 1}
+    rotation: {x: 0, y: 0, z: 0}
+    overridePatrolSpeed: 1
+    patrolSpeed: 2.15
+    overridePatrolEndOffset: 1
+    patrolEndOffset: {x: -6, y: 0, z: 0}
+    overridePatrolPhase: 1
+    patrolPhase: 0.62
+    overrideInitiallyVisible: 0
+    initiallyVisible: 0
+  boardPieces:
+  - piece: {fileID: 11400000, guid: 318bd6713c9019346bf0c3ea556706a4, type: 2}
+    origin: {x: 6, y: 3}
+    direction: 0
+  - piece: {fileID: 11400000, guid: 19da1c9f6b566f544ab1e503218f4af0, type: 2}
+    origin: {x: 7, y: 2}
+    direction: 0
+  - piece: {fileID: 11400000, guid: 318bd6713c9019346bf0c3ea556706a4, type: 2}
+    origin: {x: 3, y: 9}
+    direction: 1
+  - piece: {fileID: 11400000, guid: 19da1c9f6b566f544ab1e503218f4af0, type: 2}
+    origin: {x: 2, y: 9}
+    direction: 1
+  - piece: {fileID: 11400000, guid: 318bd6713c9019346bf0c3ea556706a4, type: 2}
+    origin: {x: 9, y: 13}
+    direction: 2
+  - piece: {fileID: 11400000, guid: 19da1c9f6b566f544ab1e503218f4af0, type: 2}
+    origin: {x: 9, y: 14}
+    direction: 2
+  - piece: {fileID: 11400000, guid: 318bd6713c9019346bf0c3ea556706a4, type: 2}
+    origin: {x: 13, y: 6}
+    direction: 3
+  - piece: {fileID: 11400000, guid: 19da1c9f6b566f544ab1e503218f4af0, type: 2}
+    origin: {x: 14, y: 7}
+    direction: 3
+  - piece: {fileID: 11400000, guid: fd0bada305e74b14294d57fc25325562, type: 2}
+    origin: {x: 8, y: 3}
+    direction: 0
+  - piece: {fileID: 11400000, guid: fd0bada305e74b14294d57fc25325562, type: 2}
+    origin: {x: 13, y: 8}
+    direction: 0
+  - piece: {fileID: 11400000, guid: fd0bada305e74b14294d57fc25325562, type: 2}
+    origin: {x: 3, y: 8}
+    direction: 0
+  - piece: {fileID: 11400000, guid: fd0bada305e74b14294d57fc25325562, type: 2}
+    origin: {x: 8, y: 13}
+    direction: 0
+  heightUnit: 0.25
+  slowMultiplier: 0.5

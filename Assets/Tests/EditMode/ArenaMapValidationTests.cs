@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using EachOneCoin;
@@ -274,6 +275,85 @@ public class ArenaMapValidationTests
     public void DefaultLayout_WithId_IsValid()
     {
         Assert.That(IsValid(out var error), Is.True, error);
+    }
+
+    [TestCase("TidalHarborMap", true)]
+    [TestCase("OchreQuarryMap", false)]
+    [TestCase("NightPrintworksMap", true)]
+    public void ThemedMap_IsInCatalog_WithConnectedSpawnsAndMines(string assetName, bool supportsLan)
+    {
+        const string mapsPath = "Assets/Data/Maps/";
+        var shipped = AssetDatabase.LoadAssetAtPath<ScriptableObject>(mapsPath + assetName + ".asset");
+        var catalog = AssetDatabase.LoadAssetAtPath<ScriptableObject>(mapsPath + "ArenaMapCatalog.asset");
+        Assert.That(shipped, Is.Not.Null, assetName);
+        Assert.That(catalog, Is.Not.Null);
+        var entries = ((Array)catalog.GetType().GetProperty("Maps").GetValue(catalog)).Cast<ScriptableObject>().ToArray();
+        Assert.That(entries, Does.Contain(shipped));
+        Assert.That(entries, Does.Not.Contain(null));
+        Type mapType = shipped.GetType();
+        var id = mapType.GetProperty("MapId");
+        Assert.That(entries.Select(entry => id.GetValue(entry)), Is.Unique);
+
+        object[] validation = { shipped, null };
+        Assert.That(validate.Invoke(null, validation), Is.True, validation[1] as string);
+        var replay = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayStorage, Assembly-CSharp", true);
+        Assert.That(replay.GetMethod("IsMapSupported").Invoke(null, validation), Is.True, validation[1] as string);
+        var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true);
+        Assert.That(fingerprint.GetMethod("IsFixedProtocolCompatible").Invoke(null, new object[] { shipped }), Is.EqualTo(supportsLan));
+        var room = Type.GetType("LanRoomUI, Assembly-CSharp", true);
+        var lanMaps = ((Array)room.GetMethod("CollectCompatibleMaps").Invoke(null, new object[] { catalog })).Cast<ScriptableObject>();
+        Assert.That(lanMaps.Contains(shipped), Is.EqualTo(supportsLan));
+        if (supportsLan)
+        {
+            string hash = (string)fingerprint.GetMethod("Compute").Invoke(null, new object[] { shipped });
+            object[] selection = { id.GetValue(shipped), hash, null };
+            Assert.That(catalog.GetType().GetMethod("TryResolveNetworkMap").Invoke(catalog, selection), Is.True);
+            Assert.That(selection[2], Is.SameAs(shipped));
+        }
+
+        AssertSpawnAndMineConnectivity(shipped);
+    }
+
+    private static void AssertSpawnAndMineConnectivity(ScriptableObject shipped)
+    {
+        Type mapType = shipped.GetType();
+        int width = (int)mapType.GetProperty("Width").GetValue(shipped);
+        int height = (int)mapType.GetProperty("Height").GetValue(shipped);
+        var spawns = (Vector2Int[])mapType.GetProperty("Spawns").GetValue(shipped);
+        var mines = (Vector2Int[])mapType.GetProperty("Mines").GetValue(shipped);
+        var topology = Type.GetType("EachOneCoin.Gameplay.ArenaMapTopology, Assembly-CSharp", true);
+        var canTraverse = topology.GetMethod("CanTraverse");
+        var blocked = new HashSet<Vector2Int>();
+        foreach (object placement in (Array)mapType.GetProperty("BoardPieces").GetValue(shipped))
+        {
+            Type placementType = placement.GetType();
+            object piece = placementType.GetField("piece").GetValue(placement);
+            if (piece.GetType().GetProperty("Mount").GetValue(piece).ToString() != "Obstacle") continue;
+            var footprint = (RectInt)placementType.GetProperty("Footprint").GetValue(placement);
+            foreach (var cell in footprint.allPositionsWithin) blocked.Add(cell);
+        }
+
+        // Non-hole terrain traversal is bidirectional, so a single search verifies all eight points.
+        var directions = new[] { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
+        var visited = new HashSet<Vector2Int> { spawns[0] };
+        var pending = new Queue<Vector2Int>();
+        pending.Enqueue(spawns[0]);
+        while (pending.Count > 0)
+        {
+            Vector2Int from = pending.Dequeue();
+            foreach (var direction in directions)
+            {
+                Vector2Int to = from + direction;
+                if (to.x < 0 || to.y < 0 || to.x >= width || to.y >= height || visited.Contains(to) || blocked.Contains(to))
+                    continue;
+                if (!(bool)canTraverse.Invoke(null, new object[] { shipped, new GridPosition(from.x, from.y), new GridPosition(to.x, to.y), false }))
+                    continue;
+                visited.Add(to);
+                pending.Enqueue(to);
+            }
+        }
+        foreach (var point in spawns.Concat(mines))
+            Assert.That(visited, Does.Contain(point), $"点位 {point} 无法从 {spawns[0]} 到达。");
     }
 
     [Test]
