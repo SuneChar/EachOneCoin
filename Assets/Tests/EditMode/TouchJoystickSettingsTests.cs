@@ -50,7 +50,7 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
-        public void TouchSettings_StoresAndReadsBothJoystickModes()
+        public void TouchSettings_DefaultsToFloatingAndHonorsBothSavedModes()
         {
             bool existed = PlayerPrefs.HasKey(PreferenceKey);
             int previous = PlayerPrefs.GetInt(PreferenceKey, 0);
@@ -59,6 +59,11 @@ namespace EachOneCoin.Tests
                 var settings = Type.GetType("EachOneCoin.Gameplay.TouchSettings, Assembly-CSharp", true);
                 var modeType = Type.GetType("EachOneCoin.Gameplay.TouchJoystickMode, Assembly-CSharp", true);
                 var property = settings.GetProperty("JoystickMode");
+                var floating = Enum.Parse(modeType, "Floating");
+                PlayerPrefs.DeleteKey(PreferenceKey);
+                Assert.That(property.GetValue(null), Is.EqualTo(floating));
+                PlayerPrefs.SetInt(PreferenceKey, 99);
+                Assert.That(property.GetValue(null), Is.EqualTo(floating));
                 foreach (string name in new[] { "Floating", "Fixed" })
                 {
                     var value = Enum.Parse(modeType, name);

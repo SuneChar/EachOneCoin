@@ -7,6 +7,7 @@ namespace EachOneCoin.Gameplay
     public static class TouchSettings
     {
         private const string JoystickModeKey = "Touch.JoystickMode";
+        internal const TouchJoystickMode DefaultJoystickMode = TouchJoystickMode.Floating;
 
         // The device reports Android; Play Mode in the Editor reports the host platform, so the
         // Android build target is used as the preview switch there.
@@ -27,9 +28,13 @@ namespace EachOneCoin.Gameplay
         {
             get
             {
-                return PlayerPrefs.GetInt(JoystickModeKey, (int)TouchJoystickMode.Fixed) == (int)TouchJoystickMode.Floating
-                    ? TouchJoystickMode.Floating
-                    : TouchJoystickMode.Fixed;
+                int savedMode = PlayerPrefs.GetInt(JoystickModeKey, (int)DefaultJoystickMode);
+                switch (savedMode)
+                {
+                    case (int)TouchJoystickMode.Fixed: return TouchJoystickMode.Fixed;
+                    case (int)TouchJoystickMode.Floating: return TouchJoystickMode.Floating;
+                    default: return DefaultJoystickMode;
+                }
             }
             set
             {

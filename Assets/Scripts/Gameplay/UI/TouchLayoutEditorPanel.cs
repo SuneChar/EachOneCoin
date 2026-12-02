@@ -46,7 +46,7 @@ namespace EachOneCoin.Gameplay
         public void Open()
         {
             gameObject.SetActive(true);
-            draft = TouchLayoutSettings.Load().Copy();
+            draft = TouchLayoutSettings.LoadOverrides();
             draftJoystickMode = TouchSettings.JoystickMode;
             selected = 0;
             statusLabel.text = "选择控件并拖动；浮动摇杆位置由触点决定。";
@@ -99,6 +99,7 @@ namespace EachOneCoin.Gameplay
         private void ResetDraft()
         {
             draft = new TouchLayoutData();
+            draftJoystickMode = TouchSettings.DefaultJoystickMode;
             statusLabel.text = "已恢复默认预览；保存后生效。";
             Refresh();
         }
@@ -155,13 +156,15 @@ namespace EachOneCoin.Gameplay
         {
             var entry = draft.controls[index];
             if (entry.configured) return entry;
+            var control = (TouchLayoutControl)index;
+            entry = TouchLayoutSettings.GetDefaultEntry(control);
+            if (entry.configured) return entry;
+
             entry.scale = 1f;
             Rect safe = Screen.safeArea;
             var canvas = GetComponentInParent<Canvas>().rootCanvas;
             float factor = canvas.scaleFactor;
-            Vector2 screen = index == 0 ? new Vector2(145f * factor, 145f * factor)
-                : index == 1 || index == 3 ? new Vector2(Screen.width - 145f * factor, 145f * factor)
-                : index == 2 ? new Vector2(Screen.width - 320f * factor, 105f * factor)
+            Vector2 screen = control == TouchLayoutControl.Spectator ? new Vector2(Screen.width - 145f * factor, 145f * factor)
                 : new Vector2(Screen.width - 376f * factor, Screen.height - 65f * factor);
             entry.normalizedPosition = safe.width > 0f && safe.height > 0f
                 ? new Vector2((screen.x - safe.xMin) / safe.width, (screen.y - safe.yMin) / safe.height)

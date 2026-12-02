@@ -30,7 +30,7 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
-        public void Layout_SaveAndLoadPreservesConfiguredPositionAndScale()
+        public void Layout_LoadUsesAnExistingOverrideAndFillsTheOthersFromDefaults()
         {
             var data = Activator.CreateInstance(dataType);
             var controls = (Array)dataType.GetField("controls").GetValue(data);
@@ -40,11 +40,13 @@ namespace EachOneCoin.Tests
             entry.GetType().GetField("scale").SetValue(entry, 1.2f);
             controls.SetValue(entry, 0);
             Assert.That(settings.GetMethod("Save").Invoke(null, new[] { data }), Is.EqualTo(true));
+            string savedOverrides = PlayerPrefs.GetString(Key);
             var loaded = settings.GetMethod("Load").Invoke(null, null);
-            var actual = ((Array)dataType.GetField("controls").GetValue(loaded)).GetValue(0);
-            Assert.That(actual.GetType().GetField("configured").GetValue(actual), Is.EqualTo(true));
-            Assert.That(actual.GetType().GetField("normalizedPosition").GetValue(actual), Is.EqualTo(new Vector2(0.2f, 0.3f)));
-            Assert.That(actual.GetType().GetField("scale").GetValue(actual), Is.EqualTo(1.2f));
+            controls = (Array)dataType.GetField("controls").GetValue(loaded);
+            AssertEntry(controls, 0, new Vector2(0.2f, 0.3f), 1.2f);
+            AssertEntry(controls, 1, new Vector2(0.748544574f, 0.354317158f), 1.225296736f);
+            AssertEntry(controls, 2, new Vector2(0.880458713f, 0.506060779f), 1.192723632f);
+            Assert.That(PlayerPrefs.GetString(Key), Is.EqualTo(savedOverrides));
         }
 
         [Test]
@@ -59,21 +61,43 @@ namespace EachOneCoin.Tests
             Assert.That(result, Is.EqualTo(new Vector2(0.5f, 0.5f)));
         }
 
-        [Test]
-        public void InvalidOrCorruptData_DoesNotProduceConfiguredLayout()
+        [TestCase(null)]
+        [TestCase("invalid json")]
+        public void Layout_MissingOrCorruptOverridesUseProjectDefaults(string saved)
         {
-            PlayerPrefs.SetString(Key, "invalid json");
+            if (saved != null) PlayerPrefs.SetString(Key, saved);
             var loaded = settings.GetMethod("Load").Invoke(null, null);
             var controls = (Array)dataType.GetField("controls").GetValue(loaded);
-            foreach (var entry in controls) Assert.That(entry.GetType().GetField("configured").GetValue(entry), Is.EqualTo(false));
+            AssertEntry(controls, 0, new Vector2(0.151012212f, 0.276285470f), 1.5f);
+            AssertEntry(controls, 1, new Vector2(0.748544574f, 0.354317158f), 1.225296736f);
+            AssertEntry(controls, 2, new Vector2(0.880458713f, 0.506060779f), 1.192723632f);
+            for (int index = 3; index < controls.Length; index++)
+            {
+                var entry = controls.GetValue(index);
+                Assert.That(entry.GetType().GetField("configured").GetValue(entry), Is.False);
+            }
+        }
+
+        [Test]
+        public void Layout_SaveRejectsPositionsOutsideTheSafeArea()
+        {
             var invalid = Activator.CreateInstance(dataType);
-            controls = (Array)dataType.GetField("controls").GetValue(invalid);
+            var controls = (Array)dataType.GetField("controls").GetValue(invalid);
             var first = controls.GetValue(0);
             first.GetType().GetField("configured").SetValue(first, true);
             first.GetType().GetField("normalizedPosition").SetValue(first, new Vector2(2f, 0.5f));
             first.GetType().GetField("scale").SetValue(first, 1f);
             controls.SetValue(first, 0);
             Assert.That(settings.GetMethod("Save").Invoke(null, new[] { invalid }), Is.EqualTo(false));
+        }
+
+        private static void AssertEntry(Array controls, int index, Vector2 position, float scale)
+        {
+            var entry = controls.GetValue(index);
+            var type = entry.GetType();
+            Assert.That(type.GetField("configured").GetValue(entry), Is.True);
+            Assert.That(type.GetField("normalizedPosition").GetValue(entry), Is.EqualTo(position));
+            Assert.That(type.GetField("scale").GetValue(entry), Is.EqualTo(scale));
         }
     }
 }
