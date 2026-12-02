@@ -42,6 +42,8 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private string displayName;
         [SerializeField] private Sprite codexImage;
         [SerializeField, TextArea(2, 5)] private string codexLore;
+        [SerializeField, Tooltip("Optional colors for slots P1–P4. Leave empty to use the default palette.")]
+        private Color[] playerColors = Array.Empty<Color>();
         [SerializeField, Min(1)] private int width = 21;
         [SerializeField, Min(1)] private int height = 21;
         [SerializeField] private GameObject defaultTilePrefab;
@@ -78,5 +80,16 @@ namespace EachOneCoin.Gameplay
         public ArenaBoardPiecePlacement[] BoardPieces => boardPieces ?? Array.Empty<ArenaBoardPiecePlacement>();
         public float HeightUnit => heightUnit;
         public float SlowMultiplier => slowMultiplier;
+
+        public bool TryGetPlayerColor(int slot, out Color color)
+        {
+            if (playerColors != null && playerColors.Length == 4 && slot >= 0 && slot < playerColors.Length)
+            {
+                color = playerColors[slot];
+                return true;
+            }
+            color = default;
+            return false;
+        }
     }
 }

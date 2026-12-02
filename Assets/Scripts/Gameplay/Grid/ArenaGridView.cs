@@ -128,7 +128,11 @@ namespace EachOneCoin.Gameplay
             result.y = SurfaceHeightAt(result);
             return result;
         }
-        public Color PlayerColor(int id) => visualConfig != null ? visualConfig.PlayerColor(id, colors[id]) : colors[id];
+        public Color PlayerColor(int id)
+        {
+            if (map != null && map.TryGetPlayerColor(id, out var mapColor)) return mapColor;
+            return visualConfig != null ? visualConfig.PlayerColor(id, colors[id]) : colors[id];
+        }
         public bool IsConnected(int id, GridPosition cell) => connected[id][cell.X, cell.Y];
 
         public void Refresh(GridModel grid)
