@@ -25,7 +25,11 @@ public class ArenaMapValidationTests
     }
 
     [TearDown]
-    public void TearDown() => UnityEngine.Object.DestroyImmediate(map);
+    public void TearDown()
+    {
+        Undo.ClearUndo(map);
+        UnityEngine.Object.DestroyImmediate(map);
+    }
 
     private bool IsValid(out string error)
     {
@@ -33,6 +37,118 @@ public class ArenaMapValidationTests
         bool result = (bool)validate.Invoke(null, arguments);
         error = (string)arguments[1];
         return result;
+    }
+
+    private const BindingFlags WindowField = BindingFlags.Instance | BindingFlags.NonPublic;
+
+    private static void SelectTool(ScriptableObject window, string field, string value)
+    {
+        var option = window.GetType().GetField(field, WindowField);
+        option.SetValue(window, Enum.Parse(option.FieldType, value));
+    }
+
+    private static void PressCell(ScriptableObject window, int x, int y) =>
+        window.GetType().GetMethod("PressCell", WindowField).Invoke(window, new object[] { new Vector2Int(x, y) });
+
+    private static bool PaintTool(string method, out string error, params object[] values)
+    {
+        var type = Type.GetType("EachOneCoin.Editor.ArenaMapPaintTools, Assembly-CSharp-Editor", true);
+        var args = values.Concat(new object[] { null }).ToArray();
+        var result = (bool)type.GetMethod(method, BindingFlags.Static | BindingFlags.NonPublic).Invoke(null, args);
+        error = (string)args[args.Length - 1];
+        return result;
+    }
+
+    private static ScriptableObject BoardPiece(string name)
+    {
+        var piece = AssetDatabase.LoadAssetAtPath<ScriptableObject>($"Assets/Data/Maps/BoardPieces/{name}.asset");
+        Assert.That(piece, Is.Not.Null, name);
+        return piece;
+    }
+
+    private int TerrainAt(int x, int y)
+    {
+        serialized.Update();
+        return serialized.FindProperty("cells").GetArrayElementAtIndex(x * 21 + y).FindPropertyRelative("terrain").enumValueIndex;
+    }
+
+    [Test]
+    public void PaperRampBrush_WritesTerrainAndModelTogether_AndOneUndoRevertsBoth()
+    {
+        var origin = new Vector2Int(9, 9);
+        var ramp = BoardPiece("FoldedRamp");
+        Assert.That(PaintTool("TryPaintTile", out var error, map, ramp, false, origin, 1, 0, true), Is.False);
+        Assert.That(error, Does.Contain("两端"));
+        Assert.That(TerrainAt(9, 9), Is.Zero);
+        Assert.That(PaintTool("TryPaintTile", out error, map, null, false, new Vector2Int(10, 9), 0, 1, true), Is.True, error);
+
+        Undo.IncrementCurrentGroup();
+        Assert.That(PaintTool("TryPaintTile", out error, map, ramp, false, origin, 1, 0, false), Is.True, error);
+        Assert.That(TerrainAt(9, 9), Is.Zero, "hover preview must not change the terrain");
+        Assert.That(PaintTool("TryPaintTile", out error, map, ramp, false, origin, 1, 0, true), Is.True, error);
+        Assert.That(TerrainAt(9, 9), Is.EqualTo(4));
+        Assert.That(serialized.FindProperty("cells").GetArrayElementAtIndex(9 * 21 + 9).FindPropertyRelative("direction").intValue, Is.EqualTo(1));
+        Assert.That(serialized.FindProperty("boardPieces").arraySize, Is.EqualTo(1));
+        Assert.That(IsValid(out error), Is.True, error);
+        Assert.That(PaintTool("TryPaintTile", out error, map, null, false, new Vector2Int(10, 9), 0, 0, true), Is.False);
+
+        Undo.FlushUndoRecordObjects();
+        Undo.PerformUndo();
+        Assert.That(TerrainAt(9, 9), Is.Zero);
+        Assert.That(serialized.FindProperty("boardPieces").arraySize, Is.Zero);
+    }
+
+    [Test]
+    public void NarrowBridgeBrush_RejectsBlockedRotationAndErasesTheWholeSpan()
+    {
+        foreach (int x in new[] { 7, 8 })
+        foreach (int y in new[] { 9, 10, 11 })
+            Assert.That(PaintTool("TryPaintTile", out var cutError, map, null, true, new Vector2Int(x, y), 0, 0, true), Is.True, cutError);
+
+        var bridge = BoardPiece("NarrowBridge");
+        var anchor = new Vector2Int(7, 10);
+        Assert.That(PaintTool("TryPaintTile", out var error, map, bridge, false, anchor, 1, 0, true), Is.True, error);
+        Assert.That(TerrainAt(7, 10), Is.Zero);
+        Assert.That(TerrainAt(8, 10), Is.Zero);
+        Assert.That(PaintTool("TryPaintTile", out error, map, bridge, false, anchor, 0, 0, true), Is.False);
+        Assert.That(error, Does.Contain("两侧"));
+        Assert.That(PaintTool("TryPaintTile", out error, map, bridge, false, anchor, 3, 0, true), Is.True, error);
+        serialized.Update();
+        Assert.That(serialized.FindProperty("boardPieces").GetArrayElementAtIndex(0).FindPropertyRelative("direction").intValue, Is.EqualTo(3));
+        Assert.That(IsValid(out error), Is.True, error);
+
+        Undo.IncrementCurrentGroup();
+        Assert.That(PaintTool("TryErase", out error, map, new Vector2Int(8, 10), true), Is.True, error);
+        Assert.That(TerrainAt(7, 10), Is.EqualTo(1));
+        Assert.That(TerrainAt(8, 10), Is.EqualTo(1));
+        Assert.That(serialized.FindProperty("boardPieces").arraySize, Is.Zero);
+        Undo.FlushUndoRecordObjects();
+        Undo.PerformUndo();
+        Assert.That(TerrainAt(7, 10), Is.Zero);
+        Assert.That(TerrainAt(8, 10), Is.Zero);
+        Assert.That(serialized.FindProperty("boardPieces").arraySize, Is.EqualTo(1));
+    }
+
+    [Test]
+    public void MovingMine_CarriesItsTrayAndUndoRestoresBoth()
+    {
+        Vector2Int start = serialized.FindProperty("mines").GetArrayElementAtIndex(0).vector2IntValue;
+        var destination = start + Vector2Int.right;
+        Assert.That(PaintTool("TrySetMineTray", out var error, map, 0, BoardPiece("CoinTray"), true), Is.True, error);
+
+        Undo.IncrementCurrentGroup();
+        Assert.That(PaintTool("TryMovePoint", out error, map, true, 0, destination, true), Is.True, error);
+        void CheckLocation(Vector2Int wanted)
+        {
+            serialized.Update();
+            Assert.That(serialized.FindProperty("mines").GetArrayElementAtIndex(0).vector2IntValue, Is.EqualTo(wanted));
+            Assert.That(serialized.FindProperty("boardPieces").GetArrayElementAtIndex(0).FindPropertyRelative("origin").vector2IntValue, Is.EqualTo(wanted));
+        }
+        CheckLocation(destination);
+        Assert.That(IsValid(out error), Is.True, error);
+        Undo.FlushUndoRecordObjects();
+        Undo.PerformUndo();
+        CheckLocation(start);
     }
 
     private void SetBoardPiece(int index, string id, Vector2Int origin, int direction)
@@ -100,12 +216,10 @@ public class ArenaMapValidationTests
             var brush = AssetDatabase.LoadAssetAtPath<ScriptableObject>("Assets/Data/Maps/BoardPieces/StaggeredScreens.asset");
             Assert.That(brush, Is.Not.Null);
             type.GetField("map", flags).SetValue(window, map);
-            type.GetField("boardBrush", flags).SetValue(window, brush);
-            var facing = type.GetField("boardDirection", flags);
-            var mode = type.GetField("paintMode", flags);
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "BoardPiece"));
-            var paint = type.GetMethod("PaintCell", flags);
-            void Click(int x, int y) => paint.Invoke(window, new object[] { x, y });
+            type.GetField("brushPiece", flags).SetValue(window, brush);
+            var facing = type.GetField("direction", flags);
+            SelectTool(window, "brush", "Piece");
+            void Click(int x, int y) => PressCell(window, x, y);
 
             Click(7, 7);
             facing.SetValue(window, 1);
@@ -117,7 +231,7 @@ public class ArenaMapValidationTests
             Assert.That(entries.GetArrayElementAtIndex(0).FindPropertyRelative("direction").intValue, Is.EqualTo(1));
             Assert.That(IsValid(out var error), Is.True, error);
 
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "EraseBoardPiece"));
+            SelectTool(window, "tool", "Erase");
             Click(7, 8);
             serialized.Update();
             Assert.That(serialized.FindProperty("boardPieces").arraySize, Is.Zero);
@@ -329,26 +443,25 @@ public class ArenaMapValidationTests
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             type.GetField("map", flags).SetValue(window, map);
-            var mode = type.GetField("paintMode", flags);
-            var paint = type.GetMethod("PaintCell", flags);
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "Spawn"));
-            paint.Invoke(window, new object[] { 3, 3 });
+            SelectTool(window, "brush", "Spawn");
+            PressCell(window, 3, 3);
             serialized.Update();
             Assert.That(serialized.FindProperty("spawns").GetArrayElementAtIndex(0).vector2IntValue, Is.EqualTo(new Vector2Int(3, 3)));
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "Moving"));
-            paint.Invoke(window, new object[] { 4, 4 });
+            SelectTool(window, "brush", "Moving");
+            PressCell(window, 4, 4);
             serialized.Update();
             Assert.That(serialized.FindProperty("objects").arraySize, Is.EqualTo(1));
             var item = serialized.FindProperty("objects").GetArrayElementAtIndex(0);
             Assert.That(item.FindPropertyRelative("group").enumValueIndex, Is.EqualTo(1));
             Assert.That(item.FindPropertyRelative("prefab").objectReferenceValue, Is.Not.Null);
             Assert.That(IsValid(out var error), Is.True, error);
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "Spawn"));
-            paint.Invoke(window, new object[] { 4, 4 });
-            Assert.That(IsValid(out _), Is.False, "出生点和障碍重叠必须被拒绝");
-            paint.Invoke(window, new object[] { 3, 3 });
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "Moving"));
-            paint.Invoke(window, new object[] { 4, 4 });
+            SelectTool(window, "brush", "Spawn");
+            PressCell(window, 4, 4);
+            Assert.That(IsValid(out _), Is.True, "出生点和障碍重叠必须被拒绝");
+            serialized.Update();
+            Assert.That(serialized.FindProperty("spawns").GetArrayElementAtIndex(0).vector2IntValue, Is.EqualTo(new Vector2Int(3, 3)));
+            SelectTool(window, "brush", "Moving");
+            PressCell(window, 4, 4);
             serialized.Update();
             Assert.That(serialized.FindProperty("objects").arraySize, Is.EqualTo(1));
             var patrol = serialized.FindProperty("objects").GetArrayElementAtIndex(0);
@@ -360,8 +473,8 @@ public class ArenaMapValidationTests
             patrol.FindPropertyRelative("patrolEndOffset").vector3Value = Vector3.right * 2f;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Assert.That(IsValid(out _), Is.True);
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "EraseObject"));
-            paint.Invoke(window, new object[] { 4, 4 });
+            SelectTool(window, "tool", "Erase");
+            PressCell(window, 4, 4);
             serialized.Update();
             Assert.That(serialized.FindProperty("objects").arraySize, Is.Zero);
         }
@@ -380,9 +493,8 @@ public class ArenaMapValidationTests
             serialized.ApplyModifiedPropertiesWithoutUndo();
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             type.GetField("map", flags).SetValue(window, map);
-            var mode = type.GetField("paintMode", flags);
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "Moving"));
-            type.GetMethod("PaintCell", flags).Invoke(window, new object[] { 4, 4 });
+            SelectTool(window, "brush", "Moving");
+            PressCell(window, 4, 4);
             type.GetField("requestedWidth", flags).SetValue(window, 23);
             type.GetField("requestedHeight", flags).SetValue(window, 20);
             type.GetMethod("ResizeMap", flags).Invoke(window, null);
@@ -431,17 +543,18 @@ public class ArenaMapValidationTests
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic;
             type.GetField("map", flags).SetValue(window, map);
-            var mode = type.GetField("paintMode", flags);
-            var paint = type.GetMethod("PaintCell", flags);
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "StaticHazard"));
-            paint.Invoke(window, new object[] { 4, 4 });
+            SelectTool(window, "brush", "StaticHazard");
+            PressCell(window, 4, 4);
             Assert.That(IsValid(out var error), Is.True, error);
             serialized.Update();
             Assert.That(serialized.FindProperty("objects").GetArrayElementAtIndex(0).FindPropertyRelative("prefab").objectReferenceValue.name, Is.EqualTo("StaticHazard"));
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "Moving"));
-            paint.Invoke(window, new object[] { 5, 5 });
+            SelectTool(window, "brush", "Moving");
+            PressCell(window, 5, 5);
             serialized.Update();
             var patrol = serialized.FindProperty("objects").GetArrayElementAtIndex(1);
+            Assert.That(patrol.FindPropertyRelative("overridePatrolSpeed").boolValue, Is.False);
+            Assert.That(patrol.FindPropertyRelative("overridePatrolPhase").boolValue, Is.False);
+            patrol.FindPropertyRelative("overridePatrolPhase").boolValue = true;
             patrol.FindPropertyRelative("patrolPhase").floatValue = 1.1f;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Assert.That(IsValid(out _), Is.False);
@@ -470,17 +583,16 @@ public class ArenaMapValidationTests
             wall.FindPropertyRelative("prefab").objectReferenceValue = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Gameplay/Obstacles/StaticObstacle.prefab");
             wall.FindPropertyRelative("position").vector3Value = new Vector3(-6f, 0.5f, -6f);
             serialized.ApplyModifiedPropertiesWithoutUndo();
-            var mode = type.GetField("paintMode", flags);
-            var paint = type.GetMethod("PaintCell", flags);
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "StaticHazard"));
-            paint.Invoke(window, new object[] { 5, 4 });
+            SelectTool(window, "brush", "StaticHazard");
+            PressCell(window, 5, 4);
             Assert.That(IsValid(out var error), Is.True, error);
-            var labels = (System.Collections.Generic.Dictionary<int, string>)type.GetMethod("BuildCellLabels", flags).Invoke(window, null);
-            Assert.That(labels[4 * 21 + 4], Is.EqualTo("W"));
-            Assert.That(labels[5 * 21 + 4], Is.EqualTo("H"));
-            mode.SetValue(window, Enum.Parse(mode.FieldType, "EraseObject"));
-            paint.Invoke(window, new object[] { 4, 4 });
-            paint.Invoke(window, new object[] { 5, 4 });
+            type.GetMethod("RebuildGrid", flags).Invoke(window, null);
+            var labels = (System.Collections.Generic.Dictionary<Vector2Int, string>)type.GetField("marks", flags).GetValue(window);
+            Assert.That(labels[new Vector2Int(4, 4)], Is.EqualTo("W"));
+            Assert.That(labels[new Vector2Int(5, 4)], Is.EqualTo("H"));
+            SelectTool(window, "tool", "Erase");
+            PressCell(window, 4, 4);
+            PressCell(window, 5, 4);
             serialized.Update();
             Assert.That(serialized.FindProperty("objects").arraySize, Is.Zero);
         }
@@ -488,21 +600,28 @@ public class ArenaMapValidationTests
     }
 
     [Test]
-    public void EditorModes_RemoveStaticWallBrush_AndPreserveTerrainEnumMapping()
+    public void EditorCreatesPaperMaps_AndPreservesSerializedLegacyTerrainValues()
     {
         var type = Type.GetType("EachOneCoin.Editor.ArenaMapEditorWindow, Assembly-CSharp-Editor", true);
         const BindingFlags flags = BindingFlags.Static | BindingFlags.NonPublic;
-        var labels = (string[])type.GetField("PaintModeLabels", flags).GetValue(null);
-        var mode = type.GetNestedType("PaintMode", BindingFlags.NonPublic);
-        Assert.That(labels.Length, Is.EqualTo(Enum.GetValues(mode).Length));
-        Assert.That(labels, Does.Not.Contain("静态墙"));
-        Assert.That(labels, Does.Contain("静止危险障碍"));
-        var terrainLabels = (string[])type.GetField("TerrainLabels", flags).GetValue(null);
+        var labels = (string[])type.GetField("PaletteLabels", flags).GetValue(null);
+        Assert.That(labels, Is.EqualTo(new[] { "地块", "点位", "障碍" }));
+        var created = (ScriptableObject)type.GetMethod("MakeNewMap", flags).Invoke(null, new object[] { "纸质测试图" });
+        Assert.That(created, Is.Not.Null);
+        try
+        {
+            var tile = (GameObject)created.GetType().GetProperty("DefaultTilePrefab").GetValue(created);
+            Assert.That(tile, Is.Not.Null);
+            Assert.That(tile.GetComponent<MeshFilter>().sharedMesh.name, Is.EqualTo("PaperArenaGround"));
+            Assert.That(tile.GetComponent<MeshRenderer>().sharedMaterial.name, Is.EqualTo("PaperArenaFloor"));
+            object[] arguments = { created, null };
+            Assert.That(validate.Invoke(null, arguments), Is.True, arguments[1] as string);
+        }
+        finally { UnityEngine.Object.DestroyImmediate(created); }
         var terrain = Type.GetType("EachOneCoin.Gameplay.ArenaTerrain, Assembly-CSharp", true);
-        Assert.That(terrainLabels.Length, Is.EqualTo(Enum.GetValues(terrain).Length));
-        Assert.That(terrainLabels[Convert.ToInt32(Enum.Parse(terrain, "Wall"))], Is.EqualTo("墙"));
-        Assert.That(terrainLabels[Convert.ToInt32(Enum.Parse(terrain, "Ramp"))], Is.EqualTo("斜坡"));
-        Assert.That(terrainLabels[Convert.ToInt32(Enum.Parse(terrain, "Step"))], Is.EqualTo("台阶"));
+        Assert.That(Convert.ToInt32(Enum.Parse(terrain, "Wall")), Is.EqualTo(3));
+        Assert.That(Convert.ToInt32(Enum.Parse(terrain, "Ramp")), Is.EqualTo(4));
+        Assert.That(Convert.ToInt32(Enum.Parse(terrain, "Step")), Is.EqualTo(5));
     }
 
     [Test]
