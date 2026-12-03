@@ -100,7 +100,9 @@ public class GameAudio : MonoBehaviour
         return PlayMusicDefinition(definition);
     }
 
-    public bool PlayMusicDefinition(AudioDefinition definition)
+    public bool PlayMusicDefinition(AudioDefinition definition) => PlayMusicSegment(definition, true);
+
+    public bool PlayMusicSegment(AudioDefinition definition, bool loop)
     {
         if (musicSource == null) return false;
         if (definition == null || definition.Clip == null)
@@ -112,12 +114,14 @@ public class GameAudio : MonoBehaviour
         currentMusicVolume = definition.Volume;
         musicSource.clip = definition.Clip;
         musicSource.volume = volume * currentMusicVolume;
-        musicSource.loop = true;
+        musicSource.loop = loop;
         musicSource.Play();
         return true;
     }
 
     public void StopMusic() { if (musicSource != null) musicSource.Stop(); }
+    public void PauseMusic() { if (musicSource != null) musicSource.Pause(); }
+    public void ResumeMusic() { if (musicSource != null) musicSource.UnPause(); }
 
     private void Play(AudioDefinition definition)
     {

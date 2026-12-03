@@ -15,6 +15,10 @@ MonoBehaviour:
   mapId: tidal-harbor
   displayName: "\u6F6E\u6C50\u7801\u5934"
   codexImage: {fileID: 0}
+  backgroundMusic: {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
+  countdownMusic: {fileID: 0}
+  matchMusic: {fileID: 0}
+  resultMusic: {fileID: 0}
   codexLore: "\u7A84\u6865\u6A2A\u8DE8\u6298\u7EBF\u6C34\u9053\u3002\u6CBF\u5916\u5824\u7ED5\u884C\u66F4\u7A33\u59A5\uFF0C\u6284\u6865\u5219\u80FD\u66F4\u5FEB\u62B5\u8FBE\u5BF9\u5CB8\u77FF\u70B9\u3002"
   playerColors:
   - {r: 0.98, g: 0.25, b: 0.19, a: 1}

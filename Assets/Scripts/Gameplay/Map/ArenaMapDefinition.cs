@@ -41,7 +41,10 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private string mapId;
         [SerializeField] private string displayName;
         [SerializeField] private Sprite codexImage;
-        [SerializeField, Tooltip("Optional background music for this map.")] private AudioDefinition backgroundMusic;
+        [SerializeField, Tooltip("Legacy match music, used when Match Music is not set.")] private AudioDefinition backgroundMusic;
+        [SerializeField, Tooltip("Played once when the start countdown appears.")] private AudioDefinition countdownMusic;
+        [SerializeField, Tooltip("Looped during the match; falls back to Background Music when unset.")] private AudioDefinition matchMusic;
+        [SerializeField, Tooltip("Looped after the match ends.")] private AudioDefinition resultMusic;
         [SerializeField, TextArea(2, 5)] private string codexLore;
         [SerializeField, Tooltip("Optional colors for slots P1–P4. Leave empty to use the default palette.")]
         private Color[] playerColors = Array.Empty<Color>();
@@ -65,6 +68,9 @@ namespace EachOneCoin.Gameplay
         public string DisplayName => displayName;
         public Sprite CodexImage => codexImage;
         public AudioDefinition BackgroundMusic => backgroundMusic;
+        public AudioDefinition CountdownMusic => countdownMusic;
+        public AudioDefinition MatchMusic => matchMusic != null ? matchMusic : backgroundMusic;
+        public AudioDefinition ResultMusic => resultMusic;
         public string CodexLore => codexLore;
         public int Width => width;
         public int Height => height;

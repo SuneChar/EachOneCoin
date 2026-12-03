@@ -15,6 +15,10 @@ MonoBehaviour:
   mapId: ochre-quarry
   displayName: "\u8D6D\u77F3\u91C7\u573A"
   codexImage: {fileID: 0}
+  backgroundMusic: {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
+  countdownMusic: {fileID: 0}
+  matchMusic: {fileID: 0}
+  resultMusic: {fileID: 0}
   codexLore: "\u91C7\u5751\u5E95\u90E8\u5F00\u9614\uFF0C\u56DB\u9762\u7684\u77FF\u5728\u9AD8\u5904\u3002\u5FAA\u6298\u7EB8\u659C\u5761\u4E0A\u53F0\uFF0C\u6216\u6CBF\u5916\u7F18\u6362\u5230\u53E6\u4E00\u5EA7\u77FF\u3002"
   playerColors:
   - {r: 0.96, g: 0.17, b: 0.33, a: 1}

@@ -15,13 +15,19 @@ MonoBehaviour:
   mapId: paper-workshop
   displayName: "\u7EB8\u827A\u5DE5\u574A"
   codexImage: {fileID: 0}
+  backgroundMusic: {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
+  countdownMusic: {fileID: 0}
+  matchMusic: {fileID: 0}
+  resultMusic: {fileID: 0}
   codexLore: "\u6CBF\u6298\u7EB8\u659C\u5761\u4E89\u593A\u4E2D\u592E\u9AD8\u53F0\uFF0C\u4ECE\u72ED\u6865\u8DE8\u8FC7\u88C1\u5F00\u7684\u7EB8\u9762\uFF0C\u6216\u7ED5\u7740\u6321\u677F\u5207\u5165\u4FA7\u7FFC\u3002\u7C97\u7EB8\u57AB\u4F1A\u8BA9\u884C\u8FDB\u901F\u5EA6\u53D8\u6162\u3002"
+  playerColors: []
   width: 21
   height: 21
   defaultTilePrefab: {fileID: 89311904343358228, guid: 096e5551aa80d89458796fd41285333d,
     type: 3}
   wallPrefab: {fileID: 6216730844494549634, guid: 2e63ab0c18f90ee43942e7834fd4e9cf,
     type: 3}
+  environmentPrefab: {fileID: 0}
   cells:
   - terrain: 0
     height: 0

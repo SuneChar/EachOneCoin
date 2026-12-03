@@ -14,12 +14,20 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   mapId: a508096756674cca9b00ee13658b931e
   displayName: "\u7A7A\u6D1E\u573A"
+  codexImage: {fileID: 0}
+  backgroundMusic: {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
+  countdownMusic: {fileID: 0}
+  matchMusic: {fileID: 0}
+  resultMusic: {fileID: 0}
+  codexLore: 
+  playerColors: []
   width: 15
   height: 15
   defaultTilePrefab: {fileID: 89311904343358228, guid: 096e5551aa80d89458796fd41285333d,
     type: 3}
   wallPrefab: {fileID: 6216730844494549634, guid: 2e63ab0c18f90ee43942e7834fd4e9cf,
     type: 3}
+  environmentPrefab: {fileID: 0}
   cells:
   - terrain: 0
     height: 0
@@ -1405,5 +1413,6 @@ MonoBehaviour:
     patrolPhase: 0
     overrideInitiallyVisible: 0
     initiallyVisible: 0
+  boardPieces: []
   heightUnit: 0.25
   slowMultiplier: 0.5

@@ -109,6 +109,8 @@ namespace EachOneCoin.Gameplay
         private readonly int[] lastOverheadHealth = { -1, -1, -1, -1 };
         private readonly int[] lastOverheadMaxHealth = { -1, -1, -1, -1 };
         private readonly int[] lastOverheadInitialMaxHealth = { -1, -1, -1, -1 };
+        private enum MusicPhase { Waiting, Countdown, Match, Result }
+        private MusicPhase musicPhase;
         private float timeScaleBeforePause = 1f;
         private float grayTarget;
         private KnockoutCameraFollow activeKnockoutCamera;
@@ -153,6 +155,7 @@ namespace EachOneCoin.Gameplay
             timeScaleBeforePause = Time.timeScale;
             IsPaused = true;
             Time.timeScale = 0f;
+            if (gameAudio != null) gameAudio.PauseMusic();
         }
 
         public void SuppressGamepadActionsUntilReleased()
@@ -165,6 +168,7 @@ namespace EachOneCoin.Gameplay
             if (!IsPaused) return;
             IsPaused = false;
             Time.timeScale = timeScaleBeforePause;
+            if (gameAudio != null) gameAudio.ResumeMusic();
         }
 
         private void OnDestroy()
@@ -281,7 +285,6 @@ namespace EachOneCoin.Gameplay
                 }
                 if (!built) yield break;
             }
-            if (gameAudio != null) gameAudio.PlayMusicDefinition(mapDefinition != null ? mapDefinition.BackgroundMusic : null);
             if (mapDefinition != null) grid.ConfigureMap(mapDefinition);
             var paperInk = paperView != null && paperView.isActiveAndEnabled ? paperView.Apply(mapDefinition) : null;
             grid.Initialize(paperInk);
@@ -463,9 +466,41 @@ namespace EachOneCoin.Gameplay
 
         private void LateUpdate()
         {
+            UpdateMusicPhase();
             TickKnockoutGray();
             if (Model == null || Characters == null) return;
             SyncOverheadHealthBars(false);
+        }
+
+        private void UpdateMusicPhase()
+        {
+            if (gameAudio == null || mapDefinition == null || Model == null || IsReplay || IsTutorial) return;
+            MusicPhase next = MusicPhase.Waiting;
+            if (IsNetworkMovementTest)
+            {
+                var network = NetworkController;
+                if (network == null) return;
+                if (network.CurrentMatchStatus == MatchStatus.Finished) next = MusicPhase.Result;
+                else if (network.CurrentMatchStatus == MatchStatus.Playing) next = MusicPhase.Match;
+                else if (network.HasScheduledStart && !SceneTransitionOverlay.BlocksGameplay)
+                {
+                    if (network.ScheduledStartTime > Mirror.NetworkTime.time) next = MusicPhase.Countdown;
+                    else if (network.IsRunning) next = MusicPhase.Match;
+                }
+            }
+            else
+            {
+                if (IsPaused) return;
+                if (Model.Status == MatchStatus.Finished) next = MusicPhase.Result;
+                else if (Model.Status == MatchStatus.Playing) next = MusicPhase.Match;
+                else if (SinglePlayerCountdownActive && !SceneTransitionOverlay.BlocksGameplay) next = MusicPhase.Countdown;
+            }
+            // Loading overlays and delayed replica state must not rewind an already-started phase.
+            if (next <= musicPhase) return;
+            musicPhase = next;
+            var definition = next == MusicPhase.Countdown ? mapDefinition.CountdownMusic :
+                next == MusicPhase.Match ? mapDefinition.MatchMusic : mapDefinition.ResultMusic;
+            gameAudio.PlayMusicSegment(definition, next != MusicPhase.Countdown);
         }
 
         private void TickKnockoutGray()

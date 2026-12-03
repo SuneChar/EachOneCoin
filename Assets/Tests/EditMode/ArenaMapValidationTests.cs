@@ -526,10 +526,32 @@ public class ArenaMapValidationTests
         try
         {
             serialized.FindProperty("backgroundMusic").objectReferenceValue = music;
+            serialized.FindProperty("countdownMusic").objectReferenceValue = music;
+            serialized.FindProperty("matchMusic").objectReferenceValue = music;
+            serialized.FindProperty("resultMusic").objectReferenceValue = music;
             serialized.ApplyModifiedPropertiesWithoutUndo();
             Assert.That((string)fingerprint.Invoke(null, new object[] { map }), Is.EqualTo(original));
         }
         finally { UnityEngine.Object.DestroyImmediate(music); }
+    }
+
+    [Test]
+    public void MatchMusic_UsesLegacyBackgroundWhenNewFieldIsEmpty()
+    {
+        var type = Type.GetType("AudioDefinition, Assembly-CSharp", true);
+        var legacy = ScriptableObject.CreateInstance(type);
+        var replacement = ScriptableObject.CreateInstance(type);
+        try
+        {
+            serialized.FindProperty("backgroundMusic").objectReferenceValue = legacy;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            var property = map.GetType().GetProperty("MatchMusic");
+            Assert.That(property.GetValue(map), Is.SameAs(legacy));
+            serialized.FindProperty("matchMusic").objectReferenceValue = replacement;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That(property.GetValue(map), Is.SameAs(replacement));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(legacy); UnityEngine.Object.DestroyImmediate(replacement); }
     }
 
     [Test]
