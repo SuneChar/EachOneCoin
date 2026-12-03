@@ -729,6 +729,28 @@ namespace EachOneCoin.Gameplay
             }
         }
 
+        public Vector3 AssistAttackDirection(int attacker, Vector3 direction)
+        {
+            float aimAssistMaxAngle = AimAssistSettings.MaxAngle;
+            if (aimAssistMaxAngle <= 0f || combat == null || Characters == null || attacker < 0 || attacker >= Characters.Length || Characters[attacker] == null) return direction;
+            Vector3 origin = Characters[attacker].transform.position;
+            float bestCorrection = float.PositiveInfinity;
+            for (int i = 0; i < Characters.Length; i++)
+            {
+                if (i == attacker || Characters[i] == null) continue;
+                bool active = IsNetworkMovementTest
+                    ? NetworkController != null && NetworkController.IsSlotActive(i) && NetworkController.StatusAt(i) == ParticipantStatus.Active
+                    : Model != null && i < Model.Participants.Count && Model.Participants[i].IsParticipating && Model.Participants[i].Status == ParticipantStatus.Active;
+                if (!active) continue;
+                Vector3 offset = Characters[i].transform.position - origin;
+                // Do not steer away from a target already covered by the original swing.
+                if (CombatController.IsWithinAttackWithCloseRadius(offset, direction, combat.AttackRange, combat.AttackAngle, combat.CloseAttackRadius)) return direction;
+                if (CombatController.TryGetAimAssistCorrection(direction, offset, combat.AttackRange, combat.AttackAngle, combat.CloseAttackRadius, aimAssistMaxAngle, out float correction) && Mathf.Abs(correction) < Mathf.Abs(bestCorrection))
+                    bestCorrection = correction;
+            }
+            return float.IsInfinity(bestCorrection) ? direction : Quaternion.AngleAxis(bestCorrection, Vector3.up) * direction;
+        }
+
         private void UpdateAim()
         {
             // A shove or knockout interrupts the windup; the swing is dropped instead of firing late.
@@ -750,7 +772,8 @@ namespace EachOneCoin.Gameplay
             if (!aiming) return;
             attackChargeHeld += Time.deltaTime;
             UpdateChargeAudio(CombatController.NormalizeCharge(attackChargeHeld, combat.FullChargeSeconds));
-            if (aimUsesTouch ? localInput.TryTouchAimDirection(Camera.main, out Vector3 direction) : localInput.TryAimDirection(aimUsesGamepad, Characters[0].transform.position, Camera.main, out direction)) aimDirection = direction;
+            if (aimUsesTouch ? localInput.TryTouchAimDirection(Camera.main, out Vector3 direction) : localInput.TryAimDirection(aimUsesGamepad, Characters[0].transform.position, Camera.main, out direction))
+                aimDirection = aimUsesTouch || aimUsesGamepad ? AssistAttackDirection(0, direction) : direction;
             if (aimUsesTouch ? !localInput.TouchAttackHeld : !localInput.AttackHeld(aimUsesGamepad))
             {
                 bool attack = !aimUsesTouch || localInput.TouchAttackReleaseCount != touchReleaseAtStart;

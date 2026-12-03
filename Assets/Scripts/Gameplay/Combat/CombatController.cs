@@ -235,6 +235,22 @@ namespace EachOneCoin.Gameplay
             match.BeginKnockoutView(target, reason);
         }
 
+        // Returns the smallest rotation that brings a nearby target just inside the sector.
+        public static bool TryGetAimAssistCorrection(Vector3 direction, Vector3 offset, float range, float angle, float closeRadius, float maxCorrection, out float correction)
+        {
+            correction = 0f;
+            direction.y = 0f;
+            offset.y = 0f;
+            float distanceSquared = offset.sqrMagnitude;
+            if (direction.sqrMagnitude < 0.000001f || distanceSquared < 0.000001f || range <= 0f || maxCorrection <= 0f ||
+                distanceSquared > range * range || distanceSquared <= Mathf.Max(0f, closeRadius) * Mathf.Max(0f, closeRadius)) return false;
+            float signedAngle = Vector3.SignedAngle(direction, offset, Vector3.up);
+            float outside = Mathf.Abs(signedAngle) - Mathf.Clamp(angle, 0f, 360f) * 0.5f;
+            if (outside <= 0f || outside > maxCorrection + 0.0001f) return false;
+            correction = Mathf.Sign(signedAngle) * Mathf.Min(maxCorrection, outside + 0.05f);
+            return true;
+        }
+
         public static bool IsWithinAttackWithCloseRadius(Vector3 offset, Vector3 direction, float range, float angle, float closeRadius)
         {
             direction.y = 0f;
