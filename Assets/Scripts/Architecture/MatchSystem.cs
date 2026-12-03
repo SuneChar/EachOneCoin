@@ -208,9 +208,9 @@ namespace EachOneCoin
         }
 
         // Falling defeats the participant without reducing their current maximum health.
-        // All carried coins are returned to the caller for placement on safe ground.
+        // At most one carried coin is returned to the caller for placement on safe ground.
         public bool TryFall(int participantId, out int droppedCoins)
-            => TryDamage(participantId, int.MaxValue, int.MaxValue, out droppedCoins);
+            => TryDamage(participantId, int.MaxValue, 1, out droppedCoins);
 
         public bool TryObstacleContact(int participantId)
         {

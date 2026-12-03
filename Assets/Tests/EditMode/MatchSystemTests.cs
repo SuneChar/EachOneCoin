@@ -47,17 +47,19 @@ namespace EachOneCoin.Tests
             Assert.That(match.RemainingTime, Is.EqualTo(59f));
         }
 
-        [Test]
-        public void Fall_DropsAllCoinsAndRespawnsAtCurrentMaximumHealth()
+        [TestCase(0, 0)]
+        [TestCase(1, 1)]
+        [TestCase(2, 1)]
+        public void Fall_DropsAtMostOneCoinAndRespawnsAtCurrentMaximumHealth(int startingCoins, int expectedDrop)
         {
             var match = session.CreateMatch(3, 3, Spawns, 3, 100f);
             rules.StartMatch();
-            Assert.That(rules.TryCollectCoin(0, Spawns[0]), Is.True);
-            Assert.That(rules.TryCollectCoin(0, Spawns[0]), Is.True);
+            for (int i = 0; i < startingCoins; i++)
+                Assert.That(rules.TryCollectCoin(0, Spawns[0]), Is.True);
             Assert.That(rules.TryObstacleContact(0), Is.True);
             Assert.That(rules.TryFall(0, out int dropped), Is.True);
-            Assert.That(dropped, Is.EqualTo(2));
-            Assert.That(match.Participants[0].Coins, Is.Zero);
+            Assert.That(dropped, Is.EqualTo(expectedDrop));
+            Assert.That(match.Participants[0].Coins, Is.EqualTo(startingCoins - expectedDrop));
             Assert.That(match.Participants[0].Health, Is.Zero);
             Assert.That(match.Participants[0].MaxHealth, Is.EqualTo(2));
             Assert.That(match.Participants[0].Status, Is.EqualTo(ParticipantStatus.Respawning));

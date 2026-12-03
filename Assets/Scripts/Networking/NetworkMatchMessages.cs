@@ -13,8 +13,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        // 13: attack hit detection includes an omnidirectional close radius.
-        public const ushort Version = 13;
+        // 14: falling drops at most one carried coin.
+        public const ushort Version = 14;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 

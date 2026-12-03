@@ -296,7 +296,7 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
-        public IEnumerator Fall_DropsCoinsKeepsCameraHeightAndRespawnsAtCurrentMaximum()
+        public IEnumerator Fall_DropsOneCoinKeepsCameraHeightAndRespawnsAtCurrentMaximum()
         {
             var character = Character(0);
             var camera = character.GetComponentInChildren<Camera>(true);
@@ -307,11 +307,11 @@ namespace EachOneCoin.Tests
             var lastSafe = new GridPosition(2, 1);
             Assert.That((bool)Call(combat, "TryStartFall", 0, lastSafe), Is.True);
             Assert.That(model.Participants[0].Health, Is.Zero);
-            Assert.That(model.Participants[0].Coins, Is.Zero);
+            Assert.That(model.Participants[0].Coins, Is.EqualTo(1));
             Assert.That(model.Participants[0].Status, Is.EqualTo(ParticipantStatus.Respawning));
             var coinsOnGround = new System.Collections.Generic.List<GridPosition>();
             Call(coins, "CopyActiveCoins", coinsOnGround);
-            Assert.That(coinsOnGround.Count, Is.EqualTo(2));
+            Assert.That(coinsOnGround.Count, Is.EqualTo(1));
             Assert.That(coinsOnGround.All(cell => model.Grid.Contains(cell) && !model.Grid.IsBlocked(cell)), Is.True);
             Call(combat, "Tick", 0.3f);
             yield return null;
