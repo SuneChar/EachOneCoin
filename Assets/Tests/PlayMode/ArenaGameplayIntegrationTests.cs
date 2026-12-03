@@ -108,6 +108,66 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator SinglePlayerVictory_OffersSpectatingAndFollowsNextAvailableParticipant()
+        {
+            var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);
+            var ui = arena.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren(uiType, true)).Single();
+            var panel = (GameObject)uiType.GetField("singlePlayerVictoryPanel", Private).GetValue(ui);
+            var spectate = (UnityEngine.UI.Button)uiType.GetField("victorySpectateButton", Private).GetValue(ui);
+            for (int i = 0; i < model.CoinsToWin; i++) Assert.That(rules.TryCollectCoin(0, model.Participants[0].Spawn), Is.True);
+            yield return null;
+            Assert.That(panel.activeInHierarchy, Is.True);
+            Assert.That((float)uiType.GetField("victoryExitRemaining", Private).GetValue(ui), Is.GreaterThan(0f));
+            spectate.onClick.Invoke();
+            Assert.That((int)Get(match, "CurrentViewSlot"), Is.EqualTo(1));
+            uiType.GetField("victoryExitRemaining", Private).SetValue(ui, 0f);
+            yield return null;
+            Assert.That((bool)uiType.GetField("victoryExitRequested", Private).GetValue(ui), Is.False, "Spectating must cancel automatic exit.");
+            spectate.onClick.Invoke();
+            Assert.That((int)Get(match, "CurrentViewSlot"), Is.EqualTo(2));
+            Assert.That(rules.Forfeit(2), Is.True);
+            yield return null;
+            Assert.That((int)Get(match, "CurrentViewSlot"), Is.EqualTo(3));
+        }
+
+        [UnityTest]
+        public IEnumerator SinglePlayerVictory_MatchEndReplacesVictoryPanelWithFinalResult()
+        {
+            var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);
+            var ui = arena.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren(uiType, true)).Single();
+            var panel = (GameObject)uiType.GetField("singlePlayerVictoryPanel", Private).GetValue(ui);
+            var result = (GameObject)uiType.GetField("resultPanel", Private).GetValue(ui);
+            for (int i = 0; i < model.CoinsToWin; i++) Assert.That(rules.TryCollectCoin(0, model.Participants[0].Spawn), Is.True);
+            yield return null;
+            Assert.That(panel.activeInHierarchy, Is.True);
+            uiType.GetField("victoryExitRemaining", Private).SetValue(ui, 0f);
+            rules.AdvanceTime(model.RemainingTime);
+            yield return null;
+            yield return null;
+            Assert.That(panel.activeInHierarchy, Is.False);
+            Assert.That(result.activeInHierarchy, Is.True);
+            Assert.That((bool)uiType.GetField("victoryExitRequested", Private).GetValue(ui), Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator SinglePlayerVictory_AllOtherParticipantsFinished_ShowsFinalResult()
+        {
+            var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);
+            var ui = arena.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren(uiType, true)).Single();
+            var panel = (GameObject)uiType.GetField("singlePlayerVictoryPanel", Private).GetValue(ui);
+            var result = (GameObject)uiType.GetField("resultPanel", Private).GetValue(ui);
+            for (int i = 0; i < model.CoinsToWin; i++) Assert.That(rules.TryCollectCoin(0, model.Participants[0].Spawn), Is.True);
+            yield return null;
+            for (int i = 1; i < model.Participants.Count; i++)
+                if (model.Participants[i].IsParticipating) Assert.That(rules.Forfeit(i), Is.True);
+            Assert.That(model.Status, Is.EqualTo(MatchStatus.Finished));
+            yield return null;
+            yield return null;
+            Assert.That(panel.activeInHierarchy, Is.False);
+            Assert.That(result.activeInHierarchy, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator DefaultMap_BuildsTilesAndPreservesObstacleOverrides()
         {
             var world = arena.GetRootGameObjects().Single(r => r.name == "---World---").transform;

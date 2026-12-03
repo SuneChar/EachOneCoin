@@ -16,6 +16,10 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private MatchCoordinator match;
         [SerializeField] private GameAudio gameAudio;
         [SerializeField] private GameObject hudPanel, pausePanel, settingsPanel, resultPanel;
+        [SerializeField] private GameObject singlePlayerVictoryPanel;
+        [SerializeField] private Button victoryExitButton, victorySpectateButton;
+        [SerializeField] private TMP_Text victoryExitText;
+        [SerializeField, Min(0f)] private float victoryExitDelay = 5f;
         [SerializeField] private TMP_Text resultText, resultCoinsText, volumeValueText;
         [SerializeField] private HealthHeartsView healthHeartsView;
         [SerializeField] private ArcStaminaBarView arcStaminaBarView;
@@ -53,6 +57,9 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private TouchGameplayControls touchControls;
         private bool usingGamepad, showPrompts, settingsOpen, resultShown;
         private bool keyboardBindingsOpen;
+        private bool singlePlayerVictoryShown, singlePlayerSpectating, victoryExitRequested;
+        private float victoryExitRemaining;
+        private int lastVictoryExitSeconds = -1;
         private bool touchLayoutOpen;
         private int lastTime = -1;
         private readonly int[] lastCoins = { -1, -1, -1, -1 };
@@ -246,6 +253,8 @@ namespace EachOneCoin.Gameplay
                 InitializeJoystickModeOption();
             }
             else if (joystickModeToggle != null) joystickModeToggle.gameObject.SetActive(false);
+            if (victoryExitButton != null) victoryExitButton.onClick.AddListener(ExitAfterVictory);
+            if (victorySpectateButton != null) victorySpectateButton.onClick.AddListener(SwitchVictoryView);
             if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.AddListener(OpenKeyboardBindings);
             if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed += OnKeyboardBindingsClosed;
             if (touchLayoutButton != null) { touchLayoutButton.gameObject.SetActive(TouchSettings.TouchControlsAvailable); touchLayoutButton.onClick.AddListener(OpenTouchLayout); }
@@ -295,6 +304,8 @@ namespace EachOneCoin.Gameplay
         private void OnDestroy()
         {
             if (inputDevice != null) inputDevice.InputModeChanged -= OnInputModeChanged;
+            if (victoryExitButton != null) victoryExitButton.onClick.RemoveListener(ExitAfterVictory);
+            if (victorySpectateButton != null) victorySpectateButton.onClick.RemoveListener(SwitchVictoryView);
             if (keyboardBindingsButton != null) keyboardBindingsButton.onClick.RemoveListener(OpenKeyboardBindings);
             if (keyboardBindingsPanel != null) keyboardBindingsPanel.Closed -= OnKeyboardBindingsClosed;
             if (touchLayoutButton != null) touchLayoutButton.onClick.RemoveListener(OpenTouchLayout);
@@ -1338,11 +1349,84 @@ namespace EachOneCoin.Gameplay
 
         private void LateUpdate()
         {
+            TickSinglePlayerVictory();
             GamepadNavigation.EnsureFocus(CurrentNavigationPanel(), usingGamepad);
             if (arcStaminaBarView != null)
             {
                 arcStaminaBarView.UpdateScreenPosition(ResolveActiveCamera());
             }
+        }
+
+        private void TickSinglePlayerVictory()
+        {
+            if (match == null || match.Model == null || match.IsReplay || match.IsNetworkMovementTest || match.IsTutorial || victoryExitRequested) return;
+            var model = match.Model;
+            if (model.Status == MatchStatus.Finished)
+            {
+                if (singlePlayerVictoryShown)
+                {
+                    singlePlayerVictoryShown = false;
+                    RefreshPanels();
+                }
+                return;
+            }
+            if (model.Status != MatchStatus.Playing || model.Participants.Count == 0 || model.Participants[0].Status != ParticipantStatus.Won) return;
+            if (!singlePlayerVictoryShown)
+            {
+                singlePlayerVictoryShown = true;
+                victoryExitRemaining = victoryExitDelay;
+                lastVictoryExitSeconds = -1;
+                RefreshPanels();
+            }
+            if (singlePlayerSpectating)
+            {
+                if (!IsVictoryViewEligible(match.CurrentViewSlot)) SelectNextVictoryView();
+                return;
+            }
+            if (!match.IsPaused && !settingsOpen && !keyboardBindingsOpen && !touchLayoutOpen)
+                victoryExitRemaining = Mathf.Max(0f, victoryExitRemaining - Time.deltaTime);
+            int seconds = Mathf.CeilToInt(victoryExitRemaining);
+            if (seconds != lastVictoryExitSeconds)
+            {
+                lastVictoryExitSeconds = seconds;
+                if (victoryExitText != null) victoryExitText.text = $"退出（{seconds}秒）";
+            }
+            if (victoryExitRemaining <= 0f) ExitAfterVictory();
+        }
+
+        private bool IsVictoryViewEligible(int slot)
+        {
+            var model = match.Model;
+            return slot > 0 && slot < model.Participants.Count && match.Characters != null && slot < match.Characters.Length &&
+                match.Characters[slot] != null && model.Participants[slot].IsParticipating && model.Participants[slot].Status == ParticipantStatus.Active;
+        }
+
+        private void SelectNextVictoryView()
+        {
+            int count = match.Model.Participants.Count;
+            int start = Mathf.Clamp(match.CurrentViewSlot, 0, count - 1);
+            for (int i = 1; i <= count; i++)
+            {
+                int slot = (start + i) % count;
+                if (!IsVictoryViewEligible(slot)) continue;
+                if (slot != match.CurrentViewSlot) match.SetViewTarget(slot);
+                return;
+            }
+        }
+
+        public void SwitchVictoryView()
+        {
+            if (!singlePlayerVictoryShown || match == null || match.Model.Status != MatchStatus.Playing || victoryExitRequested) return;
+            singlePlayerSpectating = true;
+            if (victoryExitText != null) victoryExitText.text = "退出";
+            SelectNextVictoryView();
+        }
+
+        public void ExitAfterVictory()
+        {
+            if (!singlePlayerVictoryShown || victoryExitRequested || match == null || match.Model.Status != MatchStatus.Playing) return;
+            victoryExitRequested = true;
+            MainMenu();
         }
 
         private GameObject CurrentNavigationPanel()
@@ -1352,6 +1436,7 @@ namespace EachOneCoin.Gameplay
             if (settingsOpen) return settingsPanel;
             if (resultShown) return resultPanel;
             if (match != null && (match.IsPaused || networkMenuOpen)) return pausePanel;
+            if (singlePlayerVictoryShown) return singlePlayerVictoryPanel;
             return null;
         }
 
@@ -1373,6 +1458,7 @@ namespace EachOneCoin.Gameplay
             pausePanel.SetActive(paused && !settingsOpen);
             settingsPanel.SetActive(settingsOpen && !keyboardBindingsOpen && !touchLayoutOpen);
             resultPanel.SetActive(resultShown && !settingsOpen);
+            if (singlePlayerVictoryPanel != null) singlePlayerVictoryPanel.SetActive(singlePlayerVictoryShown && !resultShown && !paused && !settingsOpen);
             if (EventSystem.current != null)
             {
                 EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused;
@@ -1440,7 +1526,12 @@ namespace EachOneCoin.Gameplay
                     return;
                 }
             }
-            if (match != null) match.Resume();
+            if (match != null)
+            {
+                var progression = match.GetComponent<MatchProgressionTracker>();
+                if (progression != null) progression.ReportSinglePlayerVictoryBeforeExit();
+                match.Resume();
+            }
             SceneTransitionOverlay.Load("BootScene");
         }
     }

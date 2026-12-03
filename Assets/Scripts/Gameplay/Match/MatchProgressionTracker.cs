@@ -143,6 +143,14 @@ namespace EachOneCoin.Gameplay
             if (recentCoinPickupTimes.Count >= StreakTargetCoins) achievedFiveCoinsInFiveSeconds = true;
         }
 
+        internal void ReportSinglePlayerVictoryBeforeExit()
+        {
+            if (reported || match == null || match.IsReplay || match.IsTutorial || match.IsNetworkMovementTest) return;
+            var model = match.Model;
+            if (model == null || model.Status != MatchStatus.Playing || model.Participants.Count == 0 || model.Participants[0].Status != ParticipantStatus.Won) return;
+            ReportOutcome(ParticipantStatus.Won, model.RemainingTime, match.InitialDurationSeconds);
+        }
+
         private void ReportOutcome(ParticipantStatus status, float remaining, float duration)
         {
             reported = true;
