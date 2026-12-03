@@ -980,6 +980,65 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator Attack_WallBlocksLightAndFullSwingsIncludingCloseRadius()
+        {
+            var origin = CellToWorld(new GridPosition(10, 2));
+            var attacker = Character(0);
+            var target = Character(1);
+            Call(attacker, "Teleport", origin);
+            Call(target, "Teleport", origin + Vector3.right * 0.6f);
+            var wall = new GameObject("Attack test wall");
+            wall.AddComponent(Type.GetType("EachOneCoin.Gameplay.ArenaWall, Assembly-CSharp", true));
+            var collider = wall.AddComponent<BoxCollider>();
+            collider.size = new Vector3(0.05f, 0.4f, 1f);
+            wall.transform.position = origin + new Vector3(0.3f, 0.2f, 0f);
+            try
+            {
+                Physics.SyncTransforms();
+                int health = model.Participants[1].Health;
+                var cooldowns = (float[])combat.GetType().GetField("cooldowns", Private).GetValue(combat);
+                foreach (float charge in new[] { 0.25f, 1f })
+                {
+                    cooldowns[0] = 0f;
+                    Assert.That(Call(combat, "TrySwing", 0, Vector3.left, charge), Is.EqualTo(true));
+                    Assert.That(model.Participants[1].Health, Is.EqualTo(health));
+                    Assert.That(Get(target, "IsAttackKnockbackFlying"), Is.EqualTo(false));
+                }
+                Assert.That(Call(combat, "IsAttackBlockedByWall", attacker, target), Is.EqualTo(true));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(wall); }
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Attack_OnlySolidWallsBlockAndClearTargetStillTakesDamage()
+        {
+            var origin = CellToWorld(new GridPosition(10, 2));
+            var attacker = Character(0);
+            var target = Character(1);
+            Call(attacker, "Teleport", origin);
+            Call(target, "Teleport", origin + Vector3.right);
+            var obstacle = new GameObject("Non-wall attack test obstacle");
+            var collider = obstacle.AddComponent<BoxCollider>();
+            collider.size = new Vector3(0.1f, 0.4f, 1f);
+            obstacle.transform.position = origin + new Vector3(0.5f, 0.2f, 0f);
+            try
+            {
+                Physics.SyncTransforms();
+                Assert.That(Call(combat, "IsAttackBlockedByWall", attacker, target), Is.EqualTo(false));
+                obstacle.AddComponent(Type.GetType("EachOneCoin.Gameplay.ArenaWall, Assembly-CSharp", true));
+                collider.isTrigger = true;
+                Physics.SyncTransforms();
+                Assert.That(Call(combat, "IsAttackBlockedByWall", attacker, target), Is.EqualTo(false));
+                int health = model.Participants[1].Health;
+                Assert.That(Call(combat, "TrySwing", 0, Vector3.right, 1f), Is.EqualTo(true));
+                Assert.That(model.Participants[1].Health, Is.EqualTo(health - 1));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(obstacle); }
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator Attack_SectorBoundaryMatchesRangeAndAngle()
         {
             var method = combat.GetType().GetMethod("IsWithinAttack");

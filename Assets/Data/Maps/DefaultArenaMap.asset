@@ -14,12 +14,16 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   mapId: default-arena
   displayName: "\u9ED8\u8BA4\u7ADE\u6280\u573A"
+  codexImage: {fileID: 0}
+  codexLore: 
+  playerColors: []
   width: 21
   height: 21
   defaultTilePrefab: {fileID: 89311904343358228, guid: 096e5551aa80d89458796fd41285333d,
     type: 3}
   wallPrefab: {fileID: 6216730844494549634, guid: 2e63ab0c18f90ee43942e7834fd4e9cf,
     type: 3}
+  environmentPrefab: {fileID: 0}
   cells:
   - terrain: 0
     height: 0
@@ -2246,6 +2250,16 @@ MonoBehaviour:
   - {x: 10, y: 15}
   - {x: 5, y: 10}
   - {x: 15, y: 10}
+  mineDisplayNames:
+  - 
+  - 
+  - 
+  - 
+  mineAnnouncementNames:
+  - 
+  - 
+  - 
+  - 
   objects:
   - id: Static Obstacle 01
     group: 0
@@ -2255,6 +2269,10 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 0
     patrolSpeed: 0
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 0
     initiallyVisible: 0
   - id: Static Obstacle 02
@@ -2265,6 +2283,10 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 0
     patrolSpeed: 0
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 0
     initiallyVisible: 0
   - id: Static Obstacle 03
@@ -2275,6 +2297,10 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 0
     patrolSpeed: 0
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 0
     initiallyVisible: 0
   - id: Static Obstacle 04
@@ -2285,6 +2311,10 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 0
     patrolSpeed: 0
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 0
     initiallyVisible: 0
   - id: Moving Obstacle 01
@@ -2295,6 +2325,10 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 1
     patrolSpeed: 1.5
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 0
     initiallyVisible: 0
   - id: Moving Obstacle 02
@@ -2305,6 +2339,10 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 1
     patrolSpeed: 1.2
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 0
     initiallyVisible: 0
   - id: Spike Trap 01
@@ -2315,6 +2353,10 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 0
     patrolSpeed: 0
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 1
     initiallyVisible: 1
   - id: Spike Trap 02
@@ -2325,6 +2367,10 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 0
     patrolSpeed: 0
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 1
     initiallyVisible: 0
   - id: Spike Trap 03
@@ -2335,6 +2381,12 @@ MonoBehaviour:
     rotation: {x: 0, y: 0, z: 0}
     overridePatrolSpeed: 0
     patrolSpeed: 0
+    overridePatrolEndOffset: 0
+    patrolEndOffset: {x: 0, y: 0, z: 0}
+    overridePatrolPhase: 0
+    patrolPhase: 0
     overrideInitiallyVisible: 1
     initiallyVisible: 1
+  boardPieces: []
+  heightUnit: 0.25
   slowMultiplier: 0.5

@@ -742,7 +742,7 @@ namespace EachOneCoin.Gameplay
                 bool active = IsNetworkMovementTest
                     ? NetworkController != null && NetworkController.IsSlotActive(i) && NetworkController.StatusAt(i) == ParticipantStatus.Active
                     : Model != null && i < Model.Participants.Count && Model.Participants[i].IsParticipating && Model.Participants[i].Status == ParticipantStatus.Active;
-                if (!active) continue;
+                if (!active || combat.IsAttackBlockedByWall(Characters[attacker], Characters[i])) continue;
                 Vector3 offset = Characters[i].transform.position - origin;
                 // Do not steer away from a target already covered by the original swing.
                 if (CombatController.IsWithinAttackWithCloseRadius(offset, direction, combat.AttackRange, combat.AttackAngle, combat.CloseAttackRadius)) return direction;

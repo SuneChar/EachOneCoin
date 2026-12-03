@@ -28,6 +28,7 @@ namespace EachOneCoin.Gameplay
         private readonly float[] fallElapsed = new float[4];
         private readonly bool[] falling = new bool[4];
         private readonly bool[] holeKnockout = new bool[4];
+        private RaycastHit[] wallHits = new RaycastHit[16];
         public bool IsFalling(int id) => id >= 0 && id < falling.Length && falling[id];
         public bool IsHoleKnockout(int id) => id >= 0 && id < holeKnockout.Length && holeKnockout[id];
         public float FallProgress(int id) => IsFalling(id) ? Mathf.Clamp01(fallElapsed[id] / Mathf.Max(0.05f, fallAnimationSeconds)) : 0f;
@@ -181,6 +182,12 @@ namespace EachOneCoin.Gameplay
                             direction.sqrMagnitude > Mathf.Max(AttackRange, CloseAttackRadius) * Mathf.Max(AttackRange, CloseAttackRadius) + 0.000001f ? "out_of_range" : "outside_angle");
                     continue;
                 }
+                if (IsAttackBlockedByWall(attackerCharacter, match.Characters[target]))
+                {
+                    if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
+                        match.NetworkController.LogServerAttackTarget(attacker, requestSequence, target, origin, aimDirection, match.Characters[target].transform.position, "blocked_by_wall");
+                    continue;
+                }
                 if (direction.sqrMagnitude < 0.000001f) direction = aimDirection;
                 // Any connect rewards the attacker with a burst of speed that scales with the charge.
                 if (hitSpeedBonusSeconds > 0f) attackerCharacter.ApplySpeedModifier(HitSpeedBonusFor(charge), hitSpeedBonusSeconds);
@@ -220,6 +227,39 @@ namespace EachOneCoin.Gameplay
                 match.NotifyAttackLanded(attacker, target, charge, true);
             }
             return true;
+        }
+
+        // Sample near the feet: board-piece walls can be shorter than a character's center.
+        public bool IsAttackBlockedByWall(ArenaCharacter attacker, ArenaCharacter target)
+        {
+            Vector3 start = AttackLinePoint(attacker);
+            Vector3 end = AttackLinePoint(target);
+            Vector3 offset = end - start;
+            float distance = offset.magnitude;
+            if (distance < 0.000001f) return false;
+
+            int count;
+            do
+            {
+                count = Physics.RaycastNonAlloc(start, offset / distance, wallHits, distance, ~0, QueryTriggerInteraction.Ignore);
+                if (count < wallHits.Length) break;
+                System.Array.Resize(ref wallHits, wallHits.Length * 2);
+            } while (true);
+            for (int i = 0; i < count; i++)
+            {
+                var wall = wallHits[i].collider.GetComponentInParent<ArenaWall>();
+                if (wall != null && wall.isActiveAndEnabled) return true;
+            }
+            return false;
+        }
+
+        private static Vector3 AttackLinePoint(ArenaCharacter character)
+        {
+            var controller = character.GetComponent<CharacterController>();
+            var bounds = controller.bounds;
+            Vector3 point = bounds.center;
+            point.y = bounds.min.y + Mathf.Min(0.2f, bounds.size.y * 0.5f);
+            return point;
         }
 
         // Shared knockout handling: coins, corpse, respawn timer, hidden character and death view.
