@@ -518,6 +518,21 @@ public class ArenaMapValidationTests
     }
 
     [Test]
+    public void Fingerprint_DoesNotChangeForBackgroundMusic()
+    {
+        var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+        string original = (string)fingerprint.Invoke(null, new object[] { map });
+        var music = ScriptableObject.CreateInstance(Type.GetType("AudioDefinition, Assembly-CSharp", true));
+        try
+        {
+            serialized.FindProperty("backgroundMusic").objectReferenceValue = music;
+            serialized.ApplyModifiedPropertiesWithoutUndo();
+            Assert.That((string)fingerprint.Invoke(null, new object[] { map }), Is.EqualTo(original));
+        }
+        finally { UnityEngine.Object.DestroyImmediate(music); }
+    }
+
+    [Test]
     public void Fingerprint_IsStableForCloneAndChangesWithTerrain()
     {
         var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");

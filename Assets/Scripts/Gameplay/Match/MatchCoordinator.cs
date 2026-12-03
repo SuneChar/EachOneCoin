@@ -281,6 +281,7 @@ namespace EachOneCoin.Gameplay
                 }
                 if (!built) yield break;
             }
+            if (gameAudio != null) gameAudio.PlayMusicDefinition(mapDefinition != null ? mapDefinition.BackgroundMusic : null);
             if (mapDefinition != null) grid.ConfigureMap(mapDefinition);
             var paperInk = paperView != null && paperView.isActiveAndEnabled ? paperView.Apply(mapDefinition) : null;
             grid.Initialize(paperInk);

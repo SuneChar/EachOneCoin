@@ -41,6 +41,7 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private string mapId;
         [SerializeField] private string displayName;
         [SerializeField] private Sprite codexImage;
+        [SerializeField, Tooltip("Optional background music for this map.")] private AudioDefinition backgroundMusic;
         [SerializeField, TextArea(2, 5)] private string codexLore;
         [SerializeField, Tooltip("Optional colors for slots P1–P4. Leave empty to use the default palette.")]
         private Color[] playerColors = Array.Empty<Color>();
@@ -63,6 +64,7 @@ namespace EachOneCoin.Gameplay
         public string MapId => mapId;
         public string DisplayName => displayName;
         public Sprite CodexImage => codexImage;
+        public AudioDefinition BackgroundMusic => backgroundMusic;
         public string CodexLore => codexLore;
         public int Width => width;
         public int Height => height;

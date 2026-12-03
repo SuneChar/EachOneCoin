@@ -15,6 +15,7 @@ public class GameAudio : MonoBehaviour
     [SerializeField] private AudioSource chargeSource;
     private bool chargeActive, chargeFullPlayed;
     [SerializeField] private AudioSource musicSource;
+    [SerializeField, Tooltip("Optional music played when this scene starts.")] private AudioDefinition startupMusic;
     [SerializeField] private AudioDefinition[] music;
     [SerializeField] private AudioDefinition[] uiSounds;
     private readonly Dictionary<string, AudioDefinition> definitions = new Dictionary<string, AudioDefinition>();
@@ -54,6 +55,11 @@ public class GameAudio : MonoBehaviour
         }
     }
 
+    private void Start()
+    {
+        if (startupMusic != null) PlayMusicDefinition(startupMusic);
+    }
+
     public void SetVolume(float value)
     {
         volume = Mathf.Clamp01(value);
@@ -91,6 +97,18 @@ public class GameAudio : MonoBehaviour
         AudioDefinition definition = null;
         foreach (var item in music) if (item != null && item.Key == key) { definition = item; break; }
         if (definition == null || definition.Clip == null) return false;
+        return PlayMusicDefinition(definition);
+    }
+
+    public bool PlayMusicDefinition(AudioDefinition definition)
+    {
+        if (musicSource == null) return false;
+        if (definition == null || definition.Clip == null)
+        {
+            musicSource.Stop();
+            musicSource.clip = null;
+            return false;
+        }
         currentMusicVolume = definition.Volume;
         musicSource.clip = definition.Clip;
         musicSource.volume = volume * currentMusicVolume;
