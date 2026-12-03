@@ -17,8 +17,8 @@ MonoBehaviour:
   codexImage: {fileID: 0}
   backgroundMusic: {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
   countdownMusic: {fileID: 0}
-  matchMusic: {fileID: 0}
-  resultMusic: {fileID: 0}
+  matchMusic: {fileID: 11400000, guid: c29807fffb056d2498b4fa62bdf04103, type: 2}
+  resultMusic: {fileID: 11400000, guid: cab8ccbf0777921409e3ecc942b3c5f1, type: 2}
   codexLore: "\u6D45\u8272\u7EB8\u5E26\u7A7F\u8FC7\u58A8\u8272\u5382\u623F\u3002\u4E24\u53F0\u79FB\u52A8\u538B\u673A\u6A2A\u626B\u4E2D\u6BB5\uFF0C\u4EA4\u9519\u6321\u677F\u5916\u4ECD\u6709\u8DEF\u53EF\u7ED5\u3002"
   playerColors:
   - {r: 1, g: 0.28, b: 0.22, a: 1}
