@@ -2439,12 +2439,12 @@ MonoBehaviour:
     direction: 0
   enableIntroShots: 1
   introShot3:
-    position: {x: -8.82, y: 12.179999, z: -15.75}
-    rotation: {x: 34, y: 30, z: 0}
-    travel: {x: 2.1000001, y: 0, z: 0}
+    position: {x: -18, y: 11, z: -17}
+    rotation: {x: 23.9549, y: 46.63658, z: 0.00000093424455}
+    travel: {x: 1.0299352, y: 0.000000022351742, z: -1.0905198}
   introShot2:
-    position: {x: 10.08, y: 11.76, z: 15.33}
-    rotation: {x: 33, y: 213, z: 0}
-    travel: {x: -2.1000001, y: 0, z: 0}
+    position: {x: 18, y: 7, z: -8}
+    rotation: {x: 27.938354, y: 315, z: -0.0000009664061}
+    travel: {x: -0.8485281, y: 0.000000017881394, z: -0.8485283}
   heightUnit: 0.34
   slowMultiplier: 0.5

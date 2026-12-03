@@ -1596,12 +1596,12 @@ MonoBehaviour:
     direction: 0
   enableIntroShots: 1
   introShot3:
-    position: {x: -7.14, y: 9.86, z: -12.75}
-    rotation: {x: 34, y: 30, z: 0}
-    travel: {x: 1.7, y: 0, z: 0}
+    position: {x: 16, y: 8, z: -13}
+    rotation: {x: 24.33185, y: 317.2906, z: -0.0000009370036}
+    travel: {x: 1.102205, y: -0.000000022351742, z: 1.0174203}
   introShot2:
-    position: {x: 8.16, y: 9.52, z: 12.41}
-    rotation: {x: 33, y: 213, z: 0}
-    travel: {x: -1.7, y: 0, z: 0}
+    position: {x: -14, y: 6, z: -8}
+    rotation: {x: 33.05574, y: 49.3987, z: 0}
+    travel: {x: -0.7809497, y: -0, z: 0.91110796}
   heightUnit: 0.25
   slowMultiplier: 0.5

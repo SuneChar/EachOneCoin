@@ -964,12 +964,12 @@ MonoBehaviour:
     direction: 3
   enableIntroShots: 1
   introShot3:
-    position: {x: -5.46, y: 7.54, z: -9.75}
-    rotation: {x: 34, y: 30, z: 0}
-    travel: {x: 1.3000001, y: 0, z: 0}
+    position: {x: -12, y: 6, z: -14}
+    rotation: {x: 22.88745, y: 39.2894, z: -0.00000092673497}
+    travel: {x: 1.1609361, y: -0.000000022351742, z: -0.9498565}
   introShot2:
-    position: {x: 6.24, y: 7.28, z: 9.49}
-    rotation: {x: 33, y: 213, z: 0}
-    travel: {x: -1.3000001, y: 0, z: 0}
+    position: {x: -10.5, y: 2.3, z: -5}
+    rotation: {x: 22.432781, y: 53.392925, z: 0}
+    travel: {x: 0, y: 0, z: 0}
   heightUnit: 0.25
   slowMultiplier: 0.5

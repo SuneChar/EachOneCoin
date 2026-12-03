@@ -1416,12 +1416,12 @@ MonoBehaviour:
   boardPieces: []
   enableIntroShots: 1
   introShot3:
-    position: {x: -6.2999997, y: 8.7, z: -11.25}
-    rotation: {x: 34, y: 30, z: 0}
-    travel: {x: 1.5, y: 0, z: 0}
+    position: {x: -10, y: 9, z: -13}
+    rotation: {x: 28.75533, y: 37.568592, z: -0.0000009738693}
+    travel: {x: 1.188936, y: -0.000000022351742, z: -0.91456616}
   introShot2:
-    position: {x: 7.2, y: 8.4, z: 10.950001}
-    rotation: {x: 33, y: 213, z: 0}
-    travel: {x: -1.5, y: 0, z: 0}
+    position: {x: 7, y: 5, z: 9}
+    rotation: {x: 22.549566, y: 221.63353, z: 0}
+    travel: {x: 0.8968915, y: -0, z: -0.7972367}
   heightUnit: 0.25
   slowMultiplier: 0.5
