@@ -43,6 +43,38 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Catalog_AdditionalCostumesResolveToDistinctMutuallyExclusiveSlots()
+        {
+            var catalogType = Type.GetType("EachOneCoin.Gameplay.CharacterAppearanceCatalog, Assembly-CSharp", true);
+            var catalog = AssetDatabase.LoadAssetAtPath("Assets/Data/Characters/Appearances/DefaultAppearanceCatalog.asset", catalogType);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Characters/ArenaCharacter.prefab");
+            Assert.That(catalog, Is.Not.Null);
+            Assert.That(catalogType.GetProperty("Count").GetValue(catalog), Is.EqualTo(11));
+            root = UnityEngine.Object.Instantiate(prefab);
+            var characterType = Type.GetType("EachOneCoin.Gameplay.ArenaCharacter, Assembly-CSharp", true);
+            var profileType = Type.GetType("EachOneCoin.Gameplay.CharacterAppearanceProfile, Assembly-CSharp", true);
+            var character = root.GetComponent(characterType);
+            var apply = characterType.GetMethod("ApplyAppearance", new[] { profileType, typeof(int) });
+            var accessories = root.transform.Find("Root/Accessories");
+            for (int i = 4; i < 11; i++)
+            {
+                var profile = catalogType.GetMethod("GetProfile").Invoke(catalog, new object[] { i });
+                Assert.That(profile, Is.Not.Null);
+                Assert.That(profileType.GetProperty("PreviewIcon").GetValue(profile), Is.Not.Null);
+                var layers = (Array)profileType.GetProperty("PortraitOverlayLayers").GetValue(profile);
+                Assert.That(layers.Length, Is.EqualTo(1));
+                Assert.That(layers.GetValue(0).GetType().GetField("Sprite").GetValue(layers.GetValue(0)), Is.Not.Null);
+                apply.Invoke(character, new[] { profile, (object)i });
+                for (int j = 0; j < 11; j++)
+                {
+                    var slot = accessories.Find("Slot " + j);
+                    Assert.That(slot, Is.Not.Null, "Missing slot " + j);
+                    Assert.That(slot.gameObject.activeSelf, Is.EqualTo(i == j), "Wrong active state for slot " + j);
+                }
+            }
+        }
+
+        [Test]
         public void CharacterPrefab_NameplateIsAuthoredAndReinitializesWithoutDuplicates()
         {
             var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/Characters/ArenaCharacter.prefab");

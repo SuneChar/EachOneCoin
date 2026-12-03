@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: AttackHitLight
   m_EditorClassIdentifier: 
   key: AttackHitLight
-  clip: {fileID: 8300000, guid: d3445ef7bfe1a424ab16866045cafca6, type: 3}
+  clip: {fileID: 8300000, guid: 79f204c72885b944eb54156371c5f394, type: 3}
   volume: 1

@@ -8,6 +8,13 @@ namespace EachOneCoin.Gameplay.Boot
     /// 挂载在 WardrobePanel.prefab 根节点的强引用视图绑定组件，
     /// 供 WardrobeUI 直接读取纸艺视觉节点，彻底消除运行时 Find / FindDeepChild 字符串查找，且不触碰 BootScene.unity。
     /// </summary>
+    [System.Serializable]
+    public struct WardrobeAccessoryPreview
+    {
+        public EachOneCoin.Gameplay.CharacterAppearanceProfile profile;
+        public Image image;
+    }
+
     public sealed class WardrobePaperViewRefs : MonoBehaviour
     {
         [Header("背景与返回折角")]
@@ -23,6 +30,8 @@ namespace EachOneCoin.Gameplay.Boot
 
         [Header("装扮卡片辅助层与阵营悬停")]
         [SerializeField] private Image[] presetBorders;
+        [SerializeField] private Image extraAccessoryPreview;
+        [SerializeField] private WardrobeAccessoryPreview[] accessoryPreviews;
         [SerializeField] private Shadow[] presetShadows;
         [SerializeField] private TMP_Text[] presetTagLabels;
         [SerializeField] private BootWardrobeOptionHoverView[] colorHoverViews;
@@ -45,6 +54,8 @@ namespace EachOneCoin.Gameplay.Boot
         public TMP_Text SectionHeaderText => sectionHeaderText;
         public TMP_Text PageIndicatorText => pageIndicatorText;
         public Image[] PresetBorders => presetBorders;
+        public Image ExtraAccessoryPreview => extraAccessoryPreview;
+        public WardrobeAccessoryPreview[] AccessoryPreviews => accessoryPreviews;
         public Shadow[] PresetShadows => presetShadows;
         public TMP_Text[] PresetTagLabels => presetTagLabels;
         public BootWardrobeOptionHoverView[] ColorHoverViews => colorHoverViews;

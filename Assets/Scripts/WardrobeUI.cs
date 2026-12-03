@@ -122,7 +122,8 @@ public sealed class WardrobeUI : MonoBehaviour
     public bool IsEditingName => ResolvePlayerNameView() != null && playerNameView.IsEditingName;
 
     private int OutfitCount => catalog != null && catalog.Count > 0 ? catalog.Count : FallbackIds.Length;
-    private int PageSlotCount => presetButtons != null && presetButtons.Length > 1 ? presetButtons.Length - 1 : 4;
+    private int PageSlotCount => presetButtons != null && presetButtons.Length > 0
+        ? Mathf.Max(1, presetButtons.Length - (emptyOutfitIndex >= 0 ? 1 : 0)) : 4;
     private bool UsingGamepad => menu != null ? menu.UsingGamepad : (InputDeviceTracker.Instance != null && InputDeviceTracker.Instance.UsingGamepad);
 
     public void Initialize(BootMenu owner, LanRoomUI roomUi)
@@ -622,7 +623,8 @@ public sealed class WardrobeUI : MonoBehaviour
     {
         if (catalogIndex >= 0 && catalogIndex < OutfitEnglishTags.Length)
             return OutfitEnglishTags[catalogIndex];
-        return "OUTFIT " + (catalogIndex + 1);
+        CharacterAppearanceProfile profile = catalog != null ? catalog.GetProfile(catalogIndex) : null;
+        return profile != null ? profile.DisplayName : "OUTFIT " + (catalogIndex + 1);
     }
 
     public void SelectPreviewColor(int colorIndex)
@@ -846,6 +848,37 @@ public sealed class WardrobeUI : MonoBehaviour
         SetImageActive(previewSportVisor, slot1);
         SetImageActive(previewHeadset, slot2);
         SetImageActive(previewMedalSash, slot3);
+
+        Image extra = paperViewRefs != null ? paperViewRefs.ExtraAccessoryPreview : null;
+        CharacterAppearanceProfile profile = catalog != null ? catalog.GetProfile(selectedIndex) : null;
+        WardrobeAccessoryPreview[] previews = paperViewRefs != null ? paperViewRefs.AccessoryPreviews : null;
+        bool hasStaticPreview = false;
+        if (previews != null)
+        {
+            for (int i = 0; i < previews.Length; i++)
+            {
+                bool active = profile != null && previews[i].profile == profile && previews[i].image != null;
+                SetImageActive(previews[i].image, active);
+                hasStaticPreview |= active;
+            }
+        }
+
+        PortraitOverlayLayer[] layers = profile != null ? profile.PortraitOverlayLayers : null;
+        bool showExtra = !hasStaticPreview && !empty && !slot0 && !slot1 && !slot2 && !slot3 && layers != null && layers.Length > 0 && layers[0].Sprite != null;
+        if (extra != null && showExtra)
+        {
+            PortraitOverlayLayer layer = layers[0];
+            RectTransform rt = extra.rectTransform;
+            Vector2 half = layer.NormalizedSize * 0.5f;
+            rt.anchorMin = layer.NormalizedCenter - half;
+            rt.anchorMax = layer.NormalizedCenter + half;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+            rt.localRotation = Quaternion.Euler(0f, 0f, layer.RotationZ);
+            extra.sprite = layer.Sprite;
+            extra.color = layer.UseFactionTint ? ResolveTargetFactionColor() : Color.white;
+        }
+        SetImageActive(extra, showExtra);
     }
 
     private static void SetImageActive(Image image, bool active)

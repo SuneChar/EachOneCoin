@@ -105,12 +105,51 @@ namespace EachOneCoin.Tests.EditMode
             // 即使全部节点改名，仍能精准写入页码、Esc 提示与卡片标签
             Assert.That((string)textProp.GetValue(pageText), Is.EqualTo("1 / 1"));
             Assert.That((string)textProp.GetValue(escHint), Does.Contain("翻回主界面"));
-            Assert.That((string)textProp.GetValue(presetTags[1]), Does.Contain("SPORT CAP"));
+            Assert.That((string)textProp.GetValue(presetTags[0]), Does.Contain("SPORT CAP"));
 
             // 切换到暖金阵营（索引 3）时，副标与页码均切为炭黑高对比色
             wardrobeType.GetMethod("SelectPreviewColor", BindingFlags.Public | BindingFlags.Instance).Invoke(wardrobe, new object[] { 3 });
             Color goldSubColor = (Color)colorProp.GetValue(subtitle);
             Assert.That(goldSubColor.r + goldSubColor.g + goldSubColor.b, Is.LessThan(0.8f));
+        }
+
+        [Test]
+        public void WardrobePrefab_AdditionalCostumesUseExclusiveStaticPreviews()
+        {
+            Type wardrobeType = Type.GetType("WardrobeUI, Assembly-CSharp", true);
+            Type viewRefsType = Type.GetType("EachOneCoin.Gameplay.Boot.WardrobePaperViewRefs, Assembly-CSharp", true);
+            Type catalogType = Type.GetType("EachOneCoin.Gameplay.CharacterAppearanceCatalog, Assembly-CSharp", true);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/WardrobePanel.prefab");
+            var catalog = AssetDatabase.LoadAssetAtPath("Assets/Data/Characters/Appearances/DefaultAppearanceCatalog.asset", catalogType);
+            Assert.That(prefab, Is.Not.Null);
+            GameObject panel = Track(UnityEngine.Object.Instantiate(prefab));
+            Component refs = panel.GetComponent(viewRefsType);
+            var bindings = new SerializedObject(refs).FindProperty("accessoryPreviews");
+            Assert.That(bindings.arraySize, Is.EqualTo(7));
+            var host = Track(new GameObject("WardrobeStaticPreviewTest"));
+            Component wardrobe = host.AddComponent(wardrobeType);
+            SetPrivateField(wardrobe, "catalog", catalog);
+            SetPrivateField(wardrobe, "paperViewRefs", refs);
+            var update = wardrobeType.GetMethod("UpdateAccessoryLayers", BindingFlags.Instance | BindingFlags.NonPublic);
+            for (int i = 0; i < 7; i++)
+            {
+                SetPrivateField(wardrobe, "selectedIndex", i + 4);
+                update.Invoke(wardrobe, new object[] { "Slot " + (i + 4) });
+                for (int j = 0; j < 7; j++)
+                {
+                    var entry = bindings.GetArrayElementAtIndex(j);
+                    Assert.That(entry.FindPropertyRelative("profile").objectReferenceValue, Is.Not.Null);
+                    var image = (Image)entry.FindPropertyRelative("image").objectReferenceValue;
+                    Assert.That(image, Is.Not.Null);
+                    Assert.That(image.sprite, Is.Not.Null);
+                    Assert.That(image.gameObject.activeSelf, Is.EqualTo(i == j));
+                    if (j >= 5) Assert.That(image.rectTransform.localScale.x, Is.LessThan(0f));
+                }
+            }
+            SetPrivateField(wardrobe, "selectedIndex", 0);
+            update.Invoke(wardrobe, new object[] { "Slot 0" });
+            for (int i = 0; i < 7; i++)
+                Assert.That(((Image)bindings.GetArrayElementAtIndex(i).FindPropertyRelative("image").objectReferenceValue).gameObject.activeSelf, Is.False);
         }
 
         [Test]
