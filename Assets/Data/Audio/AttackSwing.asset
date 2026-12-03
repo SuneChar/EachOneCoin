@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: AttackSwing
   m_EditorClassIdentifier: 
   key: AttackSwing
-  clip: {fileID: 8300000, guid: 064a450a80b9ec043b7bf8733b54c9ba, type: 3}
+  clip: {fileID: 8300000, guid: 118821a203ab0d546b875fbae06b9af2, type: 3}
   volume: 1

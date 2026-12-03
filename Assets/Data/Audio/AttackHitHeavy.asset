@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: AttackHitHeavy
   m_EditorClassIdentifier: 
   key: AttackHitHeavy
-  clip: {fileID: 8300000, guid: 2d7dfd1123df5e343bc914385e20f4ad, type: 3}
+  clip: {fileID: 8300000, guid: f4694537af847d448932974448fab637, type: 3}
   volume: 1

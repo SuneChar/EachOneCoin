@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: ChargeFull
   m_EditorClassIdentifier: 
   key: ChargeFull
-  clip: {fileID: 8300000, guid: ad180a3ad67ea494caef829c443b365e, type: 3}
+  clip: {fileID: 8300000, guid: 376298d04da5e4548ad2128ea644cb39, type: 3}
   volume: 1

@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: ObstacleHit
   m_EditorClassIdentifier: 
   key: ObstacleHit
-  clip: {fileID: 8300000, guid: e0df8817fab8b38408bd8c6997d9b37f, type: 3}
+  clip: {fileID: 8300000, guid: 968b16c2c06274a4d83fc6853a3278e2, type: 3}
   volume: 0.8

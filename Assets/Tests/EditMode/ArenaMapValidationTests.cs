@@ -281,6 +281,7 @@ public class ArenaMapValidationTests
     [TestCase("TidalHarborMap", true)]
     [TestCase("OchreQuarryMap", true)]
     [TestCase("NightPrintworksMap", true)]
+    [TestCase("MailSortingMap", true)]
     public void ThemedMap_IsInCatalog_WithConnectedSpawnsAndMines(string assetName, bool supportsLan)
     {
         const string mapsPath = "Assets/Data/Maps/";

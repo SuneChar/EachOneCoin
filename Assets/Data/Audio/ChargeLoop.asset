@@ -13,5 +13,5 @@ MonoBehaviour:
   m_Name: ChargeLoop
   m_EditorClassIdentifier: 
   key: ChargeLoop
-  clip: {fileID: 8300000, guid: 44f9b5f1268e8eb42868fb9303244fae, type: 3}
+  clip: {fileID: 0}
   volume: 1
