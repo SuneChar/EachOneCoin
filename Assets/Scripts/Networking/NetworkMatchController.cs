@@ -470,7 +470,8 @@ namespace EachOneCoin.Networking
             if (!aiming) return;
             attackChargeHeld += Time.deltaTime;
             match.UpdateChargeAudio(CombatController.NormalizeCharge(attackChargeHeld, match.Combat.FullChargeSeconds));
-            if (aimUsesTouch ? localInput.TryTouchAimDirection(Camera.main, out var direction) : localInput.TryAimDirection(aimUsesGamepad, match.Characters[id].transform.position, Camera.main, out direction)) aimDirection = direction;
+            if (aimUsesTouch ? localInput.TryTouchAimDirection(Camera.main, out var direction) : localInput.TryAimDirection(aimUsesGamepad, match.Characters[id].transform.position, Camera.main, out direction))
+                aimDirection = aimUsesTouch || aimUsesGamepad ? match.AssistAttackDirection(id, direction) : direction;
             if (aimUsesTouch ? !localInput.TouchAttackHeld : !localInput.AttackHeld(aimUsesGamepad))
             {
                 bool attack = !aimUsesTouch || localInput.TouchAttackReleaseCount != touchReleaseAtStart;

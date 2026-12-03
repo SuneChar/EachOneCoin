@@ -89,6 +89,41 @@ namespace EachOneCoin.Tests
             Assert.That(Field("closeAttackRadius"), Is.EqualTo(0.7f).Within(0.0001f));
         }
 
+        [TestCase(55f, 5.05f)]
+        [TestCase(-55f, -5.05f)]
+        [TestCase(58f, 8f)]
+        public void AimAssist_CorrectsOnlyEnoughToReachSector(float targetAngle, float expectedCorrection)
+        {
+            var method = type.GetMethod("TryGetAimAssistCorrection");
+            Vector3 offset = Quaternion.AngleAxis(targetAngle, Vector3.up) * Vector3.forward * 1.5f;
+            object[] args = { Vector3.forward, offset, 2f, 100f, 0.7f, 8f, 0f };
+            Assert.That((bool)method.Invoke(null, args), Is.True);
+            float correction = (float)args[6];
+            Assert.That(correction, Is.EqualTo(expectedCorrection).Within(0.01f));
+            Vector3 assisted = Quaternion.AngleAxis(correction, Vector3.up) * Vector3.forward;
+            Assert.That(CombatHit(offset, assisted), Is.True);
+        }
+
+        private bool CombatHit(Vector3 offset, Vector3 direction) => (bool)type.GetMethod("IsWithinAttackWithCloseRadius").Invoke(null, new object[] { offset, direction, 2f, 100f, 0.7f });
+
+        [Test]
+        public void AimAssist_IgnoresCoveredDistantCloseAndInvalidTargets()
+        {
+            var method = type.GetMethod("TryGetAimAssistCorrection");
+            bool Eligible(Vector3 direction, float angle, float distance, float maximum = 8f)
+            {
+                Vector3 offset = Quaternion.AngleAxis(angle, Vector3.up) * Vector3.forward * distance;
+                object[] args = { direction, offset, 2f, 100f, 0.7f, maximum, 0f };
+                return (bool)method.Invoke(null, args);
+            }
+            Assert.That(Eligible(Vector3.forward, 45f, 1.5f), Is.False);
+            Assert.That(Eligible(Vector3.forward, 59f, 1.5f), Is.False);
+            Assert.That(Eligible(Vector3.forward, 55f, 2.01f), Is.False);
+            Assert.That(Eligible(Vector3.forward, 55f, 0.7f), Is.False);
+            Assert.That(Eligible(Vector3.zero, 55f, 1.5f), Is.False);
+            Assert.That(Eligible(Vector3.forward, 55f, 1.5f, 0f), Is.False);
+        }
+
         [Test]
         public void FullCharge_IsRequiredForDamage()
         {
