@@ -89,7 +89,8 @@ namespace EachOneCoin.Gameplay
                 return 4;
             }
         }
-        public const float StartCountdownSeconds = 3f;
+        public const float CountdownNumberSeconds = 2f;
+        public const float StartCountdownSeconds = 3f * CountdownNumberSeconds;
         public float SinglePlayerCountdownRemaining { get; private set; }
         public bool SinglePlayerCountdownActive { get; private set; }
         public float StartAnnouncementRemaining { get; private set; }

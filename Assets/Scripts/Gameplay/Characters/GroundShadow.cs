@@ -31,6 +31,8 @@ namespace EachOneCoin.Gameplay
             return component;
         }
 
+        public Transform ShadowTransform => shadow;
+
         public void SetVisible(bool visible)
         {
             if (shadow != null) shadow.gameObject.SetActive(visible);

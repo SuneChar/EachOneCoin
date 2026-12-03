@@ -29,6 +29,15 @@ namespace EachOneCoin.Gameplay
         private int lastPercent = -1;
         private string lastStatus;
         public static bool BlocksGameplay => instance != null;
+        public static float CameraDistanceMultiplier
+        {
+            get
+            {
+                var view = instance != null ? instance : Resources.Load<SceneTransitionOverlay>(ResourcePath);
+                return view != null ? Mathf.Max(1f, view.cameraDistanceMultiplier) : 1.5f;
+            }
+        }
+
         public static float CoverSeconds
         {
             get
@@ -160,6 +169,9 @@ namespace EachOneCoin.Gameplay
 
         private void PrepareCameraIntro()
         {
+            // A configured match intro owns the camera before the scroll reveals the arena.
+            var mapIntro = FindObjectOfType<MatchIntroCameraView>();
+            if (mapIntro != null && mapIntro.PrepareForReveal()) return;
             var match = FindObjectOfType<MatchCoordinator>();
             if (match == null || match.Characters == null || match.CurrentViewSlot < 0 || match.CurrentViewSlot >= match.Characters.Length) return;
             var character = match.Characters[match.CurrentViewSlot];

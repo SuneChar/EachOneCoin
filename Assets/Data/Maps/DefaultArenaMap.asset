@@ -2392,5 +2392,14 @@ MonoBehaviour:
     overrideInitiallyVisible: 1
     initiallyVisible: 1
   boardPieces: []
+  enableIntroShots: 1
+  introShot3:
+    position: {x: -8.82, y: 12.179999, z: -15.75}
+    rotation: {x: 34, y: 30, z: 0}
+    travel: {x: 2.1000001, y: 0, z: 0}
+  introShot2:
+    position: {x: 10.08, y: 11.76, z: 15.33}
+    rotation: {x: 33, y: 213, z: 0}
+    travel: {x: -2.1000001, y: 0, z: 0}
   heightUnit: 0.25
   slowMultiplier: 0.5

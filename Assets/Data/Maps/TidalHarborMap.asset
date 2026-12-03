@@ -1909,5 +1909,14 @@ MonoBehaviour:
   - piece: {fileID: 11400000, guid: fd0bada305e74b14294d57fc25325562, type: 2}
     origin: {x: 13, y: 13}
     direction: 0
+  enableIntroShots: 1
+  introShot3:
+    position: {x: -7.9799995, y: 11.0199995, z: -14.25}
+    rotation: {x: 34, y: 30, z: 0}
+    travel: {x: 1.9, y: 0, z: 0}
+  introShot2:
+    position: {x: 9.12, y: 10.64, z: 13.870001}
+    rotation: {x: 33, y: 213, z: 0}
+    travel: {x: -1.9, y: 0, z: 0}
   heightUnit: 0.25
   slowMultiplier: 0.5

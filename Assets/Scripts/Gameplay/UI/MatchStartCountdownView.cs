@@ -28,14 +28,15 @@ namespace EachOneCoin.Gameplay
                     return;
                 }
                 double remaining = controller.ScheduledStartTime - Mirror.NetworkTime.time;
-                if (remaining > 0d) SetText(remaining > 2d ? "3" : remaining > 1d ? "2" : "1");
+                if (remaining > MatchCoordinator.StartCountdownSeconds) SetText(string.Empty);
+                else if (remaining > 0d) SetText(remaining > 2d * MatchCoordinator.CountdownNumberSeconds ? "3" : remaining > MatchCoordinator.CountdownNumberSeconds ? "2" : "1");
                 else SetText(remaining > -0.8d && !controller.IsRunning ? string.Empty : remaining > -0.8d ? "开始" : string.Empty);
                 return;
             }
             if (match.SinglePlayerCountdownActive)
             {
                 float remaining = match.SinglePlayerCountdownRemaining;
-                SetText(remaining > 2f ? "3" : remaining > 1f ? "2" : "1");
+                SetText(remaining > 2f * MatchCoordinator.CountdownNumberSeconds ? "3" : remaining > MatchCoordinator.CountdownNumberSeconds ? "2" : "1");
             }
             else SetText(match.StartAnnouncementRemaining > 0f ? "开始" : string.Empty);
         }

@@ -35,6 +35,14 @@ namespace EachOneCoin.Gameplay
         public bool initiallyVisible;
     }
 
+    [Serializable]
+    public struct ArenaIntroShot
+    {
+        public Vector3 position;
+        public Vector3 rotation;
+        public Vector3 travel;
+    }
+
     [CreateAssetMenu(menuName = "EachOneCoin/Map/Arena Map", fileName = "ArenaMap")]
     public sealed class ArenaMapDefinition : ScriptableObject
     {
@@ -61,6 +69,9 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private string[] mineAnnouncementNames = new string[4];
         [SerializeField] private ArenaMapObject[] objects = Array.Empty<ArenaMapObject>();
         [SerializeField] private ArenaBoardPiecePlacement[] boardPieces = Array.Empty<ArenaBoardPiecePlacement>();
+        [SerializeField] private bool enableIntroShots;
+        [SerializeField] private ArenaIntroShot introShot3;
+        [SerializeField] private ArenaIntroShot introShot2;
         [SerializeField, Min(0.01f)] private float heightUnit = ArenaMapTopology.DefaultHeightUnit;
         [SerializeField, Range(0.01f, 1f)] private float slowMultiplier = 0.5f;
 
@@ -89,6 +100,9 @@ namespace EachOneCoin.Gameplay
         }
         public ArenaMapObject[] Objects => objects;
         public ArenaBoardPiecePlacement[] BoardPieces => boardPieces ?? Array.Empty<ArenaBoardPiecePlacement>();
+        public bool EnableIntroShots => enableIntroShots;
+        public ArenaIntroShot IntroShot3 => introShot3;
+        public ArenaIntroShot IntroShot2 => introShot2;
         public float HeightUnit => heightUnit;
         public float SlowMultiplier => slowMultiplier;
 

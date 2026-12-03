@@ -503,6 +503,18 @@ public class ArenaMapValidationTests
     }
 
     [Test]
+    public void Fingerprint_DoesNotChangeForIntroShots()
+    {
+        var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
+        string original = (string)fingerprint.Invoke(null, new object[] { map });
+        serialized.FindProperty("enableIntroShots").boolValue = true;
+        serialized.FindProperty("introShot3").FindPropertyRelative("position").vector3Value = new Vector3(1f, 2f, 3f);
+        serialized.FindProperty("introShot2").FindPropertyRelative("travel").vector3Value = new Vector3(4f, 5f, 6f);
+        serialized.ApplyModifiedPropertiesWithoutUndo();
+        Assert.That((string)fingerprint.Invoke(null, new object[] { map }), Is.EqualTo(original));
+    }
+
+    [Test]
     public void Fingerprint_DoesNotChangeForVisualEnvironment()
     {
         var fingerprint = Type.GetType("EachOneCoin.Gameplay.ArenaMapFingerprint, Assembly-CSharp", true).GetMethod("Compute");
