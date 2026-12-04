@@ -42,6 +42,31 @@ namespace EachOneCoin.Tests
         private void SetHealth(int current, int max, bool animate = true) => setHealthMethod.Invoke(view, new object[] { current, max, animate });
         private void Tick(float dt) => tickMethod.Invoke(view, new object[] { dt });
 
+        [TestCase(3)]
+        [TestCase(6)]
+        [TestCase(9)]
+        public void Layout_FitsOriginalThreeHeartFootprint(int count)
+        {
+            initMethod.Invoke(view, new object[] { count });
+            var container = root.GetComponent<RectTransform>();
+            Assert.That(container.sizeDelta.x, Is.EqualTo(281f).Within(0.001f));
+            Assert.That(container.sizeDelta.y, Is.EqualTo(87f).Within(0.001f));
+            for (int i = 0; i < count; i++)
+            {
+                var slot = root.transform.Find("HeartSlot_" + i).GetComponent<RectTransform>();
+                float half = slot.sizeDelta.x * 0.5f;
+                Assert.That(slot.anchoredPosition.x - half, Is.GreaterThanOrEqualTo(-0.001f));
+                Assert.That(slot.anchoredPosition.x + half, Is.LessThanOrEqualTo(281.001f));
+                Assert.That(slot.anchoredPosition.y + half, Is.LessThanOrEqualTo(0.001f));
+                Assert.That(slot.anchoredPosition.y - half, Is.GreaterThanOrEqualTo(-87.001f));
+                if (count == 3) Assert.That(slot.sizeDelta.x, Is.EqualTo(87f).Within(0.001f));
+                else Assert.That(slot.sizeDelta.x, Is.LessThan(87f));
+            }
+            if (count == 9)
+                Assert.That(root.transform.Find("HeartSlot_8").GetComponent<RectTransform>().anchoredPosition.y,
+                    Is.LessThan(root.transform.Find("HeartSlot_0").GetComponent<RectTransform>().anchoredPosition.y));
+        }
+
         [Test]
         public void InitialSync_SetsAllThreeHeartsFullWithoutAnimation()
         {
