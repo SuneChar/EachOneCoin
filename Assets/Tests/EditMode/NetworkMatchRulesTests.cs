@@ -325,11 +325,20 @@ namespace EachOneCoin.Tests
                 rulesType.GetField("mapFingerprint").SetValue(wrongMapRules, new string('b', 64));
                 Assert.That(receiveRules.Invoke(controller, new[] { wrongMapRules }), Is.EqualTo(false));
                 var rules = Message(rulesType, version, 6, 120f);
+                rulesType.GetField("paintDifficulty").SetValue(rules, (byte)1);
+                rulesType.GetField("coinDifficulty").SetValue(rules, (byte)1);
+                rulesType.GetField("healthDifficulty").SetValue(rules, (byte)1);
+                rulesType.GetField("npcDifficulty").SetValue(rules, (byte)2);
                 Assert.That(receiveRules.Invoke(controller, new[] { rules }), Is.EqualTo(true));
                 Assert.That(receiveRules.Invoke(controller, new[] { rules }), Is.EqualTo(true));
                 Assert.That(receiveRules.Invoke(controller, new[] { Message(rulesType, version, 7, 120f) }), Is.EqualTo(false));
                 Assert.That(model.CoinsToWin, Is.EqualTo(6));
                 Assert.That(model.RemainingTime, Is.EqualTo(120f));
+                Assert.That(model.PaintRule, Is.EqualTo(PaintDifficulty.Relaxed));
+                Assert.That(model.Participants[0].MaxHealth, Is.EqualTo(9));
+                Assert.That(model.AttackDamageOverride, Is.EqualTo(3));
+                Assert.That(coordinatorType.GetProperty("InitialHealth").GetValue(coordinator), Is.EqualTo(9));
+                Assert.That(coinsType.GetField("coinsPerEvent", privateInstance).GetValue(coins), Is.EqualTo(4));
                 Assert.That((double)coinsType.GetField("duration", privateInstance).GetValue(coins), Is.EqualTo(120d));
 
                 controllerType.GetMethod("ReceiveMatchState").Invoke(controller, new[] { state });

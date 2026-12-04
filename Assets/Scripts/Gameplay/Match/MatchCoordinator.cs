@@ -219,6 +219,15 @@ namespace EachOneCoin.Gameplay
             return true;
         }
 
+        public bool ApplyAuthoritativeDifficultyBeforeStart(MatchDifficultySettings settings)
+        {
+            if (!IsNetworkMovementTest || Mirror.NetworkServer.active || Model == null || Model.Status != MatchStatus.Waiting ||
+                coins == null || !settings.IsValid || !coins.ConfigureCoinsPerEventBeforeStart(settings.CoinsPerEvent)) return false;
+            if (!Rules.ConfigurePaintBeforeStart(settings.paint) || !Rules.ConfigureHealthBeforeStart(settings.health)) return false;
+            configuredInitialHealth = settings.InitialHealth;
+            return true;
+        }
+
         private System.Collections.IEnumerator Start()
         {
             var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
@@ -300,7 +309,9 @@ namespace EachOneCoin.Gameplay
             if (IsReplay && replay.initialMaxHealth > 0) configuredInitialHealth = replay.initialMaxHealth;
             InitialDurationSeconds = durationSeconds;
             Model = session.CreateMatch(grid.Width, grid.Height, Spawns, InitialHealth, Mathf.Max(0.1f, maxStamina), coinsToWin, durationSeconds);
-            var selectedDifficulty = !IsNetworkMovementTest && !IsReplay && !IsTutorial ? MatchDifficultySelection.Selected : null;
+            MatchDifficultySettings? selectedDifficulty = IsNetworkMovementTest && Mirror.NetworkServer.active
+                ? network.CurrentDifficultySettings
+                : !IsNetworkMovementTest && !IsReplay && !IsTutorial ? MatchDifficultySelection.Selected : null;
             if (selectedDifficulty.HasValue && selectedDifficulty.Value.IsValid)
             {
                 var settings = selectedDifficulty.Value;

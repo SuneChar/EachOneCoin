@@ -1075,7 +1075,7 @@ namespace EachOneCoin.Gameplay
 
         private void EnsureHealthHearts(int initialMaxHealth)
         {
-            if (heartsInitialized && healthHeartsView != null) return;
+            if (heartsInitialized && healthHeartsView != null && healthHeartsView.Capacity == Mathf.Max(1, initialMaxHealth)) return;
             if (healthHeartsView == null && hudPanel != null)
             {
                 var container = new GameObject("HealthHearts", typeof(RectTransform));

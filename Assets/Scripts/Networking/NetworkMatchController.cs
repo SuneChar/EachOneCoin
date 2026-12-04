@@ -166,8 +166,11 @@ namespace EachOneCoin.Networking
                 System.Array.Exists(System.Environment.GetCommandLineArgs(), arg => arg == "--attack-diagnostics");
             if (NetworkServer.active && coordinator.NetworkRulesValid)
             {
+                var settings = manager.CurrentDifficultySettings;
                 var rules = new MatchRulesMessage { protocolVersion = MatchRulesProtocol.Version, coinsToWin = coordinator.Model.CoinsToWin,
-                    durationSeconds = coordinator.InitialDurationSeconds, mapFingerprint = coordinator.MapDefinition != null ? ArenaMapFingerprint.Compute(coordinator.MapDefinition) : null };
+                    durationSeconds = coordinator.InitialDurationSeconds, mapFingerprint = coordinator.MapDefinition != null ? ArenaMapFingerprint.Compute(coordinator.MapDefinition) : null,
+                    paintDifficulty = (byte)settings.paint, coinDifficulty = (byte)settings.coins,
+                    healthDifficulty = (byte)settings.health, npcDifficulty = settings.npcDifficulty };
                 if (MatchRulesProtocol.IsValid(rules)) { authoritativeRules = rules; hasAuthoritativeRules = true; }
             }
             gameUI = FindObjectOfType<ArenaGameUI>();
@@ -199,7 +202,10 @@ namespace EachOneCoin.Networking
                     authoritativeRules.durationSeconds == rules.durationSeconds && authoritativeRules.mapFingerprint == rules.mapFingerprint &&
                     authoritativeRules.paintDifficulty == rules.paintDifficulty && authoritativeRules.coinDifficulty == rules.coinDifficulty &&
                     authoritativeRules.healthDifficulty == rules.healthDifficulty && authoritativeRules.npcDifficulty == rules.npcDifficulty;
-            if (NetworkServer.active || started || !match.ApplyAuthoritativeRulesBeforeStart(rules.coinsToWin, rules.durationSeconds))
+            var settings = new MatchDifficultySettings { paint = (PaintDifficulty)rules.paintDifficulty, coins = (CoinDifficulty)rules.coinDifficulty,
+                health = (HealthDifficulty)rules.healthDifficulty, npcDifficulty = rules.npcDifficulty };
+            if (NetworkServer.active || started || !match.ApplyAuthoritativeRulesBeforeStart(rules.coinsToWin, rules.durationSeconds) ||
+                !match.ApplyAuthoritativeDifficultyBeforeStart(settings))
             { Debug.LogWarning($"[LAN] 客户端无法应用规则：服务端活动={NetworkServer.active}，对局已启动={started}。"); return false; }
             authoritativeRules = rules;
             hasAuthoritativeRules = true;

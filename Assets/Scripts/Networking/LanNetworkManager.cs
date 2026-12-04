@@ -13,6 +13,7 @@ namespace EachOneCoin.Networking
         public bool fillNpcs;
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte npcDifficulty;
+        public byte paintDifficulty, coinDifficulty, healthDifficulty;
         public string name0, name1, name2, name3;
         public string selectedMapId;
         public byte AppearanceAt(int slot) => slot == 0 ? appearance0 : slot == 1 ? appearance1 : slot == 2 ? appearance2 : appearance3;
@@ -86,7 +87,8 @@ namespace EachOneCoin.Networking
         public bool IsGameplayReady(NetworkConnectionToClient conn) => conn != null && conn.isAuthenticated && movementReady.Contains(conn.connectionId) && !reconnecting.Contains(conn.connectionId);
         public bool IsSeatConnected(int slot) => room != null && room.IsConnected(slot);
         public bool CurrentFillNpcs => room != null && room.FillEmptyWithNpcs;
-        public byte CurrentNpcDifficulty => room != null ? room.NpcDifficulty : (byte)0;
+        public byte CurrentNpcDifficulty => room != null ? room.NpcDifficulty : (byte)1;
+        public MatchDifficultySettings CurrentDifficultySettings => room != null ? room.DifficultySettings : MatchDifficultySettings.Default;
         public string CurrentSelectedMapId => room != null ? room.SelectedMapId : string.Empty;
         public byte HumanSeatMask
         {
@@ -207,7 +209,8 @@ namespace EachOneCoin.Networking
 
         public void OnAuthenticationAccepted(byte slot, string token, bool resumed, byte occupied, bool fillNpcs, float secondsRemaining,
             byte appearance0, byte appearance1, byte appearance2, byte appearance3, byte npcDifficulty = 0,
-            string name0 = null, string name1 = null, string name2 = null, string name3 = null, string selectedMapId = null)
+            string name0 = null, string name1 = null, string name2 = null, string name3 = null, string selectedMapId = null,
+            byte paintDifficulty = 0, byte coinDifficulty = 0, byte healthDifficulty = 0)
         {
             Snapshot = new RoomSnapshot
             {
@@ -219,6 +222,7 @@ namespace EachOneCoin.Networking
                 appearance2 = appearance2,
                 appearance3 = appearance3,
                 npcDifficulty = npcDifficulty,
+                paintDifficulty = paintDifficulty, coinDifficulty = coinDifficulty, healthDifficulty = healthDifficulty,
                 name0 = name0 ?? string.Empty,
                 name1 = name1 ?? string.Empty,
                 name2 = name2 ?? string.Empty,
@@ -323,6 +327,13 @@ namespace EachOneCoin.Networking
             if (!NetworkServer.active || room == null || MatchStarted) return;
             room.SetNpcDifficulty(difficulty);
             BroadcastSnapshot();
+        }
+
+        public bool SetDifficultySettings(MatchDifficultySettings settings)
+        {
+            if (!NetworkServer.active || room == null || MatchStarted || !room.SetDifficultySettings(settings)) return false;
+            BroadcastSnapshot();
+            return true;
         }
 
         public bool SetSelectedMap(string mapId)
@@ -1022,6 +1033,9 @@ namespace EachOneCoin.Networking
                 appearance2 = room.AppearanceAt(2),
                 appearance3 = room.AppearanceAt(3),
                 npcDifficulty = room.NpcDifficulty,
+                paintDifficulty = (byte)room.DifficultySettings.paint,
+                coinDifficulty = (byte)room.DifficultySettings.coins,
+                healthDifficulty = (byte)room.DifficultySettings.health,
                 name0 = room.NameAt(0),
                 name1 = room.NameAt(1),
                 name2 = room.NameAt(2),
