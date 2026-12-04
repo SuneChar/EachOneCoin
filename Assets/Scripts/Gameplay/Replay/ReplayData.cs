@@ -19,6 +19,8 @@ namespace EachOneCoin.Gameplay.Replay
         public bool complete;
         public bool hasRecordedAudio;
         public int coinsToWin;
+        // Optional in format 3 recordings made before difficulty settings were introduced.
+        public int initialMaxHealth;
         public float duration;
         public ReplayFrame[] frames;
         public ReplayEvent[] events;

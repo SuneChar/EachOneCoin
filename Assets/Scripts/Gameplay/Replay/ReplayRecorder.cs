@@ -147,7 +147,7 @@ namespace EachOneCoin.Gameplay.Replay
             Unsubscribe();
             var data = new ReplayData { formatVersion = ReplayData.CurrentFormat, gameVersion = Application.version, matchId = Guid.NewGuid().ToString("N"),
                 recordedUtc = DateTime.UtcNow.ToString("o"), networkMatch = networkMatch, complete = true, hasRecordedAudio = false, mapFingerprint = mapFingerprint,
-                coinsToWin = match.Model.CoinsToWin, duration = match.InitialDurationSeconds,
+                coinsToWin = match.Model.CoinsToWin, duration = match.InitialDurationSeconds, initialMaxHealth = match.InitialHealth,
                 mapWidth = match.Model.Grid.Width, mapHeight = match.Model.Grid.Height,
                 frames = frames.ToArray(), events = events.ToArray() };
             Action<string> completion = onSaved;

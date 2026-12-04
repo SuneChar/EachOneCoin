@@ -72,6 +72,33 @@ namespace EachOneCoin.Tests
             Assert.That(Validate(ValidData(), Application.version), Is.True);
         }
 
+        [TestCase(3)]
+        [TestCase(4)]
+        public void Validate_ExpandedWarningAndInitialHealth_AcceptsAndRoundTrips(int count)
+        {
+            object data = ValidData();
+            dataType.GetField("initialMaxHealth").SetValue(data, 9);
+            object frame = ((Array)dataType.GetField("frames").GetValue(data)).GetValue(0);
+            frameType.GetField("warningMine").SetValue(frame, 0);
+            frameType.GetField("warningX").SetValue(frame, new ushort[count]);
+            frameType.GetField("warningY").SetValue(frame, new ushort[count]);
+            Assert.That(Validate(data, Application.version), Is.True);
+            object copy = JsonUtility.FromJson(JsonUtility.ToJson(data), dataType);
+            Assert.That(Validate(copy, Application.version), Is.True);
+            Assert.That(dataType.GetField("initialMaxHealth").GetValue(copy), Is.EqualTo(9));
+        }
+
+        [Test]
+        public void Validate_InitialHealthRejectsInvalidBoundsButAcceptsOldOmission()
+        {
+            object data = ValidData();
+            Assert.That(Validate(data, Application.version), Is.True);
+            dataType.GetField("initialMaxHealth").SetValue(data, -1);
+            Assert.That(Validate(data, Application.version), Is.False);
+            dataType.GetField("initialMaxHealth").SetValue(data, 1001);
+            Assert.That(Validate(data, Application.version), Is.False);
+        }
+
         [Test]
         public void Validate_IncompleteOrIncompatibleRecording_Rejects()
         {

@@ -297,8 +297,9 @@ namespace EachOneCoin.Gameplay
             matchSystem = GameArchitecture.Interface.GetSystem<MatchSystem>();
             NetworkRulesValid = ResolveMatchRules(IsNetworkMovementTest, Mirror.NetworkServer.active, out int coinsToWin, out float durationSeconds);
             if (IsReplay) { coinsToWin = replay.coinsToWin; durationSeconds = replay.duration; }
+            if (IsReplay && replay.initialMaxHealth > 0) configuredInitialHealth = replay.initialMaxHealth;
             InitialDurationSeconds = durationSeconds;
-            Model = session.CreateMatch(grid.Width, grid.Height, Spawns, Mathf.Max(1, initialHealth), Mathf.Max(0.1f, maxStamina), coinsToWin, durationSeconds);
+            Model = session.CreateMatch(grid.Width, grid.Height, Spawns, InitialHealth, Mathf.Max(0.1f, maxStamina), coinsToWin, durationSeconds);
             var selectedDifficulty = !IsNetworkMovementTest && !IsReplay && !IsTutorial ? MatchDifficultySelection.Selected : null;
             if (selectedDifficulty.HasValue && selectedDifficulty.Value.IsValid)
             {

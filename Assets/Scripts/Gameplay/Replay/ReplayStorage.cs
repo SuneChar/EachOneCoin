@@ -22,7 +22,7 @@ namespace EachOneCoin.Gameplay.Replay
             else if (!TryDimensions(data, out _, out _)) error = "录像地图尺寸无效或超出限制";
             else if (!ValidFingerprint(data.mapFingerprint)) error = "录像地图校验信息无效";
             else if (!Guid.TryParseExact(data.matchId, "N", out _) || !DateTime.TryParse(data.recordedUtc, out _) ||
-                data.coinsToWin <= 0 || !Finite(data.duration) || data.duration <= 0f || data.frames == null ||
+                data.coinsToWin <= 0 || data.initialMaxHealth < 0 || data.initialMaxHealth > 1000 || !Finite(data.duration) || data.duration <= 0f || data.frames == null ||
                 data.frames.Length == 0 || data.frames.Length > 10000 || data.events == null || data.events.Length > 30000) error = "录像数据无效";
             else
             {
