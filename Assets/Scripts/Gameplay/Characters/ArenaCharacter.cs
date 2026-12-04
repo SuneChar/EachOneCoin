@@ -24,7 +24,12 @@ namespace EachOneCoin.Gameplay
         private GridPosition lastSafeFallCell;
         private bool hasCell;
         private readonly PaintProgress paintProgress = new PaintProgress();
+        private PaintProgressView paintView;
         public PaintProgress PaintProgress => paintProgress;
+        public void ApplyPaintProgressReplica(bool active, GridPosition cell, byte percent)
+        {
+            if (paintView != null) paintView.ApplyReplica(active, cell, percent);
+        }
         private bool hasSafeFallCell;
         private float footstepTimer;
         private bool visuallyActive = true;
@@ -125,7 +130,7 @@ namespace EachOneCoin.Gameplay
         public void Initialize(MatchCoordinator coordinator, int id, Color color)
         {
             match = coordinator; Id = id;
-            var paintView = GetComponentInChildren<PaintProgressView>(true);
+            paintView = GetComponentInChildren<PaintProgressView>(true);
             if (paintView != null) paintView.Initialize(this, coordinator);
             controller = GetComponent<CharacterController>();
             controller.stepOffset = 0f;

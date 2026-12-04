@@ -542,6 +542,11 @@ namespace EachOneCoin.Networking
                 if (controller != null && controller.HasAuthoritativeRules) controller.ReceiveDamageEvent(message);
             });
             NetworkClient.RegisterHandler<MatchFeedEventMessage>(OnFeedEvent);
+            NetworkClient.RegisterHandler<PaintProgressMessage>(message =>
+            {
+                var controller = FindObjectOfType<NetworkMatchController>();
+                if (controller != null && controller.HasAuthoritativeRules) controller.ReceivePaintProgress(message);
+            });
             NetworkClient.RegisterHandler<MineStatusMessage>(message =>
             {
                 var controller = FindObjectOfType<NetworkMatchController>();

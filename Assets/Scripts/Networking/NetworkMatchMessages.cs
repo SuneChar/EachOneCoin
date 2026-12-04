@@ -13,8 +13,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        // 15: difficulty selections are part of the authoritative handshake.
-        public const ushort Version = 15;
+        // 16: authoritative paint progress messages were added.
+        public const ushort Version = 16;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 

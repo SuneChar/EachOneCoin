@@ -14,6 +14,10 @@ namespace EachOneCoin.Gameplay
         private static readonly int BaseColor = Shader.PropertyToID("_BaseColor");
         private static readonly int ColorId = Shader.PropertyToID("_Color");
         private readonly Vector3[] corners = new Vector3[5];
+        private bool replicaActive;
+        private GridPosition replicaCell;
+        private float replicaFraction;
+        private float replicaReceivedAt;
 
         public void Initialize(ArenaCharacter owner, MatchCoordinator coordinator)
         {
@@ -39,10 +43,24 @@ namespace EachOneCoin.Gameplay
             }
         }
 
+        public void ApplyReplica(bool active, GridPosition cell, byte percent)
+        {
+            replicaActive = active;
+            replicaCell = cell;
+            replicaFraction = Mathf.Clamp01(percent / 100f);
+            replicaReceivedAt = Time.unscaledTime;
+        }
+
         private void LateUpdate()
         {
-            if (character == null || match == null || match.Model == null || match.IsReplay ||
-                (match.IsNetworkMovementTest && !Mirror.NetworkServer.active)) { Hide(); return; }
+            if (character == null || match == null || match.Model == null || match.IsReplay) { Hide(); return; }
+            if (match.IsNetworkMovementTest && !Mirror.NetworkServer.active)
+            {
+                if (!replicaActive || !Mirror.NetworkClient.isConnected || Time.unscaledTime - replicaReceivedAt > 0.5f ||
+                    match.NetworkController == null || !match.NetworkController.IsRunning) { Hide(); return; }
+                Draw(replicaCell, replicaFraction);
+                return;
+            }
             var state = character.PaintProgress;
             if (!state.IsActive || match.Model.Status != MatchStatus.Playing) { Hide(); return; }
             float duration = match.Model.PaintRule == PaintDifficulty.Relaxed ? 0.5f : 1f;

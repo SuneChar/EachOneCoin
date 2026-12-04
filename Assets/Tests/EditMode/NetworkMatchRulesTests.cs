@@ -95,6 +95,25 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void PaintProgressEntry_RejectsOutOfBoundsAndInvalidPercentage()
+        {
+            var controller = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+            var entryType = Type.GetType("EachOneCoin.Networking.PaintProgressEntry, Assembly-CSharp", true);
+            var validate = controller.GetMethod("ValidPaintProgressEntry");
+            object entry = Activator.CreateInstance(entryType);
+            entryType.GetField("active").SetValue(entry, true);
+            entryType.GetField("x").SetValue(entry, (ushort)14);
+            entryType.GetField("y").SetValue(entry, (ushort)9);
+            entryType.GetField("percent").SetValue(entry, (byte)100);
+            Assert.That(validate.Invoke(null, new[] { entry, (object)15, 10 }), Is.EqualTo(true));
+            entryType.GetField("x").SetValue(entry, (ushort)15);
+            Assert.That(validate.Invoke(null, new[] { entry, (object)15, 10 }), Is.EqualTo(false));
+            entryType.GetField("x").SetValue(entry, (ushort)1);
+            entryType.GetField("percent").SetValue(entry, (byte)101);
+            Assert.That(validate.Invoke(null, new[] { entry, (object)15, 10 }), Is.EqualTo(false));
+        }
+
+        [Test]
         public void AttackPrediction_ConfirmationRejectionDuplicatesAndReconnectAreIsolated()
         {
             var controller = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
