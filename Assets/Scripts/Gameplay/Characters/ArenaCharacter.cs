@@ -617,7 +617,7 @@ namespace EachOneCoin.Gameplay
         private void UpdatePaintProgress(GridPosition cell, float deltaTime)
         {
             bool canPaint = match.Rules.CanPaint(Id, cell);
-            float delay = match.Model.PaintRule == PaintDifficulty.Relaxed ? 0.5f : 1f;
+            float delay = MatchDifficultySettings.PaintDurationFor(match.Model.PaintRule);
             bool connected = canPaint && match.Model.Grid.HasConnectedNeighbor(Id, cell);
             if (paintProgress.Tick(cell, canPaint, connected, delay, deltaTime)) ApplyPaint(cell);
         }

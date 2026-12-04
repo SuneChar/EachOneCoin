@@ -82,7 +82,7 @@ namespace EachOneCoin.Tests
         {
             var valid = protocolType.GetMethod("IsValid");
             var matches = protocolType.GetMethod("Matches");
-            foreach (var pair in new[] { ("paintDifficulty", (byte)3), ("coinDifficulty", (byte)3), ("healthDifficulty", (byte)4), ("npcDifficulty", (byte)3) })
+            foreach (var pair in new[] { ("paintDifficulty", (byte)4), ("coinDifficulty", (byte)3), ("healthDifficulty", (byte)4), ("npcDifficulty", (byte)3) })
             {
                 var bad = Message(rulesType, version, 10, 60f);
                 rulesType.GetField(pair.Item1).SetValue(bad, pair.Item2);

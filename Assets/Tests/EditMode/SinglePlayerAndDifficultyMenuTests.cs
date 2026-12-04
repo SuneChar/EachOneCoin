@@ -298,6 +298,29 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void DifficultyDropdown_PaintLevelsRoundTripIncludingPreservedConnectedCode()
+        {
+            Type type = Type.GetType("MatchDifficultyDropdownView, Assembly-CSharp", true);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/SinglePlayerPanel.prefab");
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            try
+            {
+                var view = root.GetComponent(type);
+                var set = type.GetMethod("SetSettings");
+                var get = type.GetMethod("GetSettings");
+                foreach (PaintDifficulty level in new[] { PaintDifficulty.Relaxed, PaintDifficulty.Easy, PaintDifficulty.Normal, PaintDifficulty.Connected })
+                {
+                    var settings = MatchDifficultySettings.Default;
+                    settings.paint = level;
+                    set.Invoke(view, new object[] { settings });
+                    Assert.That(((MatchDifficultySettings)get.Invoke(view, null)).paint, Is.EqualTo(level));
+                }
+                Assert.That((byte)PaintDifficulty.Connected, Is.EqualTo(2), "保留已序列化的强制连通编码。");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        [Test]
         public void BootPrefabs_MatchNewMenuContracts()
         {
             Type focusHighlightType = Type.GetType("UIFocusHighlight, Assembly-CSharp", true);

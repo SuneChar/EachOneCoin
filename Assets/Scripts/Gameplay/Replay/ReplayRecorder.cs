@@ -114,7 +114,7 @@ namespace EachOneCoin.Gameplay.Replay
                 var paint = character.PaintProgress;
                 if (paint.IsActive)
                 {
-                    float duration = model.PaintRule == PaintDifficulty.Relaxed ? 0.5f : 1f;
+                    float duration = MatchDifficultySettings.PaintDurationFor(model.PaintRule);
                     frame.paintProgress[i] = new ReplayPaintProgress { active = true, x = paint.Cell.X, y = paint.Cell.Y,
                         percent = (byte)Mathf.Clamp(Mathf.RoundToInt(paint.Elapsed / duration * 100f), 0, 100) };
                 }

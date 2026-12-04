@@ -60,7 +60,7 @@ namespace EachOneCoin
         public bool ConfigurePaintBeforeStart(PaintDifficulty difficulty)
         {
             var match = CurrentMatch;
-            if (match.Status != MatchStatus.Waiting || (byte)difficulty > (byte)PaintDifficulty.Connected) return false;
+            if (match.Status != MatchStatus.Waiting || (byte)difficulty > (byte)PaintDifficulty.Normal) return false;
             match.PaintRule = difficulty;
             return true;
         }

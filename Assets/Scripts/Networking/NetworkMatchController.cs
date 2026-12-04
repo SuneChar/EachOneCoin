@@ -432,7 +432,7 @@ namespace EachOneCoin.Networking
             var character = match.Characters[slot];
             var state = character.PaintProgress;
             if (!IsSlotActive(slot) || !state.IsActive || !match.Model.Grid.Contains(state.Cell)) return default;
-            float duration = match.Model.PaintRule == PaintDifficulty.Relaxed ? 0.5f : 1f;
+            float duration = MatchDifficultySettings.PaintDurationFor(match.Model.PaintRule);
             return new PaintProgressEntry { active = true, x = (ushort)state.Cell.X, y = (ushort)state.Cell.Y,
                 percent = (byte)Mathf.Clamp(Mathf.RoundToInt(state.Elapsed / duration * 100f), 0, 100) };
         }

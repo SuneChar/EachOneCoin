@@ -138,7 +138,7 @@ namespace EachOneCoin.Tests
             Assert.That(outline.positionCount, Is.EqualTo(5));
             Assert.That(fill.enabled, Is.True);
             Assert.That(fill.positionCount, Is.GreaterThanOrEqualTo(2));
-            Call(Character(0), "TickPaintProgress", 0.6f);
+            Call(Character(0), "TickPaintProgress", 0.1f);
             Assert.That(model.Grid.OwnerAt(cell), Is.EqualTo(0));
             yield return null;
             Assert.That(outline.enabled, Is.False);

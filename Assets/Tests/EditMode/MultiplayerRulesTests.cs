@@ -122,6 +122,7 @@ namespace EachOneCoin.Tests
 
         [TestCase(PaintDifficulty.Easy)]
         [TestCase(PaintDifficulty.Relaxed)]
+        [TestCase(PaintDifficulty.Normal)]
         public void Collect_PaintedButDisconnectedCellIsAllowedInRelaxedModes(PaintDifficulty difficulty)
         {
             var match = CreateMatch();

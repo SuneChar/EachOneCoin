@@ -43,7 +43,7 @@ public sealed class MatchDifficultyDropdownView : MonoBehaviour
     public void SetSettings(MatchDifficultySettings settings)
     {
         if (!IsConfigured || !settings.IsValid) return;
-        paintDropdown.SetValueWithoutNotify(settings.paint == PaintDifficulty.Relaxed ? 0 : settings.paint == PaintDifficulty.Easy ? 1 : 2);
+        paintDropdown.SetValueWithoutNotify(settings.paint == PaintDifficulty.Relaxed ? 0 : settings.paint == PaintDifficulty.Easy ? 1 : settings.paint == PaintDifficulty.Normal ? 2 : 3);
         coinDropdown.SetValueWithoutNotify(settings.coins == CoinDifficulty.Relaxed ? 0 : settings.coins == CoinDifficulty.Easy ? 1 : 2);
         healthDropdown.SetValueWithoutNotify(settings.health == HealthDifficulty.Relaxed ? 0 : settings.health == HealthDifficulty.Easy ? 1 : settings.health == HealthDifficulty.Normal ? 2 : 3);
         aiDropdown.SetValueWithoutNotify(settings.npcDifficulty == (byte)NpcController.Difficulty.Easy ? 0 : settings.npcDifficulty == (byte)NpcController.Difficulty.Hard ? 2 : 1);
@@ -53,7 +53,7 @@ public sealed class MatchDifficultyDropdownView : MonoBehaviour
     {
         var settings = MatchDifficultySettings.Default;
         if (!IsConfigured) return settings;
-        settings.paint = paintDropdown.value == 0 ? PaintDifficulty.Relaxed : paintDropdown.value == 2 ? PaintDifficulty.Connected : PaintDifficulty.Easy;
+        settings.paint = paintDropdown.value == 0 ? PaintDifficulty.Relaxed : paintDropdown.value == 2 ? PaintDifficulty.Normal : paintDropdown.value == 3 ? PaintDifficulty.Connected : PaintDifficulty.Easy;
         settings.coins = coinDropdown.value == 0 ? CoinDifficulty.Relaxed : coinDropdown.value == 2 ? CoinDifficulty.Hard : CoinDifficulty.Easy;
         settings.health = healthDropdown.value == 0 ? HealthDifficulty.Relaxed : healthDropdown.value == 2 ? HealthDifficulty.Normal : healthDropdown.value == 3 ? HealthDifficulty.Hard : HealthDifficulty.Easy;
         settings.npcDifficulty = (byte)(aiDropdown.value == 0 ? NpcController.Difficulty.Easy : aiDropdown.value == 2 ? NpcController.Difficulty.Hard : NpcController.Difficulty.Normal);

@@ -1683,7 +1683,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\u7B80\u5355 1 \u79D2"
+  m_text: "\u7B80\u5355 0.5 \u79D2"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 231ae36a445a0af419b0386ab1a8f9aa, type: 2}
   m_sharedMaterial: {fileID: -633378668919180056, guid: 231ae36a445a0af419b0386ab1a8f9aa,
@@ -5722,11 +5722,13 @@ MonoBehaviour:
   m_Value: 1
   m_Options:
     m_Options:
-    - m_Text: "\u8F7B\u677E 0.5 \u79D2"
+    - m_Text: "\u8F7B\u677E 0.2 \u79D2"
       m_Image: {fileID: 0}
-    - m_Text: "\u7B80\u5355 1 \u79D2"
+    - m_Text: "\u7B80\u5355 0.5 \u79D2"
       m_Image: {fileID: 0}
-    - m_Text: "\u6B63\u5E38 \u5F3A\u5236\u8FDE\u901A"
+    - m_Text: "\u6B63\u5E38 1 \u79D2"
+      m_Image: {fileID: 0}
+    - m_Text: "\u56F0\u96BE \u5F3A\u5236\u8FDE\u901A"
       m_Image: {fileID: 0}
   m_OnValueChanged:
     m_PersistentCalls:

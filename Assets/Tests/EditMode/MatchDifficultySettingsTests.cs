@@ -9,7 +9,7 @@ namespace EachOneCoin.Tests
         {
             var rules = MatchDifficultySettings.Default;
             Assert.That(rules.IsValid, Is.True);
-            Assert.That(rules.PaintSeconds, Is.EqualTo(1f));
+            Assert.That(rules.PaintSeconds, Is.EqualTo(0.5f));
             Assert.That(rules.CoinsPerEvent, Is.EqualTo(3));
             Assert.That(rules.InitialHealth, Is.EqualTo(6));
             Assert.That(rules.AttackDamage, Is.EqualTo(2));
@@ -40,8 +40,9 @@ namespace EachOneCoin.Tests
             Assert.That(rules.CoinsPerEvent, Is.EqualTo(count));
         }
 
-        [TestCase(PaintDifficulty.Relaxed, 0.5f)]
-        [TestCase(PaintDifficulty.Easy, 1f)]
+        [TestCase(PaintDifficulty.Relaxed, 0.2f)]
+        [TestCase(PaintDifficulty.Easy, 0.5f)]
+        [TestCase(PaintDifficulty.Normal, 1f)]
         [TestCase(PaintDifficulty.Connected, 0f)]
         public void PaintSettings_ResolveExpectedDelay(PaintDifficulty difficulty, float seconds)
         {
@@ -54,7 +55,7 @@ namespace EachOneCoin.Tests
         public void InvalidCodes_AreRejected()
         {
             var rules = MatchDifficultySettings.Default;
-            rules.paint = (PaintDifficulty)3;
+            rules.paint = (PaintDifficulty)4;
             Assert.That(rules.IsValid, Is.False);
             rules = MatchDifficultySettings.Default;
             rules.coins = (CoinDifficulty)3;

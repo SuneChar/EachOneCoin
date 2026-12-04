@@ -69,7 +69,7 @@ namespace EachOneCoin.Gameplay
             }
             var state = character.PaintProgress;
             if (!state.IsActive || match.Model.Status != MatchStatus.Playing) { Hide(); return; }
-            float duration = match.Model.PaintRule == PaintDifficulty.Relaxed ? 0.5f : 1f;
+            float duration = MatchDifficultySettings.PaintDurationFor(match.Model.PaintRule);
             Draw(state.Cell, Mathf.Clamp01(state.Elapsed / duration));
         }
 
