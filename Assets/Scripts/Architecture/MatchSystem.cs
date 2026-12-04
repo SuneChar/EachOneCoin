@@ -65,6 +65,22 @@ namespace EachOneCoin
             return true;
         }
 
+        public bool ConfigureHealthBeforeStart(HealthDifficulty difficulty)
+        {
+            var match = CurrentMatch;
+            if (match.Status != MatchStatus.Waiting || (byte)difficulty > (byte)HealthDifficulty.Hard) return false;
+            var settings = MatchDifficultySettings.Default;
+            settings.health = difficulty;
+            foreach (var participant in match.Participants)
+            {
+                participant.MaxHealth = settings.InitialHealth;
+                participant.Health = settings.InitialHealth;
+            }
+            match.AttackDamageOverride = settings.AttackDamage;
+            match.ObstacleHealthLoss = settings.ObstacleHealthLoss;
+            return true;
+        }
+
         public void ConfigureParticipants(byte mask)
         {
             var match = CurrentMatch;
@@ -223,7 +239,7 @@ namespace EachOneCoin
         public bool TryFall(int participantId, out int droppedCoins)
             => TryDamage(participantId, int.MaxValue, 1, out droppedCoins);
 
-        public bool TryObstacleContact(int participantId) => TryObstacleContactWithLoss(participantId, 1);
+        public bool TryObstacleContact(int participantId) => TryObstacleContactWithLoss(participantId, CurrentMatch.ObstacleHealthLoss);
 
         public bool TryObstacleContactWithLoss(int participantId, int healthLoss)
         {

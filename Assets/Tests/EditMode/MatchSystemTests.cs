@@ -126,6 +126,37 @@ namespace EachOneCoin.Tests
             Assert.That(match.Grid.Revision, Is.EqualTo(revision));
         }
 
+        [TestCase(HealthDifficulty.Relaxed, 9, 3, 1)]
+        [TestCase(HealthDifficulty.Easy, 6, 2, 1)]
+        [TestCase(HealthDifficulty.Normal, 3, 1, 1)]
+        [TestCase(HealthDifficulty.Hard, 3, 1, 2)]
+        public void ConfigureHealth_SetsEveryParticipantAndFreezesAfterStart(HealthDifficulty difficulty, int health, int damage, int loss)
+        {
+            var match = session.CreateMatch(3, 3, Spawns, 3, 100f);
+            Assert.That(rules.ConfigureHealthBeforeStart(difficulty), Is.True);
+            foreach (var participant in match.Participants)
+            {
+                Assert.That(participant.MaxHealth, Is.EqualTo(health));
+                Assert.That(participant.Health, Is.EqualTo(health));
+            }
+            Assert.That(match.AttackDamageOverride, Is.EqualTo(damage));
+            Assert.That(match.ObstacleHealthLoss, Is.EqualTo(loss));
+            rules.StartMatch();
+            Assert.That(rules.ConfigureHealthBeforeStart(HealthDifficulty.Relaxed), Is.False);
+            Assert.That(rules.TryObstacleContact(0), Is.True);
+            Assert.That(match.Participants[0].MaxHealth, Is.EqualTo(health - loss));
+            Assert.That(match.AttackDamageOverride, Is.EqualTo(damage));
+        }
+
+        [Test]
+        public void ConfigureHealth_RejectsInvalidDifficulty()
+        {
+            var match = session.CreateMatch(3, 3, Spawns, 3, 100f);
+            Assert.That(rules.ConfigureHealthBeforeStart((HealthDifficulty)255), Is.False);
+            Assert.That(match.Participants[0].MaxHealth, Is.EqualTo(3));
+            Assert.That(match.AttackDamageOverride, Is.Null);
+        }
+
         [Test]
         public void Rules_UseNewMatchAndRejectClearedSession()
         {
