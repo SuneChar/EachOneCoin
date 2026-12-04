@@ -85,6 +85,35 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void ConnectedNeighbor_RespectsBlockedEdgesAndDisconnectedTerritory()
+        {
+            var match = session.CreateMatch(3, 3, Spawns, 3, 100f);
+            rules.ConfigureBlockedEdges(new[] { new GridEdge(new GridPosition(0, 0), new GridPosition(1, 0)) });
+            rules.StartMatch();
+            var target = new GridPosition(1, 0);
+            Assert.That(match.Grid.HasConnectedNeighbor(0, target), Is.False);
+            Assert.That(rules.TryPaint(0, new GridPosition(1, 1)), Is.True);
+            Assert.That(match.Grid.HasConnectedNeighbor(0, target), Is.False);
+            Assert.That(rules.TryPaint(0, new GridPosition(0, 1)), Is.True);
+            Assert.That(match.Grid.HasConnectedNeighbor(0, target), Is.True);
+            Assert.That(match.Grid.HasConnectedNeighbor(1, new GridPosition(-1, 0)), Is.False);
+        }
+
+        [Test]
+        public void ObstacleContactWithLoss_ClampsToZeroAndEliminates()
+        {
+            var match = session.CreateMatch(3, 3, Spawns, 3, 100f);
+            rules.StartMatch();
+            Assert.That(rules.TryObstacleContactWithLoss(0, 0), Is.False);
+            Assert.That(rules.TryObstacleContactWithLoss(0, 2), Is.True);
+            Assert.That(match.Participants[0].MaxHealth, Is.EqualTo(1));
+            Assert.That(rules.TryObstacleContactWithLoss(0, 2), Is.True);
+            Assert.That(match.Participants[0].MaxHealth, Is.Zero);
+            Assert.That(match.Participants[0].Health, Is.Zero);
+            Assert.That(match.Participants[0].Status, Is.EqualTo(ParticipantStatus.Lost));
+        }
+
+        [Test]
         public void BlockedEdges_RejectInvalidInputBeforeChangingGrid()
         {
             var match = session.CreateMatch(3, 3, Spawns, 3, 100f);

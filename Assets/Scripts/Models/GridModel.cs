@@ -144,6 +144,20 @@ namespace EachOneCoin
             return connected[target.X, target.Y];
         }
 
+        // Tests an unpainted target against the current spawn-connected region and the intervening edge.
+        public bool HasConnectedNeighbor(int participantId, GridPosition target)
+        {
+            if (!Contains(target) || blocked[target.X, target.Y]) return false;
+            BuildConnected(participantId);
+            for (int i = 0; i < Dx.Length; i++)
+            {
+                var neighbor = new GridPosition(target.X + Dx[i], target.Y + Dy[i]);
+                if (!Contains(neighbor) || (blockedEdges != null && blockedEdges[target.X, target.Y, i])) continue;
+                if (connected[neighbor.X, neighbor.Y]) return true;
+            }
+            return false;
+        }
+
         // Copies the entire connected region so renderers need only one search per participant.
         public void CopyConnectedTo(int participantId, bool[,] destination)
         {

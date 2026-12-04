@@ -212,12 +212,14 @@ namespace EachOneCoin
         public bool TryFall(int participantId, out int droppedCoins)
             => TryDamage(participantId, int.MaxValue, 1, out droppedCoins);
 
-        public bool TryObstacleContact(int participantId)
+        public bool TryObstacleContact(int participantId) => TryObstacleContactWithLoss(participantId, 1);
+
+        public bool TryObstacleContactWithLoss(int participantId, int healthLoss)
         {
             var match = CurrentMatch;
-            if (!IsActive(match, participantId)) return false;
+            if (!IsActive(match, participantId) || healthLoss <= 0) return false;
             var participant = match.Participants[participantId];
-            participant.MaxHealth--;
+            participant.MaxHealth = Math.Max(0, participant.MaxHealth - healthLoss);
             participant.Health = Math.Min(participant.Health, participant.MaxHealth);
             if (participant.MaxHealth == 0)
             {
