@@ -131,6 +131,37 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator SinglePlayerLoss_OffersSpectatingWithoutAutomaticExit()
+        {
+            var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);
+            var ui = arena.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren(uiType, true)).Single();
+            var panel = (GameObject)uiType.GetField("singlePlayerVictoryPanel", Private).GetValue(ui);
+            var spectate = (UnityEngine.UI.Button)uiType.GetField("victorySpectateButton", Private).GetValue(ui);
+            var textType = Type.GetType("TMPro.TMP_Text, Unity.TextMeshPro", true);
+            var exitText = (Component)uiType.GetField("victoryExitText", Private).GetValue(ui);
+            while (model.Participants[0].Status == ParticipantStatus.Active)
+                Assert.That(rules.TryObstacleContact(0), Is.True);
+            Assert.That(model.Participants[0].Status, Is.EqualTo(ParticipantStatus.Lost));
+            yield return null;
+            Assert.That(panel.activeInHierarchy, Is.True);
+            Assert.That((string)Get(panel.transform.Find("Title").GetComponent(textType), "text"), Does.Contain("失败"));
+            Assert.That((string)Get(spectate.GetComponentInChildren(textType, true), "text"), Is.EqualTo("继续观战"));
+            Assert.That((string)Get(exitText, "text"), Is.EqualTo("退出"));
+            uiType.GetField("victoryExitRemaining", Private).SetValue(ui, 0f);
+            yield return null;
+            Assert.That((bool)uiType.GetField("victoryExitRequested", Private).GetValue(ui), Is.False);
+            spectate.onClick.Invoke();
+            Assert.That((int)Get(match, "CurrentViewSlot"), Is.EqualTo(1));
+            Assert.That((string)Get(spectate.GetComponentInChildren(textType, true), "text"), Is.EqualTo("切换跟随视角"));
+            for (int i = 1; i < model.Participants.Count; i++)
+                if (model.Participants[i].IsParticipating) Assert.That(rules.Forfeit(i), Is.True);
+            yield return null;
+            yield return null;
+            Assert.That(panel.activeInHierarchy, Is.False);
+            Assert.That(((GameObject)uiType.GetField("resultPanel", Private).GetValue(ui)).activeInHierarchy, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator SinglePlayerVictory_MatchEndReplacesVictoryPanelWithFinalResult()
         {
             var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);
