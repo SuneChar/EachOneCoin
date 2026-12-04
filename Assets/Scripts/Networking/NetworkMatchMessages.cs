@@ -7,14 +7,14 @@ namespace EachOneCoin.Networking
     public struct MovementCover : NetworkMessage { public bool enteringArena; }
     public struct MovementReveal : NetworkMessage { public double revealAt; }
     public struct MovementRevealReady : NetworkMessage { }
-    public struct MatchRulesMessage : NetworkMessage { public ushort protocolVersion; public int coinsToWin; public float durationSeconds; public string mapFingerprint; }
-    public struct MatchRulesAcknowledged : NetworkMessage { public ushort protocolVersion; public int coinsToWin; public float durationSeconds; public string mapFingerprint; }
+    public struct MatchRulesMessage : NetworkMessage { public ushort protocolVersion; public int coinsToWin; public float durationSeconds; public string mapFingerprint; public byte paintDifficulty, coinDifficulty, healthDifficulty, npcDifficulty; }
+    public struct MatchRulesAcknowledged : NetworkMessage { public ushort protocolVersion; public int coinsToWin; public float durationSeconds; public string mapFingerprint; public byte paintDifficulty, coinDifficulty, healthDifficulty, npcDifficulty; }
     public struct MatchRulesRejected : NetworkMessage { }
 
     public static class MatchRulesProtocol
     {
-        // 14: falling drops at most one carried coin.
-        public const ushort Version = 14;
+        // 15: difficulty selections are part of the authoritative handshake.
+        public const ushort Version = 15;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 
@@ -22,14 +22,17 @@ namespace EachOneCoin.Networking
         {
             return rules.protocolVersion == Version && rules.coinsToWin > 0 && rules.coinsToWin <= MaximumCoinsToWin &&
                 !float.IsNaN(rules.durationSeconds) && !float.IsInfinity(rules.durationSeconds) &&
-                rules.durationSeconds > 0f && rules.durationSeconds <= MaximumDurationSeconds && ValidFingerprint(rules.mapFingerprint);
+                rules.durationSeconds > 0f && rules.durationSeconds <= MaximumDurationSeconds && ValidFingerprint(rules.mapFingerprint) &&
+                rules.paintDifficulty <= 2 && rules.coinDifficulty <= 2 && rules.healthDifficulty <= 3 && rules.npcDifficulty <= 2;
         }
 
         public static bool Matches(MatchRulesMessage rules, MatchRulesAcknowledged acknowledgement)
         {
             return IsValid(rules) && acknowledgement.protocolVersion == rules.protocolVersion &&
                 acknowledgement.coinsToWin == rules.coinsToWin && acknowledgement.durationSeconds == rules.durationSeconds &&
-                acknowledgement.mapFingerprint == rules.mapFingerprint;
+                acknowledgement.mapFingerprint == rules.mapFingerprint && acknowledgement.paintDifficulty == rules.paintDifficulty &&
+                acknowledgement.coinDifficulty == rules.coinDifficulty && acknowledgement.healthDifficulty == rules.healthDifficulty &&
+                acknowledgement.npcDifficulty == rules.npcDifficulty;
         }
 
         private static bool ValidFingerprint(string value)

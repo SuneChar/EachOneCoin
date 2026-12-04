@@ -472,7 +472,10 @@ namespace EachOneCoin.Networking
                 Debug.Log("[LAN] 客户端收到对局规则，开始校验。");
                 var controller = FindObjectOfType<NetworkMatchController>();
                 if (controller == null || !controller.ReceiveAuthoritativeRules(message)) { Debug.LogWarning("[LAN] 客户端规则校验失败：控制器缺失或规则、地图不匹配。"); RejectLocalRules(); return; }
-                NetworkClient.Send(new MatchRulesAcknowledged { protocolVersion = message.protocolVersion, coinsToWin = message.coinsToWin, durationSeconds = message.durationSeconds, mapFingerprint = message.mapFingerprint });
+                NetworkClient.Send(new MatchRulesAcknowledged { protocolVersion = message.protocolVersion, coinsToWin = message.coinsToWin,
+                    durationSeconds = message.durationSeconds, mapFingerprint = message.mapFingerprint,
+                    paintDifficulty = message.paintDifficulty, coinDifficulty = message.coinDifficulty,
+                    healthDifficulty = message.healthDifficulty, npcDifficulty = message.npcDifficulty });
             });
             NetworkClient.RegisterHandler<MatchRulesRejected>(_ => RejectLocalRules());
             NetworkClient.RegisterHandler<MovementCover>(message =>

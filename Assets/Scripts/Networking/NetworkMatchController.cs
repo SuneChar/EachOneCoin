@@ -196,7 +196,9 @@ namespace EachOneCoin.Networking
             { Debug.LogWarning("[LAN] 房主与客户端地图指纹不一致。"); return false; }
             if (hasAuthoritativeRules)
                 return authoritativeRules.protocolVersion == rules.protocolVersion && authoritativeRules.coinsToWin == rules.coinsToWin &&
-                    authoritativeRules.durationSeconds == rules.durationSeconds && authoritativeRules.mapFingerprint == rules.mapFingerprint;
+                    authoritativeRules.durationSeconds == rules.durationSeconds && authoritativeRules.mapFingerprint == rules.mapFingerprint &&
+                    authoritativeRules.paintDifficulty == rules.paintDifficulty && authoritativeRules.coinDifficulty == rules.coinDifficulty &&
+                    authoritativeRules.healthDifficulty == rules.healthDifficulty && authoritativeRules.npcDifficulty == rules.npcDifficulty;
             if (NetworkServer.active || started || !match.ApplyAuthoritativeRulesBeforeStart(rules.coinsToWin, rules.durationSeconds))
             { Debug.LogWarning($"[LAN] 客户端无法应用规则：服务端活动={NetworkServer.active}，对局已启动={started}。"); return false; }
             authoritativeRules = rules;

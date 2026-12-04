@@ -78,6 +78,23 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Protocol_ValidatesDifficultyCodesAndRequiresExactAcknowledgement()
+        {
+            var valid = protocolType.GetMethod("IsValid");
+            var matches = protocolType.GetMethod("Matches");
+            foreach (var pair in new[] { ("paintDifficulty", (byte)3), ("coinDifficulty", (byte)3), ("healthDifficulty", (byte)4), ("npcDifficulty", (byte)3) })
+            {
+                var bad = Message(rulesType, version, 10, 60f);
+                rulesType.GetField(pair.Item1).SetValue(bad, pair.Item2);
+                Assert.That(valid.Invoke(null, new[] { bad }), Is.EqualTo(false), pair.Item1);
+                var rules = Message(rulesType, version, 10, 60f);
+                var acknowledgement = Message(acknowledgementType, version, 10, 60f);
+                acknowledgementType.GetField(pair.Item1).SetValue(acknowledgement, (byte)1);
+                Assert.That(matches.Invoke(null, new[] { rules, acknowledgement }), Is.EqualTo(false), pair.Item1);
+            }
+        }
+
+        [Test]
         public void AttackPrediction_ConfirmationRejectionDuplicatesAndReconnectAreIsolated()
         {
             var controller = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
