@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   appearanceId: blue_hat
   accessorySlotName: Slot 10
-  displayName: "\u84DD\u8272\u5723\u8BDE\u5E3D"
+  displayName: "\u84DD\u8272\u7761\u5E3D"
   previewIcon: {fileID: 21300000, guid: e7b33f0e7c7e7de4999105679ed7b53a, type: 3}
-  codexLore: 
+  codexLore: "\u5E26\u4E0A\u5E3D\u5B50\uFF0C\u6211\u5C31\u5F88\u56F0\uFF0C\u56F0\u554A\u56F0\u554A\u6211\u56F0\u56F0\u56F0\u554A\u3002"
   portraitBaseOverride: {fileID: 0}
   portraitFrameOverride: {fileID: 0}
   portraitOverlayLayers:

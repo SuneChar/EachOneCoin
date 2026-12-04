@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   appearanceId: crown
   accessorySlotName: Slot 5
-  displayName: "\u7687\u51A0"
+  displayName: "\u5C0F\u7687\u51A0"
   previewIcon: {fileID: 21300000, guid: 04a92ce520ba1534a9ffcac105e2d4b8, type: 3}
-  codexLore: 
+  codexLore: "\u7687\u51A0\u52A0\u5195\uFF0C\u91D1\u5149\u95EA\u8000\uFF0C\u5C3D\u663E\u738B\u8005\u7684\u5C0A\u8D35\u6C14\u573A\u3002"
   portraitBaseOverride: {fileID: 0}
   portraitFrameOverride: {fileID: 0}
   portraitOverlayLayers:

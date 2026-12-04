@@ -30,7 +30,7 @@ MonoBehaviour:
     hidden: 0
     visibility: 0
     image: {fileID: 21300000, guid: dd38b815f141dc2418452ee318cd62d0, type: 3}
-    lore: "\u8FD9\u662F\u80DC\u5229\u7684\u5F00\u59CB\uFF0C\u4EA6\u6216\u662F\u60B2\u9E23\u7684\u5E8F\u7AE0\u3002"
+    lore: "\u8FD9\u662F\u80DC\u5229\u7684\u5F00\u59CB\uFF0C\u4EA6\u6216\u662F\u60B2\u9E23\u7684\u5E8F\u7AE0\u3002\u6211\u5E0C\u671B\u4F60\u6210\u4E3A\u52C7\u8005\uFF0C\u6211\u6E34\u671B\u4F60\u6539\u53D8\u4E16\u754C\u3002"
   - id: long_coin_chain
     title: "\u957F\u4E00\u4E32\u91D1\u5E01"
     description: "\u5728 5 \u79D2\u5185\u8FDE\u7EED\u6536\u96C6\u5230 5 \u679A\u91D1\u5E01\u3002"
@@ -76,7 +76,7 @@ MonoBehaviour:
     hidden: 0
     visibility: 0
     image: {fileID: 21300000, guid: e9bd9204e034a2a42adbb29edaacbffb, type: 3}
-    lore: "\u91D1\u8EAB\u590D\u6D3B\u7532\u6E05\u4ED3\u5927\u7529\u5356\u5566\u3002"
+    lore: "\u4F60\u4EEC\u6253\u4F60\u4EEC\u7684\uFF0C\u82DF\u5230\u6700\u540E\u5C31\u662F\u6211\u6700\u5927\u7684\u80DC\u5229\u3002"
   - id: wardrobe_stylist
     title: "\u767E\u53D8\u7EB8\u5076"
     description: "\u5728\u66F4\u8863\u5BA4\u66F4\u6362 3 \u6B21\u88C5\u626E\u3002"

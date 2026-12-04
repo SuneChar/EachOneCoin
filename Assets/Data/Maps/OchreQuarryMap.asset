@@ -19,7 +19,7 @@ MonoBehaviour:
   countdownMusic: {fileID: 0}
   matchMusic: {fileID: 11400000, guid: c29807fffb056d2498b4fa62bdf04103, type: 2}
   resultMusic: {fileID: 11400000, guid: cab8ccbf0777921409e3ecc942b3c5f1, type: 2}
-  codexLore: "\u91C7\u5751\u5E95\u90E8\u5F00\u9614\uFF0C\u56DB\u9762\u7684\u77FF\u5728\u9AD8\u5904\u3002\u5FAA\u6298\u7EB8\u659C\u5761\u4E0A\u53F0\uFF0C\u6216\u6CBF\u5916\u7F18\u6362\u5230\u53E6\u4E00\u5EA7\u77FF\u3002"
+  codexLore: "\u8D6D\u5761\u5C42\u53E0\uFF0C\u77FF\u8109\u9759\u5367\u3002\u7F13\u6500\u6C42\u7A33\uFF0C\u75BE\u6500\u4E89\u5148\uFF1B\u5C71\u77F3\u4E4B\u5371\uFF0C\u4EBA\u5FC3\u4E4B\u9AD8\u3002"
   playerColors:
   - {r: 0.96, g: 0.17, b: 0.33, a: 1}
   - {r: 0.16, g: 0.45, b: 0.99, a: 1}
