@@ -53,7 +53,13 @@ namespace EachOneCoin.Gameplay
 
         private void LateUpdate()
         {
-            if (character == null || match == null || match.Model == null || match.IsReplay) { Hide(); return; }
+            if (character == null || match == null || match.Model == null) { Hide(); return; }
+            if (match.IsReplay)
+            {
+                if (!replicaActive || match.Model.Status != MatchStatus.Playing) { Hide(); return; }
+                Draw(replicaCell, replicaFraction);
+                return;
+            }
             if (match.IsNetworkMovementTest && !Mirror.NetworkServer.active)
             {
                 if (!replicaActive || !Mirror.NetworkClient.isConnected || Time.unscaledTime - replicaReceivedAt > 0.5f ||

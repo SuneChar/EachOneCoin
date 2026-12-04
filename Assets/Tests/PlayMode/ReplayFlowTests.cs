@@ -49,7 +49,10 @@ namespace EachOneCoin.Tests
 
         private static IEnumerator WaitForRecording(Component match, Type recorderType)
         {
-            float deadline = Time.realtimeSinceStartup + 6f;
+            var matchType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
+            float countdown = (float)matchType.GetField("StartCountdownSeconds", BindingFlags.Public | BindingFlags.Static).GetRawConstantValue();
+            // Allow scene setup and frame scheduling in addition to the actual countdown.
+            float deadline = Time.realtimeSinceStartup + countdown + 4f;
             while (match.GetComponent(recorderType) == null && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.That(match.GetComponent(recorderType), Is.Not.Null, "开局倒计时结束后录像未开始。");
         }

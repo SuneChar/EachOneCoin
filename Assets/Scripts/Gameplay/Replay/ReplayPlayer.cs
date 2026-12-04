@@ -183,7 +183,8 @@ namespace EachOneCoin.Gameplay.Replay
 
         private bool ApplyFrame(ReplayFrame frame)
         {
-            if (frame.participants == null || frame.participants.Length != 4 || frame.patrolPositions == null || frame.patrolPositions.Length != patrols.Length || frame.spikes == null || frame.spikes.Length != spikes.Length)
+            if (frame.participants == null || frame.participants.Length != 4 || (frame.paintProgress != null && frame.paintProgress.Length != 0 && frame.paintProgress.Length != 4) ||
+                frame.patrolPositions == null || frame.patrolPositions.Length != patrols.Length || frame.spikes == null || frame.spikes.Length != spikes.Length)
                 return Fail();
             for (int i = 0; i < 4; i++)
             {
@@ -204,6 +205,9 @@ namespace EachOneCoin.Gameplay.Replay
                 match.Characters[i].SetActiveState(p.visible);
                 match.Characters[i].SetAttackAim(p.visible && p.aiming, p.aimDirection, match.Combat.AttackRange, match.Combat.AttackAngle, p.aimCharge);
                 match.Characters[i].ApplyReplayPosition(p.position, p.facing);
+                var paint = frame.paintProgress != null && frame.paintProgress.Length == 4 ? frame.paintProgress[i] : default;
+                if (paint.active && (paint.x < 0 || paint.x >= match.Model.Grid.Width || paint.y < 0 || paint.y >= match.Model.Grid.Height || paint.percent > 100)) return Fail();
+                match.Characters[i].ApplyPaintProgressReplica(paint.active, new GridPosition(paint.x, paint.y), paint.percent);
             }
             if (!CoinsEqual(lastCoins, frame.coins))
             {

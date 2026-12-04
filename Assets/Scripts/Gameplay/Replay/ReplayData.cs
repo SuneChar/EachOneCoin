@@ -41,6 +41,16 @@ namespace EachOneCoin.Gameplay.Replay
         public double mineElapsed;
         public int nextMineEvent, warningMine;
         public ushort[] warningX, warningY;
+        // Null for recordings created before paint-progress visualization was added.
+        public ReplayPaintProgress[] paintProgress;
+    }
+
+    [Serializable]
+    public struct ReplayPaintProgress
+    {
+        public bool active;
+        public int x, y;
+        public byte percent;
     }
 
     [Serializable]

@@ -36,6 +36,7 @@ namespace EachOneCoin.Gameplay.Replay
                         !Finite(frame.remaining) || frame.remaining < 0f || frame.remaining > data.duration + 0.1f ||
                         frame.matchStatus < 0 || frame.matchStatus > (int)MatchStatus.Finished ||
                         frame.participants == null || frame.participants.Length != 4 ||
+                        (frame.paintProgress != null && frame.paintProgress.Length != 0 && frame.paintProgress.Length != 4) ||
                         (data.formatVersion == ReplayData.LegacyFormat ? frame.gridOwners == null || frame.gridOwners.Length != cellCount : !ReplayGridCodec.TryDecode(frame.packedGridOwners, cellCount, out _)) ||
                         frame.coins == null || frame.coins.Length > cellCount || frame.patrolPositions == null || frame.spikes == null ||
                         frame.patrolPositions.Length > 256 || frame.spikes.Length > 256 ||
@@ -50,6 +51,9 @@ namespace EachOneCoin.Gameplay.Replay
                         if (!Finite(p.position) || !Finite(p.facing) || !Finite(p.aimDirection) || !Finite(p.aimCharge) || p.aimCharge < 0f || p.aimCharge > 1f || !Finite(p.stamina) || p.stamina < 0 || p.status < 0 || p.status > (int)ParticipantStatus.Lost ||
                             p.health < 0 || p.maxHealth < 0 || p.health > p.maxHealth || p.coins < 0 || p.finishOrder < 0 || p.finishOrder > 4)
                             error = "录像参与者无效";
+                    if (frame.paintProgress != null)
+                        foreach (var paint in frame.paintProgress)
+                            if (paint.active && (paint.x < 0 || paint.x >= width || paint.y < 0 || paint.y >= height || paint.percent > 100)) error = "录像涂色进度无效";
                     if (data.formatVersion == ReplayData.LegacyFormat) foreach (byte owner in frame.gridOwners) if (owner > 4) error = "录像格子无效";
                     var ids = new System.Collections.Generic.HashSet<uint>();
                     foreach (var coin in frame.coins)
