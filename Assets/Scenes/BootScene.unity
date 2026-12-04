@@ -2753,6 +2753,7 @@ MonoBehaviour:
   knockout: {fileID: 0}
   chargeSource: {fileID: 0}
   musicSource: {fileID: 1363664444}
+  startupMusic: {fileID: 11400000, guid: 5d120e88b26d5374c9d35a5cec52b291, type: 2}
   music:
   - {fileID: 11400000, guid: 4c445d5c3ce6a0b4e88cd2300c133aa9, type: 2}
   uiSounds:

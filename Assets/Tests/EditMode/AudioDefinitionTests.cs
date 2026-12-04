@@ -32,6 +32,44 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void MusicVolume_MigratesAndRemainsIndependentFromSoundVolume()
+        {
+            const string soundKey = "GameAudio.Volume", musicKey = "GameAudio.MusicVolume";
+            bool hadSound = PlayerPrefs.HasKey(soundKey), hadMusic = PlayerPrefs.HasKey(musicKey);
+            float oldSound = PlayerPrefs.GetFloat(soundKey), oldMusic = PlayerPrefs.GetFloat(musicKey);
+            var go = new GameObject("Music Volume Test");
+            go.SetActive(false);
+            var clip = AudioClip.Create("Music Volume Clip", 128, 1, 44100, false);
+            try
+            {
+                PlayerPrefs.SetFloat(soundKey, 0.35f);
+                PlayerPrefs.DeleteKey(musicKey);
+                var type = Type.GetType("GameAudio, Assembly-CSharp", true);
+                var audio = go.AddComponent(type);
+                var source = go.AddComponent<AudioSource>();
+                source.clip = clip;
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                type.GetField("musicSource", flags).SetValue(audio, source);
+                type.GetField("currentMusicVolume", flags).SetValue(audio, 0.5f);
+                type.GetMethod("Awake", flags).Invoke(audio, null);
+                Assert.That((float)type.GetProperty("MusicVolume").GetValue(audio), Is.EqualTo(0.35f).Within(0.001f));
+                type.GetMethod("SetMusicVolume").Invoke(audio, new object[] { 0.8f });
+                Assert.That(source.volume, Is.EqualTo(0.4f).Within(0.001f));
+                type.GetMethod("SetVolume").Invoke(audio, new object[] { 0.1f });
+                Assert.That(source.volume, Is.EqualTo(0.4f).Within(0.001f));
+                Assert.That(PlayerPrefs.GetFloat(musicKey), Is.EqualTo(0.8f).Within(0.001f));
+            }
+            finally
+            {
+                if (hadSound) PlayerPrefs.SetFloat(soundKey, oldSound); else PlayerPrefs.DeleteKey(soundKey);
+                if (hadMusic) PlayerPrefs.SetFloat(musicKey, oldMusic); else PlayerPrefs.DeleteKey(musicKey);
+                PlayerPrefs.Save();
+                UnityEngine.Object.DestroyImmediate(go);
+                UnityEngine.Object.DestroyImmediate(clip);
+            }
+        }
+
+        [Test]
         public void ChargeAudio_FullCueIsLatchedUntilStopped()
         {
             var go = new GameObject("Charge Audio Test");

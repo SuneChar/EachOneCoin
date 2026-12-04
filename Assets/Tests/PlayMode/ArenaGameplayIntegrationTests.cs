@@ -1185,7 +1185,7 @@ namespace EachOneCoin.Tests
             // Simulate an attack shove so the character is airborne from a swing.
             Call(target, "StartAttackKnockback", Vector3.right * 2f, 0.5f);
             Assert.That((bool)Get(target, "IsAttackKnockbackFlying"), Is.True);
-            Assert.That((bool)match.GetType().GetMethod("HitObstacleWhileKnockedBack").Invoke(match, new object[] { 1 }), Is.True);
+            Assert.That((bool)match.GetType().GetMethod("HitObstacleWhileKnockedBack").Invoke(match, new object[] { 1, null }), Is.True);
             Assert.That(model.Participants[1].MaxHealth, Is.EqualTo(maxHealth), "the flying rule must not touch the maximum health.");
             Assert.That(model.Participants[1].Health, Is.EqualTo(health - 1));
             yield return null;
@@ -1194,6 +1194,9 @@ namespace EachOneCoin.Tests
         [UnityTest]
         public IEnumerator TimeoutFrame_CollectsWinningCoinBeforeSettlement()
         {
+            match.GetType().GetProperty("SinglePlayerCountdownActive").SetValue(match, false);
+            Assert.That((bool)Get(match, "SinglePlayerCountdownActive"), Is.False);
+            Assert.That(model.Status, Is.EqualTo(MatchStatus.Playing));
             var spawn = model.Participants[0].Spawn;
             for (int i = 0; i < model.CoinsToWin - 1; i++) Assert.That(rules.TryCollectCoin(0, spawn), Is.True);
             var next = new GridPosition(spawn.X + 1, spawn.Y);
@@ -1238,14 +1241,16 @@ namespace EachOneCoin.Tests
         public IEnumerator MineSchedule_WarnsThenDropsTwoDispersedCoins()
         {
             Assert.That(model.Mines.Count, Is.EqualTo(4));
-            Call(coins, "AdvanceMatch", 3.6f);
+            Call(coins, "AdvanceMatch", 3.5f);
             Assert.That(MineCoinCells().Length, Is.Zero, "Coins must not appear before the scheduled event.");
             Assert.That(WarningMarkers().Count(), Is.EqualTo(2), "Both coins of an event are announced in advance.");
             var warnedCells = WarningMarkers().Select(m => (GridPosition)Call(grid, "WorldToCell", m.position)).ToArray();
             int warnedMine = LastMineIndex();
             Assert.That(warnedMine, Is.InRange(0, 3));
             Assert.That(WarningMarkers().All(m => Manhattan((GridPosition)Call(grid, "WorldToCell", m.position), model.Mines[warnedMine]) <= 5), Is.True);
-            Call(coins, "AdvanceMatch", 1.4f);
+            Call(coins, "AdvanceMatch", 1.375f);
+            Assert.That(MineCoinCells().Length, Is.Zero, "Coins must not spawn before the event boundary.");
+            Call(coins, "AdvanceMatch", 0.125f);
             var cells = MineCoinCells();
             Assert.That(cells.Length, Is.EqualTo(2));
             Assert.That(cells, Is.EquivalentTo(warnedCells), "Coins must appear in the announced cells.");
@@ -1259,7 +1264,7 @@ namespace EachOneCoin.Tests
         [UnityTest]
         public IEnumerator MineSchedule_PlayerAndNpcEnteringWarnings_DoesNotMoveEitherCoin()
         {
-            Call(coins, "AdvanceMatch", 3.6f);
+            Call(coins, "AdvanceMatch", 3.5f);
             var warnedCells = WarningMarkers().Select(m => (GridPosition)Call(grid, "WorldToCell", m.position)).ToArray();
             Assert.That(warnedCells.Length, Is.EqualTo(2));
             Call(Character(0), "Teleport", CellToWorld(warnedCells[0]));
@@ -1267,7 +1272,7 @@ namespace EachOneCoin.Tests
             Physics.SyncTransforms();
             Assert.That((bool)Call(match, "IsObstructed", warnedCells[0]), Is.True, "The player must occupy the first warned cell.");
             Assert.That((bool)Call(match, "IsObstructed", warnedCells[1]), Is.True, "The NPC must occupy the second warned cell.");
-            Call(coins, "AdvanceMatch", 1.4f);
+            Call(coins, "AdvanceMatch", 1.5f);
             Assert.That(MineCoinCells(), Is.EquivalentTo(warnedCells));
             yield return null;
         }
@@ -1275,7 +1280,7 @@ namespace EachOneCoin.Tests
         [UnityTest]
         public IEnumerator MineSchedule_ObstacleEnteringWarning_DoesNotMoveEitherCoin()
         {
-            Call(coins, "AdvanceMatch", 3.6f);
+            Call(coins, "AdvanceMatch", 3.5f);
             var warnedCells = WarningMarkers().Select(m => (GridPosition)Call(grid, "WorldToCell", m.position)).ToArray();
             Assert.That(warnedCells.Length, Is.EqualTo(2));
             var obstacle = new GameObject("Test coin warning obstruction", typeof(BoxCollider));
@@ -1284,7 +1289,7 @@ namespace EachOneCoin.Tests
                 obstacle.transform.position = CellToWorld(warnedCells[0]) + Vector3.up * 0.5f;
                 Physics.SyncTransforms();
                 Assert.That((bool)Call(match, "IsObstructed", warnedCells[0]), Is.True, "The obstacle must occupy the warned cell.");
-                Call(coins, "AdvanceMatch", 1.4f);
+                Call(coins, "AdvanceMatch", 1.5f);
                 Assert.That(MineCoinCells(), Is.EquivalentTo(warnedCells));
             }
             finally { UnityEngine.Object.Destroy(obstacle); }
@@ -2063,13 +2068,15 @@ namespace EachOneCoin.Tests
             var npcType = npcs.GetType();
             var codeMethod = npcType.GetMethod("PersonalityCode");
             var nameMethod = npcType.GetMethod("PersonalityName", BindingFlags.Static | BindingFlags.Public);
+            var nameStore = Type.GetType("EachOneCoin.Gameplay.PlayerNameStore, Assembly-CSharp", true);
+            var localName = (string)nameStore.GetMethod("LoadPlayerName").Invoke(null, new object[] { "玩家1" });
             for (int i = 0; i < 4; i++)
             {
                 var character = Character(i);
                 var nameplate = character.GetType().GetField("nameplate", Private).GetValue(character);
                 Assert.That(nameplate, Is.Not.Null);
                 var label = nameplate.GetType().GetField("label", Private).GetValue(nameplate);
-                string expected = i == 0 ? "玩家1" : (string)nameMethod.Invoke(null, new[] { codeMethod.Invoke(npcs, new object[] { i }) });
+                string expected = i == 0 ? localName : (string)nameMethod.Invoke(null, new[] { codeMethod.Invoke(npcs, new object[] { i }) });
                 Assert.That(Get(label, "text"), Is.EqualTo(expected));
                 var font = Get(label, "font");
                 Assert.That(font, Is.Not.Null);

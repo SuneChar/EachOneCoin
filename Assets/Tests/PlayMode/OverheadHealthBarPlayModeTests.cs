@@ -119,6 +119,9 @@ namespace EachOneCoin.Tests
 
             ((Behaviour)match).enabled = false;
             model = (MatchModel)Get(match, "Model");
+            var rules = (MatchSystem)Get(match, "Rules");
+            if (model.Status == MatchStatus.Waiting) Assert.That(rules.StartMatch(), Is.True);
+            Assert.That(model.Status, Is.EqualTo(MatchStatus.Playing));
             grid = (Component)Get(match, "Grid");
             combat = (Component)Get(match, "Combat");
             characters = (Array)Get(match, "Characters");
@@ -159,14 +162,21 @@ namespace EachOneCoin.Tests
             yield return RunSinglePausedLateUpdate();
             Assert.That(SegmentStatesOf(1), Is.EqualTo(new[] { "Full", "Full", "Dim" }));
 
-            // Obstacle hit on Characters[1]: 2/3 -> 1/2 => [Full, Dim, Broken]
-            Assert.That((bool)Call(match, "HitObstacle", 1), Is.True);
-            Assert.That(model.Participants[1].Health, Is.EqualTo(1));
+            // Obstacle hit reduces maximum health and clamps current health: 2/3 -> 2/2.
+            Assert.That((bool)Call(match, "HitObstacle", 1, null), Is.True);
+            Assert.That(model.Participants[1].Health, Is.EqualTo(2));
             Assert.That(model.Participants[1].MaxHealth, Is.EqualTo(2));
             yield return RunSinglePausedLateUpdate();
-            Assert.That(SegmentStatesOf(1), Is.EqualTo(new[] { "Full", "Dim", "Broken" }));
+            Assert.That(SegmentStatesOf(1), Is.EqualTo(new[] { "Full", "Full", "Broken" }));
 
-            // Knockdown Characters[1] into Respawning: nameplate canvas hides
+            // Two attacks knock down Characters[1] from 2/2, hiding the nameplate.
+            Call(combat, "Tick", 1f);
+            Call(Character(0), "Teleport", CellToWorld(new GridPosition(10, 2)));
+            Call(Character(1), "Teleport", CellToWorld(new GridPosition(10, 3)));
+            Assert.That((bool)Call(combat, "TryAttack", 0, Vector3.forward), Is.True);
+            Assert.That(model.Participants[1].Health, Is.EqualTo(1));
+            yield return RunSinglePausedLateUpdate();
+            Assert.That(SegmentStatesOf(1), Is.EqualTo(new[] { "Full", "Dim", "Broken" }));
             Call(combat, "Tick", 1f);
             Call(Character(0), "Teleport", CellToWorld(new GridPosition(10, 2)));
             Call(Character(1), "Teleport", CellToWorld(new GridPosition(10, 3)));
@@ -184,7 +194,7 @@ namespace EachOneCoin.Tests
             Assert.That(SegmentStatesOf(1), Is.EqualTo(new[] { "Full", "Full", "Broken" }));
 
             // Player slot 0 obstacle hit: 3/3 -> 2/2 => [Full, Full, Broken] on player's own overhead bar
-            Assert.That((bool)Call(match, "HitObstacle", 0), Is.True);
+            Assert.That((bool)Call(match, "HitObstacle", 0, null), Is.True);
             Assert.That(model.Participants[0].Health, Is.EqualTo(2));
             Assert.That(model.Participants[0].MaxHealth, Is.EqualTo(2));
             yield return RunSinglePausedLateUpdate();

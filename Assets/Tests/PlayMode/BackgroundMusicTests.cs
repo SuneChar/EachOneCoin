@@ -34,7 +34,7 @@ namespace EachOneCoin.Tests
                 Assert.That(play.Invoke(audio, new object[] { definition }), Is.EqualTo(true));
                 Assert.That(musicSource.clip, Is.SameAs(clip));
                 Assert.That(musicSource.loop, Is.True);
-                float volume = (float)audioType.GetProperty("Volume").GetValue(audio);
+                float volume = (float)audioType.GetProperty("MusicVolume").GetValue(audio);
                 Assert.That(musicSource.volume, Is.EqualTo(volume * 0.4f).Within(0.001f));
                 Assert.That(musicSource.isPlaying, Is.True);
                 audioType.GetMethod("PauseMusic").Invoke(audio, null);
