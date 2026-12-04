@@ -416,7 +416,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   outline: {fileID: 4976051552794039957}
   progress: {fileID: 2646016026610718543}
-  surfaceOffset: 0.055
+  surfaceOffset: 0.16
 --- !u!1 &4042620958833022185
 GameObject:
   m_ObjectHideFlags: 0

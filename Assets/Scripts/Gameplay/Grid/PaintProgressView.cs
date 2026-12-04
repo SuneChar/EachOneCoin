@@ -7,7 +7,7 @@ namespace EachOneCoin.Gameplay
     {
         [SerializeField] private LineRenderer outline;
         [SerializeField] private LineRenderer progress;
-        [SerializeField, Range(0.005f, 0.2f)] private float surfaceOffset = 0.055f;
+        [SerializeField, Range(0.005f, 0.25f)] private float surfaceOffset = 0.16f;
         private ArenaCharacter character;
         private MatchCoordinator match;
         private MaterialPropertyBlock block;
