@@ -21,6 +21,7 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
     private int selectedMapIndex;
     private NpcController.Difficulty selectedDifficulty = NpcController.Difficulty.Normal;
     private bool listenersBound;
+    private MatchDifficultyDropdownView difficultyView;
 
     public GameObject Panel => panel;
     public bool IsOpen => panel != null && panel.activeSelf;
@@ -37,6 +38,9 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         mapCatalog = catalog;
         BindListeners();
         selectedMapIndex = 0;
+        difficultyView = panel != null ? panel.GetComponent<MatchDifficultyDropdownView>() : null;
+        if (difficultyView != null && difficultyView.IsConfigured)
+            difficultyView.SetSettings(MatchDifficultySelection.Selected ?? EachOneCoin.MatchDifficultySettings.Default);
         selectedDifficulty = NpcDifficultySelection.Selected.HasValue
             ? NpcController.SanitizeDifficulty((byte)NpcDifficultySelection.Selected.Value)
             : NpcController.Difficulty.Normal;
@@ -102,7 +106,12 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         }
 
         if (menu != null)
-            menu.LaunchSinglePlayerMatch(selected, selectedDifficulty);
+        {
+            if (difficultyView != null && difficultyView.IsConfigured)
+                menu.LaunchSinglePlayerWithSettings(selected, difficultyView.GetSettings());
+            else
+                menu.LaunchSinglePlayerMatch(selected, selectedDifficulty);
+        }
     }
 
     private void ChangeMap(int step)

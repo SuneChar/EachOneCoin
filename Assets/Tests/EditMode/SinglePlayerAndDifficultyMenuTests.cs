@@ -286,7 +286,19 @@ namespace EachOneCoin.Tests
 
             Transform card = singlePlayerPrefab.transform.Find("Card");
             Assert.That(card, Is.Not.Null, "SinglePlayerPanel 缺少 Card 节点");
-            Assert.That(card.GetComponent<RectTransform>().sizeDelta, Is.EqualTo(new Vector2(680f, 480f)));
+            Assert.That(card.GetComponent<RectTransform>().sizeDelta, Is.EqualTo(new Vector2(760f, 620f)));
+            Assert.That(card.Find("DifficultyRow").gameObject.activeSelf, Is.False);
+            Type dropdownViewType = Type.GetType("MatchDifficultyDropdownView, Assembly-CSharp", true);
+            Component dropdownView = singlePlayerPrefab.GetComponent(dropdownViewType);
+            Assert.That(dropdownView, Is.Not.Null);
+            var dropdownSo = new SerializedObject(dropdownView);
+            foreach (string field in new[] { "paintDropdown", "coinDropdown", "healthDropdown", "aiDropdown" })
+                Assert.That(dropdownSo.FindProperty(field).objectReferenceValue, Is.Not.Null, field);
+            var settings = (MatchDifficultySettings)dropdownViewType.GetMethod("GetSettings").Invoke(dropdownView, null);
+            Assert.That(settings.paint, Is.EqualTo(PaintDifficulty.Easy));
+            Assert.That(settings.coins, Is.EqualTo(CoinDifficulty.Easy));
+            Assert.That(settings.health, Is.EqualTo(HealthDifficulty.Easy));
+            Assert.That(settings.npcDifficulty, Is.EqualTo(1));
 
             string[] requiredTmpNodes =
             {

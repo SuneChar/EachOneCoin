@@ -185,6 +185,18 @@ namespace EachOneCoin.Editor
                 EnsureStyledButton(actionsRow.transform, "StartMatchButton", "进入对局", font, 26f, new Vector2(-135f, 0f), new Vector2(230f, 62f));
                 EnsureStyledButton(actionsRow.transform, "BackButton", "返回", font, 26f, new Vector2(135f, 0f), new Vector2(230f, 62f));
 
+                // Preserve the newer four-dropdown layout when refreshing an existing panel.
+                var difficultyView = root.GetComponent<MatchDifficultyDropdownView>();
+                if (difficultyView != null && difficultyView.IsConfigured)
+                {
+                    SetCentered(cardRect, Vector2.zero, new Vector2(760f, 620f));
+                    SetCentered((RectTransform)title.transform, new Vector2(0f, 250f), new Vector2(560f, 56f));
+                    SetCentered(mapRowRect, new Vector2(0f, 180f), new Vector2(580f, 72f));
+                    difficultyRow.SetActive(false);
+                    SetCentered((RectTransform)statusText.transform, new Vector2(0f, -158f), new Vector2(580f, 44f));
+                    SetCentered(actionsRect, new Vector2(0f, -240f), new Vector2(580f, 72f));
+                }
+
                 if (root.GetComponentsInChildren<Text>(true).Length > 0)
                 {
                     throw new InvalidOperationException("SinglePlayerPanel.prefab must not contain legacy UnityEngine.UI.Text components.");
