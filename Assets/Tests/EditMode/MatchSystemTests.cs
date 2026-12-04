@@ -100,6 +100,26 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void IndependentPaintProgress_FirstFinishesThenSecondOverwritesSameCell()
+        {
+            var match = session.CreateMatch(3, 3, Spawns, 3, 100f);
+            Assert.That(rules.ConfigurePaintBeforeStart(PaintDifficulty.Easy), Is.True);
+            rules.StartMatch();
+            var target = new GridPosition(1, 1);
+            var first = new PaintProgress();
+            var second = new PaintProgress();
+            Assert.That(first.Tick(target, rules.CanPaint(0, target), match.Grid.HasConnectedNeighbor(0, target), 1f, 0.6f), Is.False);
+            Assert.That(second.Tick(target, rules.CanPaint(1, target), match.Grid.HasConnectedNeighbor(1, target), 1f, 0.2f), Is.False);
+            Assert.That(first.Tick(target, rules.CanPaint(0, target), match.Grid.HasConnectedNeighbor(0, target), 1f, 0.4f), Is.True);
+            Assert.That(rules.TryPaint(0, target), Is.True);
+            Assert.That(match.Grid.OwnerAt(target), Is.EqualTo(0));
+            Assert.That(second.IsActive, Is.True);
+            Assert.That(second.Tick(target, rules.CanPaint(1, target), match.Grid.HasConnectedNeighbor(1, target), 1f, 0.8f), Is.True);
+            Assert.That(rules.TryPaint(1, target), Is.True);
+            Assert.That(match.Grid.OwnerAt(target), Is.EqualTo(1));
+        }
+
+        [Test]
         public void ObstacleContactWithLoss_ClampsToZeroAndEliminates()
         {
             var match = session.CreateMatch(3, 3, Spawns, 3, 100f);
