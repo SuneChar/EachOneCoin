@@ -108,6 +108,33 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator DelayedPaint_StationaryCharacterCompletesAfterConfiguredTime()
+        {
+            typeof(MatchModel).GetProperty("PaintRule").SetValue(model, PaintDifficulty.Easy);
+            GridPosition? target = null;
+            for (int x = 0; x < model.Grid.Width && !target.HasValue; x++)
+                for (int y = 0; y < model.Grid.Height; y++)
+                {
+                    var candidate = new GridPosition(x, y);
+                    if (rules.CanPaint(0, candidate) && !model.Grid.HasConnectedNeighbor(0, candidate) &&
+                        !(bool)Call(match, "IsHole", candidate) && !(bool)Call(match, "IsObstructed", candidate))
+                    {
+                        target = candidate;
+                        break;
+                    }
+                }
+            Assert.That(target.HasValue, Is.True, "需要一个安全且未连通的测试格。");
+            var cell = target.Value;
+            Call(Character(0), "Teleport", CellToWorld(cell));
+            Assert.That(model.Grid.OwnerAt(cell), Is.Not.EqualTo(0));
+            Call(Character(0), "TickPaintProgress", 0.4f);
+            Assert.That(model.Grid.OwnerAt(cell), Is.Not.EqualTo(0));
+            Call(Character(0), "TickPaintProgress", 0.6f);
+            Assert.That(model.Grid.OwnerAt(cell), Is.EqualTo(0));
+            yield return null;
+        }
+
+        [UnityTest]
         public IEnumerator SinglePlayerVictory_OffersSpectatingAndFollowsNextAvailableParticipant()
         {
             var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);

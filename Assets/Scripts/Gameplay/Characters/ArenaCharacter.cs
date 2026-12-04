@@ -23,6 +23,8 @@ namespace EachOneCoin.Gameplay
         private GridPosition lastCell;
         private GridPosition lastSafeFallCell;
         private bool hasCell;
+        private readonly PaintProgress paintProgress = new PaintProgress();
+        public PaintProgress PaintProgress => paintProgress;
         private bool hasSafeFallCell;
         private float footstepTimer;
         private bool visuallyActive = true;
@@ -339,7 +341,7 @@ namespace EachOneCoin.Gameplay
             position.y += controller.height * 0.5f - controller.center.y + controller.skinWidth;
             transform.position = position;
             controller.enabled = true;
-            touching.Clear(); hasCell = false; hasSafeFallCell = false;
+            touching.Clear(); hasCell = false; hasSafeFallCell = false; paintProgress.Cancel();
             movementVelocity = Vector3.zero;
             pendingKnockback = Vector3.zero; knockbackTime = 0f; attackKnockbackRemaining = Vector3.zero; attackKnockbackTime = 0f; obstacleProtection = 0f; SetFlash(false);
             if (batVisual != null) batVisual.ResetPose();
@@ -578,6 +580,43 @@ namespace EachOneCoin.Gameplay
             hasSafeFallCell = true;
             if (hasCell && lastCell.Equals(cell)) return;
             hasCell = true; lastCell = cell;
+            if (match.Model.PaintRule != PaintDifficulty.Connected)
+            {
+                UpdatePaintProgress(cell, 0f);
+                return;
+            }
+            ApplyPaint(cell);
+        }
+
+        // Called exactly once per simulation frame after movement, including when stationary.
+        public void TickPaintProgress(float deltaTime)
+        {
+            if (match == null || match.Model == null || match.IsReplay ||
+                (match.IsNetworkMovementTest && !Mirror.NetworkServer.active) || match.Model.PaintRule == PaintDifficulty.Connected)
+            {
+                paintProgress.Cancel();
+                return;
+            }
+            var cell = match.Grid.WorldToCellUnclamped(transform.position);
+            if (!controller.enabled || IsKnockedBack || !match.Model.Grid.Contains(cell) || match.IsHole(cell))
+            {
+                paintProgress.Cancel();
+                return;
+            }
+            UpdatePaintProgress(cell, Mathf.Max(0f, deltaTime));
+            match.Coins.TryCollect(this);
+        }
+
+        private void UpdatePaintProgress(GridPosition cell, float deltaTime)
+        {
+            bool canPaint = match.Rules.CanPaint(Id, cell);
+            float delay = match.Model.PaintRule == PaintDifficulty.Relaxed ? 0.5f : 1f;
+            bool connected = canPaint && match.Model.Grid.HasConnectedNeighbor(Id, cell);
+            if (paintProgress.Tick(cell, canPaint, connected, delay, deltaTime)) ApplyPaint(cell);
+        }
+
+        private void ApplyPaint(GridPosition cell)
+        {
             if (match.Rules.TryPaint(Id, cell))
             {
                 match.Grid.Refresh(match.Model.Grid);

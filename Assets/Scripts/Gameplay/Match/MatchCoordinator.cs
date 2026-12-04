@@ -747,6 +747,7 @@ namespace EachOneCoin.Gameplay
             }
             if (!IsTutorial) for (int i = 1; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) npcs.Tick(i, Time.deltaTime);
             for (int i = 0; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) Characters[i].TickAttackKnockback(Time.deltaTime);
+            for (int i = 0; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) Characters[i].TickPaintProgress(Time.deltaTime);
             if (!IsTutorial)
             {
                 coins.AdvanceMatch(Time.deltaTime);

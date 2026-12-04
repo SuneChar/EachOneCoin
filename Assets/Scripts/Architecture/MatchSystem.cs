@@ -156,15 +156,20 @@ namespace EachOneCoin
             match.Mines = Array.AsReadOnly(mines);
         }
 
-        public bool TryPaint(int participantId, GridPosition position)
+        public bool CanPaint(int participantId, GridPosition position)
         {
             var match = CurrentMatch;
             var grid = match.Grid;
             if (!IsActive(match, participantId) || !grid.Contains(position) || grid.IsBlocked(position)) return false;
             for (int i = 0; i < match.Participants.Count; i++)
                 if (i != participantId && match.Participants[i].Spawn.Equals(position)) return false;
-            if (grid.OwnerAt(position) == participantId) return false;
-            grid.SetOwner(position, participantId);
+            return grid.OwnerAt(position) != participantId;
+        }
+
+        public bool TryPaint(int participantId, GridPosition position)
+        {
+            if (!CanPaint(participantId, position)) return false;
+            CurrentMatch.Grid.SetOwner(position, participantId);
             return true;
         }
 

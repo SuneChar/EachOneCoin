@@ -1037,6 +1037,8 @@ namespace EachOneCoin.Networking
                     }
                     match.Characters[i].TickAttackKnockback(dt);
                 }
+                for (int i = 0; i < RoomState.Capacity && match.Model.Status == MatchStatus.Playing; i++)
+                    if ((visible & (1 << i)) != 0) match.Characters[i].TickPaintProgress(dt);
                 match.Coins.AdvanceMatch(dt);
                 match.Rules.AdvanceTime(dt);
                 }
