@@ -31,8 +31,8 @@ namespace EachOneCoin.Gameplay
         [SerializeField, Min(0.1f)] private float moveSpeed = 10f;
         [SerializeField, Min(0.1f)] private float movementAcceleration = 35f;
         [SerializeField, Min(0.1f)] private float movementDeceleration = 35f;
-        [SerializeField, Min(0.01f)] private float ownRegionSpeedMultiplier = 1.2f;
-        [SerializeField, Min(0.01f)] private float enemyRegionSpeedMultiplier = 0.8f;
+        [SerializeField, Min(0.01f)] private float ownRegionSpeedMultiplier = 1.05f;
+        [SerializeField, Min(0.01f)] private float enemyRegionSpeedMultiplier = 0.95f;
         [SerializeField, Min(0.1f)] private float maxStamina = 100f;
         [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 25f;
         [SerializeField, Min(0f)] private float staminaRecoveryPerSecond = 20f;

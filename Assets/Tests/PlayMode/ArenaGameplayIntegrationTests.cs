@@ -1838,13 +1838,13 @@ namespace EachOneCoin.Tests
             var cell = new GridPosition(2, 2);
             Call(character, "Teleport", CellToWorld(cell));
             Physics.SyncTransforms();
-            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.2f).Within(0.001f));
+            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f));
             Assert.That(rules.TryPaint(1, cell), Is.True);
-            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(0.8f).Within(0.001f));
+            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(0.95f).Within(0.001f));
             Call(character, "MoveWithVelocity", Vector3.right * 3f, 0.1f);
-            Assert.That(((Vector3)Get(character, "MovementVelocity")).x, Is.EqualTo(2.4f).Within(0.001f));
+            Assert.That(((Vector3)Get(character, "MovementVelocity")).x, Is.EqualTo(2.85f).Within(0.001f));
             Assert.That(rules.TryPaint(0, cell), Is.True);
-            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.2f).Within(0.001f));
+            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f));
 
             var neutral = new GridPosition(4, 2);
             var controller = character.GetComponent<CharacterController>();
@@ -1858,7 +1858,7 @@ namespace EachOneCoin.Tests
             Physics.SyncTransforms();
             Call(character, "MoveWithVelocity", Vector3.right * 2f, 0.05f);
             Assert.That(model.Grid.OwnerAt(neutral), Is.EqualTo(0));
-            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.2f).Within(0.001f));
+            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f));
             yield return null;
         }
 
@@ -2097,9 +2097,9 @@ namespace EachOneCoin.Tests
             var npc = Character(1);
             var cell = new GridPosition(10, 2);
             Call(npc, "Teleport", CellToWorld(cell));
-            Assert.That((float)Get(npc, "RegionSpeedMultiplier"), Is.EqualTo(1.2f).Within(0.001f));
+            Assert.That((float)Get(npc, "RegionSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f));
             Assert.That(rules.TryPaint(0, cell), Is.True);
-            Assert.That((float)Get(npc, "RegionSpeedMultiplier"), Is.EqualTo(0.8f).Within(0.001f));
+            Assert.That((float)Get(npc, "RegionSpeedMultiplier"), Is.EqualTo(0.95f).Within(0.001f));
             yield return null;
         }
 

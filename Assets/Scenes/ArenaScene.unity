@@ -3419,8 +3419,8 @@ MonoBehaviour:
   moveSpeed: 5
   movementAcceleration: 60
   movementDeceleration: 35
-  ownRegionSpeedMultiplier: 1.2
-  enemyRegionSpeedMultiplier: 0.8
+  ownRegionSpeedMultiplier: 1.05
+  enemyRegionSpeedMultiplier: 0.95
   maxStamina: 100
   sprintStaminaPerSecond: 25
   staminaRecoveryPerSecond: 20
