@@ -90,6 +90,18 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void FillAdditionalCells_UsesUniqueSafeCandidatesWithoutInventingCoins()
+        {
+            var candidates = new List<GridPosition> { new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(4, 0), new GridPosition(4, 0) };
+            var selected = new List<GridPosition> { candidates[0] };
+            CoinSpawnPolicy.FillAdditionalCells(candidates, selected, 4, 2);
+            Assert.That(selected.Count, Is.EqualTo(3));
+            Assert.That(selected[1], Is.EqualTo(new GridPosition(4, 0)));
+            Assert.That(selected[2], Is.EqualTo(new GridPosition(1, 0)));
+            Assert.That(selected, Is.Unique);
+        }
+
+        [Test]
         public void Dispersion_RequiresDistanceAndDifferentQuadrants()
         {
             var origin = new GridPosition(10, 10);

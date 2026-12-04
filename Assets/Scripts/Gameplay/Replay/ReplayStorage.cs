@@ -42,7 +42,7 @@ namespace EachOneCoin.Gameplay.Replay
                         (patrolCount >= 0 && patrolCount != frame.patrolPositions.Length) || (spikeCount >= 0 && spikeCount != frame.spikes.Length) ||
                         double.IsNaN(frame.mineElapsed) || double.IsInfinity(frame.mineElapsed) || frame.mineElapsed < 0 || frame.mineElapsed > data.duration + 0.1 ||
                         frame.nextMineEvent < 0 || frame.nextMineEvent > CoinSpawnSchedule.EventCount || frame.warningMine < -1 || frame.warningMine > 3 ||
-                        frame.warningX == null || frame.warningY == null || frame.warningX.Length != frame.warningY.Length || frame.warningX.Length > CoinSpawnSchedule.CoinsPerEvent ||
+                        frame.warningX == null || frame.warningY == null || frame.warningX.Length != frame.warningY.Length || frame.warningX.Length > CoinSpawnSchedule.MaximumCoinsPerEvent ||
                         (frame.warningMine < 0 && frame.warningX.Length != 0) || (frame.warningMine >= 0 && frame.warningX.Length == 0))
                     { error = "录像帧无效"; break; }
                     patrolCount = frame.patrolPositions.Length; spikeCount = frame.spikes.Length;

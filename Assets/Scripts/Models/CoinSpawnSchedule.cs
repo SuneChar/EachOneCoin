@@ -6,6 +6,7 @@ namespace EachOneCoin
     public static class CoinSpawnSchedule
     {
         public const int CoinsPerEvent = 2;
+        public const int MaximumCoinsPerEvent = 4;
         public const double WarningSeconds = 1.5d;
         private static readonly double[] eventTimes = { 5d, 10d, 15d, 20d, 25d, 30d, 35d, 40d, 42d, 46d, 50d, 54d, 58d };
 

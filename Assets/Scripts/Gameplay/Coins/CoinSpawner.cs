@@ -41,6 +41,7 @@ namespace EachOneCoin.Gameplay
         private MatchCoordinator match;
         private double elapsed, duration;
         private int nextWarning, nextSpawn, lastMineIndex = -1;
+        private int coinsPerEvent = CoinSpawnSchedule.CoinsPerEvent;
         private Renderer[] mineRenderers;
         private readonly bool[] minePulsing = new bool[4];
         private Material mineMaterial;
@@ -101,6 +102,14 @@ namespace EachOneCoin.Gameplay
                 SetMineColor(i, BaseMineColor);
             }
             Physics.SyncTransforms();
+        }
+
+        public bool ConfigureCoinsPerEventBeforeStart(int count)
+        {
+            if (count < 2 || count > 4 || match == null || match.Model == null || match.Model.Status != MatchStatus.Waiting ||
+                elapsed != 0d || nextWarning != 0 || nextSpawn != 0 || slots.Count != 0 || pending.Count != 0) return false;
+            coinsPerEvent = count;
+            return true;
         }
 
         public bool ConfigureReplicaDurationBeforeStart(float durationSeconds)
@@ -286,8 +295,8 @@ namespace EachOneCoin.Gameplay
             {
                 int count = PickCells(order[i], picked);
                 if (count == 0) continue;
-                if (chosenMine < 0) { chosenMine = order[i]; chosenCells = picked.ToArray(); }
-                if (count < CoinSpawnSchedule.CoinsPerEvent) continue;
+                if (chosenCells == null || count > chosenCells.Length) { chosenMine = order[i]; chosenCells = picked.ToArray(); }
+                if (count < coinsPerEvent) continue;
                 chosenMine = order[i];
                 chosenCells = picked.ToArray();
                 break;
@@ -350,12 +359,14 @@ namespace EachOneCoin.Gameplay
                         if (!spread) continue;
                         output.Add(candidates[i]);
                         output.Add(candidates[j]);
-                        return 2;
+                        if (coinsPerEvent > 2) CoinSpawnPolicy.FillAdditionalCells(candidates, output, coinsPerEvent, MinDispersion);
+                        return output.Count;
                     }
             }
             if (candidates.Count == 0) return 0;
             output.Add(candidates[0]);
-            return 1;
+            if (coinsPerEvent > 2) CoinSpawnPolicy.FillAdditionalCells(candidates, output, coinsPerEvent, MinDispersion);
+            return output.Count;
         }
 
         private bool IsSafe(GridPosition position)
@@ -615,7 +626,7 @@ namespace EachOneCoin.Gameplay
             if (double.IsNaN(status.elapsed) || double.IsInfinity(status.elapsed) || status.elapsed < 0d || status.elapsed > duration + 0.01d ||
                 status.nextEvent < 0 || status.nextEvent > CoinSpawnSchedule.EventCount || status.warningMine < -1 || status.warningMine >= minePoints.Length ||
                 status.warningX == null || status.warningY == null || status.warningX.Length != status.warningY.Length ||
-                (status.warningMine < 0 ? status.warningX.Length != 0 : status.warningX.Length == 0 || status.warningX.Length > CoinSpawnSchedule.CoinsPerEvent || status.nextEvent == CoinSpawnSchedule.EventCount)) return false;
+                (status.warningMine < 0 ? status.warningX.Length != 0 : status.warningX.Length == 0 || status.warningX.Length > CoinSpawnSchedule.MaximumCoinsPerEvent || status.nextEvent == CoinSpawnSchedule.EventCount)) return false;
             for (int i = 0; i < status.warningX.Length; i++) if (status.warningX[i] >= width || status.warningY[i] >= height) return false;
             bool same = pending.Count == 1 && status.warningMine >= 0 && pending[0].Index == status.nextEvent && pending[0].MineIndex == status.warningMine && pending[0].Cells.Length == status.warningX.Length;
             if (same) for (int i = 0; i < status.warningX.Length; i++) if (!pending[0].Cells[i].Equals(new GridPosition(status.warningX[i], status.warningY[i]))) { same = false; break; }
