@@ -46,6 +46,19 @@ namespace EachOneCoin.Tests
             var coins = type.GetProperty("Coins").GetValue(match);
             var field = coins.GetType().GetField("coinsPerEvent", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             Assert.That(field.GetValue(coins), Is.EqualTo(4));
+            ((Behaviour)match).enabled = false;
+            var rules = (MatchSystem)type.GetProperty("Rules").GetValue(match);
+            Assert.That(rules.StartMatch(), Is.True);
+            coins.GetType().GetMethod("AdvanceMatch").Invoke(coins, new object[] { 3.5f });
+            var warningCells = new System.Collections.Generic.List<GridPosition>();
+            coins.GetType().GetMethod("CopyWarningCells").Invoke(coins, new object[] { warningCells });
+            Assert.That(warningCells.Count, Is.EqualTo(4), "首个事件应预告四个安全格。");
+            Assert.That(warningCells, Is.Unique);
+            coins.GetType().GetMethod("AdvanceMatch").Invoke(coins, new object[] { 1.5f });
+            var actualCells = new System.Collections.Generic.List<GridPosition>();
+            coins.GetType().GetMethod("CopyActiveCoins").Invoke(coins, new object[] { actualCells });
+            Assert.That(actualCells.Count, Is.EqualTo(4));
+            CollectionAssert.AreEquivalent(warningCells, actualCells);
         }
 
         [UnityTearDown]
