@@ -146,6 +146,29 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator ReplayPaintProgress_ShowsIndependentNestedRectanglesAndClears()
+        {
+            match.GetType().GetField("<IsReplay>k__BackingField", Private).SetValue(match, true);
+            var cell = new GridPosition(10, 10);
+            Call(Character(0), "ApplyPaintProgressReplica", true, cell, (byte)25);
+            Call(Character(1), "ApplyPaintProgressReplica", true, cell, (byte)75);
+            yield return null;
+            var firstOutline = Character(0).transform.Find("Paint Progress/Outline").GetComponent<LineRenderer>();
+            var secondOutline = Character(1).transform.Find("Paint Progress/Outline").GetComponent<LineRenderer>();
+            var firstFill = Character(0).transform.Find("Paint Progress/Fill").GetComponent<LineRenderer>();
+            var secondFill = Character(1).transform.Find("Paint Progress/Fill").GetComponent<LineRenderer>();
+            Assert.That(firstOutline.enabled, Is.True);
+            Assert.That(secondOutline.enabled, Is.True);
+            Assert.That(firstFill.positionCount, Is.EqualTo(3));
+            Assert.That(secondFill.positionCount, Is.EqualTo(5));
+            Assert.That(firstOutline.GetPosition(0).x, Is.LessThan(secondOutline.GetPosition(0).x));
+            Call(Character(0), "ApplyPaintProgressReplica", false, cell, (byte)0);
+            yield return null;
+            Assert.That(firstOutline.enabled, Is.False);
+            Assert.That(secondOutline.enabled, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator SinglePlayerVictory_OffersSpectatingAndFollowsNextAvailableParticipant()
         {
             var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);
