@@ -115,7 +115,7 @@ namespace EachOneCoin.Tests
             PropertyInfo npcDiffProp = roomType.GetProperty("NpcDifficulty", BindingFlags.Public | BindingFlags.Instance);
             MethodInfo setNpcDiff = roomType.GetMethod("SetNpcDifficulty", BindingFlags.Public | BindingFlags.Instance);
 
-            Assert.That(npcDiffProp.GetValue(room), Is.EqualTo((byte)0));
+            Assert.That(npcDiffProp.GetValue(room), Is.EqualTo((byte)1));
 
             setNpcDiff.Invoke(room, new object[] { (byte)1 });
             Assert.That(npcDiffProp.GetValue(room), Is.EqualTo((byte)1));
@@ -128,6 +128,31 @@ namespace EachOneCoin.Tests
 
             setNpcDiff.Invoke(room, new object[] { (byte)0 });
             Assert.That(npcDiffProp.GetValue(room), Is.EqualTo((byte)0));
+        }
+
+        [Test]
+        public void RoomState_DifficultySettings_DefaultEasyAndRejectInvalidAtomically()
+        {
+            Type roomType = Type.GetType("EachOneCoin.Networking.RoomState, Assembly-CSharp", true);
+            object room = Activator.CreateInstance(roomType);
+            var property = roomType.GetProperty("DifficultySettings");
+            var setter = roomType.GetMethod("SetDifficultySettings");
+            var initial = (MatchDifficultySettings)property.GetValue(room);
+            Assert.That(initial.IsValid, Is.True);
+            Assert.That(initial.paint, Is.EqualTo(PaintDifficulty.Easy));
+            Assert.That(initial.coins, Is.EqualTo(CoinDifficulty.Easy));
+            Assert.That(initial.health, Is.EqualTo(HealthDifficulty.Easy));
+            Assert.That(initial.npcDifficulty, Is.EqualTo(1));
+            var changed = initial;
+            changed.paint = PaintDifficulty.Connected;
+            changed.npcDifficulty = 2;
+            Assert.That(setter.Invoke(room, new object[] { changed }), Is.EqualTo(true));
+            changed.health = (HealthDifficulty)99;
+            Assert.That(setter.Invoke(room, new object[] { changed }), Is.EqualTo(false));
+            var actual = (MatchDifficultySettings)property.GetValue(room);
+            Assert.That(actual.paint, Is.EqualTo(PaintDifficulty.Connected));
+            Assert.That(actual.health, Is.EqualTo(HealthDifficulty.Easy));
+            Assert.That(actual.npcDifficulty, Is.EqualTo(2));
         }
 
         [Test]
