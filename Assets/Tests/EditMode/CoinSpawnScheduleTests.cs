@@ -15,6 +15,23 @@ namespace EachOneCoin.Tests
             Assert.That(CoinSpawnSchedule.CoinsSpawnedAt(60), Is.EqualTo(26));
         }
 
+        [TestCase(2, 26)]
+        [TestCase(3, 39)]
+        [TestCase(4, 52)]
+        public void Schedule_RespectsConfiguredCoinsPerEvent(int coinsPerEvent, int expected)
+        {
+            Assert.That(CoinSpawnSchedule.CoinsSpawnedAt(60d, coinsPerEvent), Is.EqualTo(expected));
+            Assert.That(CoinSpawnSchedule.CoinsSpawnedAt(5d, coinsPerEvent), Is.EqualTo(coinsPerEvent));
+            Assert.That(CoinSpawnSchedule.CoinsSpawnedAt(4.999d, coinsPerEvent), Is.Zero);
+        }
+
+        [Test]
+        public void Schedule_RejectsInvalidEventCount()
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => CoinSpawnSchedule.CoinsSpawnedAt(5d, 0));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => CoinSpawnSchedule.CoinsSpawnedAt(5d, 5));
+        }
+
         [Test]
         public void Schedule_ProducesNothingBeforeTheFirstEvent()
         {
