@@ -129,9 +129,20 @@ namespace EachOneCoin.Tests
             Assert.That(model.Grid.OwnerAt(cell), Is.Not.EqualTo(0));
             Call(Character(0), "TickPaintProgress", 0.4f);
             Assert.That(model.Grid.OwnerAt(cell), Is.Not.EqualTo(0));
+            yield return null;
+            var visualRoot = Character(0).transform.Find("Paint Progress");
+            Assert.That(visualRoot, Is.Not.Null, "角色预制体应静态配置涂色进度框。");
+            var outline = visualRoot.Find("Outline").GetComponent<LineRenderer>();
+            var fill = visualRoot.Find("Fill").GetComponent<LineRenderer>();
+            Assert.That(outline.enabled, Is.True);
+            Assert.That(outline.positionCount, Is.EqualTo(5));
+            Assert.That(fill.enabled, Is.True);
+            Assert.That(fill.positionCount, Is.GreaterThanOrEqualTo(2));
             Call(Character(0), "TickPaintProgress", 0.6f);
             Assert.That(model.Grid.OwnerAt(cell), Is.EqualTo(0));
             yield return null;
+            Assert.That(outline.enabled, Is.False);
+            Assert.That(fill.enabled, Is.False);
         }
 
         [UnityTest]

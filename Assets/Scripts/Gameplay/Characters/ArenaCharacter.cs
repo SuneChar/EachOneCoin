@@ -125,6 +125,8 @@ namespace EachOneCoin.Gameplay
         public void Initialize(MatchCoordinator coordinator, int id, Color color)
         {
             match = coordinator; Id = id;
+            var paintView = GetComponentInChildren<PaintProgressView>(true);
+            if (paintView != null) paintView.Initialize(this, coordinator);
             controller = GetComponent<CharacterController>();
             controller.stepOffset = 0f;
             arrow = transform.Find("Direction Indicator/Arrow");
