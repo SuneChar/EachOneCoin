@@ -2,6 +2,7 @@ using EachOneCoin;
 using EachOneCoin.Gameplay;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Events;
 
 public sealed class MatchDifficultyDropdownView : MonoBehaviour
 {
@@ -11,6 +12,33 @@ public sealed class MatchDifficultyDropdownView : MonoBehaviour
     [SerializeField] private TMP_Dropdown aiDropdown;
 
     public bool IsConfigured => paintDropdown != null && coinDropdown != null && healthDropdown != null && aiDropdown != null;
+
+    public void AddListener(UnityAction<int> listener)
+    {
+        if (!IsConfigured || listener == null) return;
+        paintDropdown.onValueChanged.AddListener(listener);
+        coinDropdown.onValueChanged.AddListener(listener);
+        healthDropdown.onValueChanged.AddListener(listener);
+        aiDropdown.onValueChanged.AddListener(listener);
+    }
+
+    public void RemoveListener(UnityAction<int> listener)
+    {
+        if (!IsConfigured || listener == null) return;
+        paintDropdown.onValueChanged.RemoveListener(listener);
+        coinDropdown.onValueChanged.RemoveListener(listener);
+        healthDropdown.onValueChanged.RemoveListener(listener);
+        aiDropdown.onValueChanged.RemoveListener(listener);
+    }
+
+    public void SetInteractable(bool enabled, bool aiEnabled)
+    {
+        if (!IsConfigured) return;
+        paintDropdown.interactable = enabled;
+        coinDropdown.interactable = enabled;
+        healthDropdown.interactable = enabled;
+        aiDropdown.interactable = enabled && aiEnabled;
+    }
 
     public void SetSettings(MatchDifficultySettings settings)
     {

@@ -18,6 +18,7 @@ public sealed class LanRoomUI : MonoBehaviour
     private BootMenu menu;
     private LanNetworkManager network;
     private LanRoomMapSelectView mapSelectView;
+    private MatchDifficultyDropdownView difficultyView;
     private ArenaMapDefinition[] compatibleMaps = Array.Empty<ArenaMapDefinition>();
     private int lastNavigationMask = -1;
     private readonly StringBuilder seatsBuilder = new StringBuilder(192);
@@ -62,6 +63,12 @@ public sealed class LanRoomUI : MonoBehaviour
         network.ConfigureMapCatalog(owner.MapCatalog);
         compatibleMaps = CollectCompatibleMaps(owner.MapCatalog);
         SyncLocalAppearanceToNetwork();
+        difficultyView = panel != null ? panel.GetComponent<MatchDifficultyDropdownView>() : null;
+        if (difficultyView != null)
+        {
+            difficultyView.RemoveListener(OnDifficultyChanged);
+            difficultyView.AddListener(OnDifficultyChanged);
+        }
 
         if (wardrobeButton != null)
         {
@@ -86,6 +93,7 @@ public sealed class LanRoomUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (difficultyView != null) difficultyView.RemoveListener(OnDifficultyChanged);
         if (wardrobeButton != null)
             wardrobeButton.onClick.RemoveListener(OpenWardrobe);
         if (npcDifficultyButton != null)
@@ -104,6 +112,12 @@ public sealed class LanRoomUI : MonoBehaviour
         NpcController.Difficulty next = NpcController.CycleDifficulty(current, 1);
         network.SetNpcDifficulty((byte)next);
     }
+    private void OnDifficultyChanged(int ignored)
+    {
+        if (difficultyView == null || network == null || !NetworkServer.active || !network.HasSnapshot || network.MatchStarted) return;
+        network.SetDifficultySettings(difficultyView.GetSettings());
+    }
+
     public void CycleSelectedMap()
     {
         if (network == null || !NetworkServer.active || !network.HasSnapshot || network.MatchStarted) return;
@@ -205,6 +219,24 @@ public sealed class LanRoomUI : MonoBehaviour
         if (wardrobeButton != null) wardrobeButton.interactable = wardrobe != null && !network.MatchStarted;
         if (npcDifficultyButton != null)
             npcDifficultyButton.interactable = NetworkServer.active && network.HasSnapshot && !network.MatchStarted && network.Snapshot.fillNpcs;
+        bool difficultyEditable = NetworkServer.active && network.HasSnapshot && !network.MatchStarted;
+        if (difficultyView != null && difficultyView.IsConfigured)
+        {
+            difficultyView.SetInteractable(difficultyEditable, network.HasSnapshot && network.Snapshot.fillNpcs);
+            if (network.HasSnapshot)
+            {
+                var roomSnapshot = network.Snapshot;
+                var settings = new EachOneCoin.MatchDifficultySettings
+                {
+                    paint = (EachOneCoin.PaintDifficulty)roomSnapshot.paintDifficulty,
+                    coins = (EachOneCoin.CoinDifficulty)roomSnapshot.coinDifficulty,
+                    health = (EachOneCoin.HealthDifficulty)roomSnapshot.healthDifficulty,
+                    npcDifficulty = roomSnapshot.npcDifficulty
+                };
+                difficultyView.SetSettings(settings);
+            }
+            else difficultyView.SetSettings(EachOneCoin.MatchDifficultySettings.Default);
+        }
         var mapView = ResolveMapSelectView();
         if (mapView != null && mapView.Button != null)
             mapView.Button.interactable = NetworkServer.active && network.HasSnapshot && !network.MatchStarted && compatibleMaps != null && compatibleMaps.Length > 1;
@@ -213,7 +245,8 @@ public sealed class LanRoomUI : MonoBehaviour
             (startButton.interactable ? 8 : 0) | (reconnectButton.interactable ? 16 : 0) |
             (wardrobeButton != null && wardrobeButton.interactable ? 32 : 0) |
             (npcDifficultyButton != null && npcDifficultyButton.interactable ? 64 : 0) |
-            (mapView != null && mapView.Button != null && mapView.Button.interactable ? 128 : 0);
+            (mapView != null && mapView.Button != null && mapView.Button.interactable ? 128 : 0) |
+            (difficultyView != null && difficultyView.IsConfigured && difficultyEditable ? 256 : 0);
         if (lastNavigationMask != navigationMask) { lastNavigationMask = navigationMask; GamepadNavigation.Configure(panel); }
 
         fillLabel.text = network.HasSnapshot && network.Snapshot.fillNpcs ? "空位补 NPC：开" : "空位补 NPC：关";

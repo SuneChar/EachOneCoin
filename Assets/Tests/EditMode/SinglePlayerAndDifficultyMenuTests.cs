@@ -394,6 +394,17 @@ namespace EachOneCoin.Tests
             RectTransform npcDiffRect = npcDiffBtn.GetComponent<RectTransform>();
             Assert.That(npcDiffRect.anchoredPosition, Is.EqualTo(new Vector2(649f, -245f)));
             Assert.That(npcDiffRect.sizeDelta, Is.EqualTo(new Vector2(250f, 65f)));
+            Assert.That(npcDiffBtn.gameObject.activeSelf, Is.False);
+            Component lanDropdownView = lanPrefab.GetComponent(dropdownViewType);
+            Assert.That(lanDropdownView, Is.Not.Null);
+            var lanDropdownSo = new SerializedObject(lanDropdownView);
+            foreach (string field in new[] { "paintDropdown", "coinDropdown", "healthDropdown", "aiDropdown" })
+                Assert.That(lanDropdownSo.FindProperty(field).objectReferenceValue, Is.Not.Null, field);
+            var lanSettings = (MatchDifficultySettings)dropdownViewType.GetMethod("GetSettings").Invoke(lanDropdownView, null);
+            Assert.That(lanSettings.paint, Is.EqualTo(PaintDifficulty.Easy));
+            Assert.That(lanSettings.coins, Is.EqualTo(CoinDifficulty.Easy));
+            Assert.That(lanSettings.health, Is.EqualTo(HealthDifficulty.Easy));
+            Assert.That(lanSettings.npcDifficulty, Is.EqualTo(1));
         }
 
         [Test]
