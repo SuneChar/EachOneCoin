@@ -120,6 +120,29 @@ namespace EachOneCoin.Tests
             Assert.That(rules.TryCollectCoin(1, P(2, 0)), Is.False);
         }
 
+        [TestCase(PaintDifficulty.Easy)]
+        [TestCase(PaintDifficulty.Relaxed)]
+        public void Collect_PaintedButDisconnectedCellIsAllowedInRelaxedModes(PaintDifficulty difficulty)
+        {
+            var match = CreateMatch();
+            Assert.That(rules.ConfigurePaintBeforeStart(difficulty), Is.True);
+            rules.StartMatch();
+            Assert.That(rules.TryPaint(0, P(2, 0)), Is.True);
+            Assert.That(match.Grid.IsConnected(0, P(2, 0)), Is.False);
+            Assert.That(rules.TryCollectCoin(1, P(2, 0)), Is.False);
+            Assert.That(rules.TryCollectCoin(0, P(2, 0)), Is.True);
+            Assert.That(rules.TryCollectCoin(0, P(-1, 0)), Is.False);
+            Assert.That(rules.ConfigurePaintBeforeStart(PaintDifficulty.Connected), Is.False);
+        }
+
+        [Test]
+        public void ConfigurePaint_RejectsUnknownCodeWithoutChangingExistingRule()
+        {
+            var match = CreateMatch();
+            Assert.That(rules.ConfigurePaintBeforeStart((PaintDifficulty)99), Is.False);
+            Assert.That(match.PaintRule, Is.EqualTo(PaintDifficulty.Connected));
+        }
+
         [Test]
         public void Victory_IsIndividualUntilEveryoneFinishes()
         {

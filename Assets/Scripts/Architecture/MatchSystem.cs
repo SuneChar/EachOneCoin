@@ -57,6 +57,14 @@ namespace EachOneCoin
             return true;
         }
 
+        public bool ConfigurePaintBeforeStart(PaintDifficulty difficulty)
+        {
+            var match = CurrentMatch;
+            if (match.Status != MatchStatus.Waiting || (byte)difficulty > (byte)PaintDifficulty.Connected) return false;
+            match.PaintRule = difficulty;
+            return true;
+        }
+
         public void ConfigureParticipants(byte mask)
         {
             var match = CurrentMatch;
@@ -170,7 +178,10 @@ namespace EachOneCoin
         public bool TryCollectCoin(int participantId, GridPosition position)
         {
             var match = CurrentMatch;
-            if (!IsActive(match, participantId) || !match.Grid.IsConnected(participantId, position)) return false;
+            if (!IsActive(match, participantId) || !match.Grid.Contains(position) || match.Grid.IsBlocked(position)) return false;
+            if (match.PaintRule == PaintDifficulty.Connected
+                ? !match.Grid.IsConnected(participantId, position)
+                : match.Grid.OwnerAt(position) != participantId) return false;
             return AwardCoin(match, participantId);
         }
 

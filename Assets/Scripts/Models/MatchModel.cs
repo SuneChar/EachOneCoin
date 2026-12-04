@@ -17,6 +17,7 @@ namespace EachOneCoin
         public MatchStatus Status { get; internal set; } = MatchStatus.Waiting;
         public float RemainingTime { get; internal set; }
         public int CoinsToWin { get; internal set; }
+        public PaintDifficulty PaintRule { get; internal set; } = PaintDifficulty.Connected;
         public GridModel Grid { get; }
         public IReadOnlyList<GridPosition> Mines { get; internal set; } = Array.AsReadOnly(Array.Empty<GridPosition>());
         public IReadOnlyList<ParticipantState> Participants => participantView;
