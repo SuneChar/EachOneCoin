@@ -23,6 +23,7 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private Button closeButton;
         [SerializeField] private Button deviceButton;
         [SerializeField] private TMP_Text title;
+        [SerializeField] private KeyboardBindingsPaperViewRefs paperRefs;
 
         private int waitingFor = -1;
         private int captureAfterFrame;
@@ -42,7 +43,15 @@ namespace EachOneCoin.Gameplay
             }
             resetButton.onClick.AddListener(ResetBindings);
             closeButton.onClick.AddListener(Close);
-            deviceButton.onClick.AddListener(SwitchDevice);
+            if (paperRefs != null && paperRefs.HasDualDeviceTabs)
+            {
+                paperRefs.KeyboardTabButton.onClick.AddListener(SelectKeyboardDevice);
+                deviceButton.onClick.AddListener(SelectGamepadDevice);
+            }
+            else
+            {
+                deviceButton.onClick.AddListener(SwitchDevice);
+            }
         }
 
         public void Open()
@@ -50,7 +59,7 @@ namespace EachOneCoin.Gameplay
             gameObject.SetActive(true);
             waitingFor = -1;
             gamepadMode = false;
-            message.text = "选择操作后按下新按键；Esc 取消。";
+            SetMessage("选择操作后按下新按键；Esc 取消。", false, false);
             RefreshRows();
             GamepadNavigation.Configure(gameObject);
         }
@@ -60,7 +69,7 @@ namespace EachOneCoin.Gameplay
             if (waitingFor >= 0)
             {
                 waitingFor = -1;
-                message.text = "已取消修改。";
+                SetMessage("已取消修改。", false, false);
                 RefreshRows();
             }
             else Close();
@@ -83,7 +92,7 @@ namespace EachOneCoin.Gameplay
                 for (int i = 0; i < axisRest.Length; i++) axisRest[i] = Input.GetAxisRaw(GameplayGamepadBindings.HoldAxes[i]);
                 navigationRest = new Vector2(Input.GetAxisRaw("GamepadLeftHorizontal"), Input.GetAxisRaw("GamepadLeftVertical"));
             }
-            message.text = gamepadMode ? "请按手柄按键；展开地图也可按扳机。B 取消。" : "请按下新按键；Esc 取消。";
+            SetMessage(gamepadMode ? "请按手柄按键；展开地图也可按扳机。B 取消。" : "请按下新按键；Esc 取消。", false, false);
             RefreshRows();
         }
 
@@ -104,11 +113,11 @@ namespace EachOneCoin.Gameplay
                 KeyboardAction action = (KeyboardAction)waitingFor;
                 if (!GameplayKeyBindings.TrySetKey(action, key, out KeyboardAction conflict))
                 {
-                    message.text = "该按键已用于：" + ActionNames[(int)conflict];
+                    SetMessage("该按键已用于：" + ActionNames[(int)conflict], true, false);
                     return;
                 }
                 waitingFor = -1;
-                message.text = "按键已保存。";
+                SetMessage("按键已保存。", false, true);
                 RefreshRows();
                 return;
             }
@@ -122,7 +131,7 @@ namespace EachOneCoin.Gameplay
                 if (!Input.GetKeyDown(key)) continue;
                 if (!GameplayGamepadBindings.TrySetButton((GamepadAction)waitingFor, key, out GamepadAction conflict))
                 {
-                    message.text = "该按键已用于：" + GamepadActionNames[(int)conflict];
+                    SetMessage("该按键已用于：" + GamepadActionNames[(int)conflict], true, false);
                     return;
                 }
                 CompleteCapture();
@@ -143,15 +152,32 @@ namespace EachOneCoin.Gameplay
         private void CompleteCapture()
         {
             waitingFor = -1;
-            message.text = "按键已保存。";
+            SetMessage("按键已保存。", false, true);
             RefreshRows();
+        }
+
+        private void SelectKeyboardDevice()
+        {
+            if (!gamepadMode && waitingFor < 0) return;
+            SetDeviceMode(false);
+        }
+
+        private void SelectGamepadDevice()
+        {
+            if (gamepadMode && waitingFor < 0) return;
+            SetDeviceMode(true);
         }
 
         private void SwitchDevice()
         {
+            SetDeviceMode(!gamepadMode);
+        }
+
+        private void SetDeviceMode(bool useGamepad)
+        {
             waitingFor = -1;
-            gamepadMode = !gamepadMode;
-            message.text = gamepadMode ? "A/B 保留用于菜单；左摇杆导航不可修改。" : "选择操作后按下新按键；Esc 取消。";
+            gamepadMode = useGamepad;
+            SetMessage(gamepadMode ? "A/B 保留用于菜单；左摇杆导航不可修改。" : "选择操作后按下新按键；Esc 取消。", false, false);
             RefreshRows();
             GamepadNavigation.Configure(gameObject);
         }
@@ -161,26 +187,56 @@ namespace EachOneCoin.Gameplay
             waitingFor = -1;
             if (gamepadMode) GameplayGamepadBindings.ResetToDefaults();
             else GameplayKeyBindings.ResetToDefaults();
-            message.text = gamepadMode ? "已恢复默认手柄键位。" : "已恢复默认键盘键位。";
+            SetMessage(gamepadMode ? "已恢复默认手柄键位。" : "已恢复默认键盘键位。", false, true);
             RefreshRows();
+        }
+
+        private void SetMessage(string text, bool isError, bool isSuccess)
+        {
+            if (message != null) message.text = text;
+            if (paperRefs != null) paperRefs.ApplyMessageTone(message, isError, isSuccess);
         }
 
         private void RefreshRows()
         {
-            title.text = gamepadMode ? "手柄按键设置" : "键盘按键设置";
-            deviceButton.GetComponentInChildren<TMP_Text>(true).text = gamepadMode ? "切换到键盘" : "切换到手柄";
+            bool dualTabs = paperRefs != null && paperRefs.HasDualDeviceTabs;
+            bool separateLabels = paperRefs != null && paperRefs.HasSeparateActionLabels;
+
+            if (dualTabs)
+            {
+                title.text = "按键设置";
+                paperRefs.ApplyDeviceTabState(gamepadMode);
+            }
+            else
+            {
+                title.text = gamepadMode ? "手柄按键设置" : "键盘按键设置";
+                var devLabel = deviceButton.GetComponentInChildren<TMP_Text>(true);
+                if (devLabel != null) devLabel.text = gamepadMode ? "切换到键盘" : "切换到手柄";
+            }
+
             for (int i = 0; i < bindingLabels.Length && i < ActionNames.Length; i++)
             {
                 bool visible = !gamepadMode || i < GamepadActionNames.Length;
                 bindingButtons[i].gameObject.SetActive(visible);
                 if (!visible) continue;
+                string actionName = gamepadMode ? GamepadActionNames[i] : ActionNames[i];
                 string value;
-                if (waitingFor == i) value = "按下新按键…";
+                if (waitingFor == i) value = separateLabels ? "按新键…" : "按下新按键…";
                 else if (!gamepadMode) value = GameplayKeyBindings.FormatKey(GameplayKeyBindings.GetKey((KeyboardAction)i));
                 else if (i != (int)GamepadAction.MinimapHold) value = GameplayGamepadBindings.FormatButton(GameplayGamepadBindings.GetButton((GamepadAction)i));
                 else value = GameplayGamepadBindings.FormatHoldBinding();
-                bindingLabels[i].text = (gamepadMode ? GamepadActionNames[i] : ActionNames[i]) + "：" + value;
+
+                if (separateLabels)
+                {
+                    paperRefs.SetActionLabel(i, actionName);
+                    bindingLabels[i].text = value;
+                }
+                else
+                {
+                    bindingLabels[i].text = actionName + "：" + value;
+                }
             }
+            if (paperRefs != null) paperRefs.ApplyRowStates(waitingFor, gamepadMode ? GamepadActionNames.Length : ActionNames.Length);
         }
     }
 }

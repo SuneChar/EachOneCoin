@@ -401,6 +401,7 @@ namespace EachOneCoin.Editor
             BootSetupCommon.AssignObject(so, "button", btn);
             BootSetupCommon.AssignObject(so, "foldScaler", scalerRt);
             BootSetupCommon.AssignObject(so, "dogEarGraphic", underGraphic);
+            BootSetupCommon.AssignObject(so, "flapGraphic", flapGraphic);
             BootSetupCommon.AssignObject(so, "peekMascot", mascotRt);
             BootSetupCommon.AssignObject(so, "peekMascotGroup", mascotGroup);
             BootSetupCommon.AssignObject(so, "hintLabelGroup", hintGroup);

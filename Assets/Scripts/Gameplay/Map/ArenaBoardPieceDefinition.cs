@@ -5,6 +5,13 @@ namespace EachOneCoin.Gameplay
 {
     public enum ArenaBoardPieceMount { Floor, Ramp, Bridge, Obstacle, Mine, Edge, Decoration }
 
+    // [维护铁律 / MAINTENANCE CONTRACT]
+    // 每当创建新的 ArenaBoardPieceDefinition 拼板资产时，必须同步在 `Tools/generate_map_blueprint_icons.py`、
+    // `MainMenu/map-blueprint-icons.js` 与 `Assets/Data/Maps/ArenaMapBlueprintIconCatalog.asset` 中
+    // 设计并绑定同名独立图标（`MapIcon_<AssetName>.png`），严禁复用已有近似图标！
+    // Whenever creating a new ArenaBoardPieceDefinition asset, you MUST design and register its
+    // dedicated icon (`MapIcon_<AssetName>.png`) in `Tools/generate_map_blueprint_icons.py`,
+    // `MainMenu/map-blueprint-icons.js`, and `ArenaMapBlueprintIconCatalog.asset`.
     [CreateAssetMenu(menuName = "EachOneCoin/Map/Board Piece", fileName = "BoardPiece")]
     public sealed class ArenaBoardPieceDefinition : ScriptableObject
     {

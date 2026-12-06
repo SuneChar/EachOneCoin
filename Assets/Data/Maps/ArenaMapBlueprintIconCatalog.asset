@@ -1,0 +1,120 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e109daabd5ef05944933a7e2acb5455d, type: 3}
+  m_Name: ArenaMapBlueprintIconCatalog
+  m_EditorClassIdentifier: 
+  terrainIcons:
+  - terrain: 0
+    icon: {fileID: 21300000, guid: 8a77c0a010c7c3747a18f42e8fd7d67a, type: 3}
+    legendLabel: "\u5E73\u5730"
+    showInLegend: 0
+  - terrain: 1
+    icon: {fileID: 21300000, guid: c612df9bf17f8fc47a1cc70d69cd679e, type: 3}
+    legendLabel: "\u6DF1\u6E0A"
+    showInLegend: 1
+  - terrain: 2
+    icon: {fileID: 21300000, guid: 7b6a95540438cd2458ff68fb3f0b287c, type: 3}
+    legendLabel: "\u51CF\u901F\u5E26"
+    showInLegend: 1
+  - terrain: 3
+    icon: {fileID: 21300000, guid: 14555d387bf4c1b4388bf5aa3f619d74, type: 3}
+    legendLabel: "\u5899\u4F53"
+    showInLegend: 1
+  - terrain: 4
+    icon: {fileID: 21300000, guid: f1d226ef985a4c44bbfbe8d3252793d9, type: 3}
+    legendLabel: "\u659C\u5761"
+    showInLegend: 1
+  - terrain: 5
+    icon: {fileID: 21300000, guid: def210d0890347a4582abeb50cd1d97d, type: 3}
+    legendLabel: "\u9AD8\u53F0\u53F0\u9636"
+    showInLegend: 1
+  objectIcons:
+  - kind: 0
+    icon: {fileID: 21300000, guid: 2414ef9e8c5ae684d9f860541a5c0931, type: 3}
+    legendLabel: "\u56FA\u5B9A\u77F3\u969C"
+    showInLegend: 1
+  - kind: 1
+    icon: {fileID: 21300000, guid: b683544028d7e2c43a315a17024c7390, type: 3}
+    legendLabel: "\u81F4\u547D\u969C"
+    showInLegend: 1
+  - kind: 2
+    icon: {fileID: 21300000, guid: 4864743fa9b6ad74491c5db3e5c6391c, type: 3}
+    legendLabel: "\u5DE1\u903B\u969C"
+    showInLegend: 1
+  - kind: 3
+    icon: {fileID: 21300000, guid: a626026c443ad774889bbdde584dcf68, type: 3}
+    legendLabel: "\u5C16\u523A\u9677\u9631"
+    showInLegend: 1
+  boardPieceIcons:
+  - piece: {fileID: 11400000, guid: 19da1c9f6b566f544ab1e503218f4af0, type: 2}
+    icon: {fileID: 21300000, guid: 3bc87e3bd7d6be64a8220fe66bfaa607, type: 3}
+    legendLabel: "\u786C\u7EB8\u7F13\u51B2\u58C1"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: fd0bada305e74b14294d57fc25325562, type: 2}
+    icon: {fileID: 21300000, guid: 1edce34a657365546aeef18a58ccc167, type: 3}
+    legendLabel: "\u91D1\u5E01\u6258\u76D8"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: 7ade31636bdbaa34f9c0ce22c76e203c, type: 2}
+    icon: {fileID: 21300000, guid: d90b0a1c8adaa40468dfa7a9acbd779d, type: 3}
+    legendLabel: "\u62FC\u8D34\u5730\u9762"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: 7136aa40080f2874e96b019b6ae235d4, type: 2}
+    icon: {fileID: 21300000, guid: 17dfff82248ccb945b9744d916d00b4d, type: 3}
+    legendLabel: "\u7C97\u7EA4\u7EF4\u7EB8\u57AB"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: b77106b9234a1974c8264a6e1c499dd6, type: 2}
+    icon: {fileID: 21300000, guid: 73eeb707365d4bb47af7ced7a2aa218a, type: 3}
+    legendLabel: "\u7FFB\u6298\u63A9\u4F53"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: c170580591686d9419a0dfb8cbda638f, type: 2}
+    icon: {fileID: 21300000, guid: a933f39052f935442904b7b649ae4ba9, type: 3}
+    legendLabel: "\u6298\u7EB8\u659C\u5761"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: 100af5bb7227cd148839fccb442dc564, type: 2}
+    icon: {fileID: 21300000, guid: c95289d8393cd7147816043f04c3c506, type: 3}
+    legendLabel: "\u6298\u89D2\u8DEF\u6807"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: b3a8e5cea7a794548a381cfbb893585a, type: 2}
+    icon: {fileID: 21300000, guid: 69edb09e1eb3af848a503fb47e5b122b, type: 3}
+    legendLabel: "\u5206\u5C94\u9694\u677F"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: 21c3013ef5a358d4d9a82e96658448f2, type: 2}
+    icon: {fileID: 21300000, guid: c1471cfe55328bb4a9fdd7a7f9276670, type: 3}
+    legendLabel: "\u9AD8\u53F0\u89D2\u5757"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: bee2d782d564c534eae0a6dac5dad703, type: 2}
+    icon: {fileID: 21300000, guid: d250d84b1cba5cb45b57592a36bfffe9, type: 3}
+    legendLabel: "\u7EB8\u8D28\u5C94\u8DEF\u5C9B"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: 5e4b00bf2bb434143a2ff1131466470e, type: 2}
+    icon: {fileID: 21300000, guid: 57238020aff14b145bacac1888712d68, type: 3}
+    legendLabel: "\u7A84\u7EB8\u6865"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: b806722919a293241ab2013d9ee4b927, type: 2}
+    icon: {fileID: 21300000, guid: a68b1214ff5c1f64b9bf2fead4bb4c2c, type: 3}
+    legendLabel: "\u7F3A\u53E3\u6536\u8FB9"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: 318bd6713c9019346bf0c3ea556706a4, type: 2}
+    icon: {fileID: 21300000, guid: bd8be51e116016042b439bc8a82d4696, type: 3}
+    legendLabel: "\u4EA4\u9519\u6321\u677F"
+    showInLegend: 1
+  - piece: {fileID: 11400000, guid: 10c38d699da92f94eb458fef9f4294c7, type: 2}
+    icon: {fileID: 21300000, guid: 3e4e4a81356cae8408bfe7b1e8e1a805, type: 3}
+    legendLabel: "\u6495\u7EB8\u65AD\u8FB9"
+    showInLegend: 1
+  spawnIcon: {fileID: 21300000, guid: a613aad633a5b7b4b91906eeda1e778d, type: 3}
+  spawnLegendLabel: "\u51FA\u751F\u70B9"
+  mineIcon: {fileID: 21300000, guid: 2c327566f53dbf24f928d1f956426b66, type: 3}
+  mineLegendLabel: "\u91D1\u5E01\u77FF\u70B9"
+  unknownPlacementIcon: {fileID: 21300000, guid: 2bbc2c0f2155d4241be58a328c62a693,
+    type: 3}
+  unknownLegendLabel: "\u672A\u77E5\u8BBE\u65BD"

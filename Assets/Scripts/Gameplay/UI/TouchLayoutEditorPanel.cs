@@ -1,4 +1,6 @@
 using System;
+using EachOneCoin.Gameplay.Boot;
+using EachOneCoin.Gameplay.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -9,6 +11,9 @@ namespace EachOneCoin.Gameplay
     public sealed class TouchLayoutEditorPanel : MonoBehaviour
     {
         private static readonly string[] Names = { "移动摇杆", "攻击摇杆", "冲刺", "观战切换", "暂停" };
+        private static readonly Color TransparentTabBackground = new Color(1f, 1f, 1f, 0f);
+        private static readonly Color CobaltAccentColor = new Color(0.10980392f, 0.36862746f, 0.8901961f, 1f);
+        private static readonly Color UnselectedTabLabelColor = new Color(0.12156863f, 0.13333334f, 0.15686275f, 0.52f);
         [SerializeField] private TouchLayoutHandle[] handles;
         [SerializeField] private Button[] selectors;
         [SerializeField] private Slider sizeSlider;
@@ -22,6 +27,7 @@ namespace EachOneCoin.Gameplay
         private TouchJoystickMode draftJoystickMode;
 
         private TouchLayoutData draft;
+        private TouchLayoutToolbarPaperViewRefs paperRefs;
         private int selected;
         private Rect previousSafeArea;
         private Vector2Int previousScreenSize;
@@ -30,6 +36,7 @@ namespace EachOneCoin.Gameplay
 
         private void Awake()
         {
+            paperRefs = GetComponent<TouchLayoutToolbarPaperViewRefs>();
             for (int i = 0; i < handles.Length; i++)
             {
                 handles[i].Initialize(this);
@@ -46,6 +53,7 @@ namespace EachOneCoin.Gameplay
         public void Open()
         {
             gameObject.SetActive(true);
+            if (paperRefs == null) paperRefs = GetComponent<TouchLayoutToolbarPaperViewRefs>();
             draft = TouchLayoutSettings.LoadOverrides();
             draftJoystickMode = TouchSettings.JoystickMode;
             selected = 0;
@@ -144,6 +152,100 @@ namespace EachOneCoin.Gameplay
             }
             previousSafeArea = Screen.safeArea;
             previousScreenSize = new Vector2Int(Screen.width, Screen.height);
+            ApplyPaperSelectionVisuals();
+        }
+
+        private void ApplyPaperSelectionVisuals()
+        {
+            if (paperRefs == null) paperRefs = GetComponent<TouchLayoutToolbarPaperViewRefs>();
+            if (paperRefs == null) return;
+
+            var backgrounds = paperRefs.SelectorBackgrounds;
+            if (backgrounds != null)
+            {
+                for (int i = 0; i < backgrounds.Length; i++)
+                {
+                    if (backgrounds[i] != null)
+                    {
+                        backgrounds[i].color = TransparentTabBackground;
+                    }
+                }
+            }
+
+            var accentBars = paperRefs.SelectorAccentBars;
+            if (accentBars != null)
+            {
+                for (int i = 0; i < accentBars.Length; i++)
+                {
+                    if (accentBars[i] != null)
+                    {
+                        bool isSelected = i == selected;
+                        accentBars[i].gameObject.SetActive(isSelected);
+                        if (isSelected)
+                        {
+                            accentBars[i].color = CobaltAccentColor;
+                        }
+                    }
+                }
+            }
+
+            var labels = paperRefs.SelectorLabels;
+            if (labels != null)
+            {
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    if (labels[i] != null)
+                    {
+                        labels[i].color = i == selected ? CobaltAccentColor : UnselectedTabLabelColor;
+                    }
+                }
+            }
+
+            var borders = paperRefs.HandleBorders;
+            if (borders != null)
+            {
+                for (int i = 0; i < borders.Length; i++)
+                {
+                    if (borders[i] != null)
+                    {
+                        bool isSelected = i == selected;
+                        borders[i].gameObject.SetActive(isSelected);
+                        if (isSelected)
+                        {
+                            // TouchRing_Selected / TouchRect_Selected 已内置钴蓝与柔光晕，保持 Color.white 防双重变暗
+                            borders[i].color = Color.white;
+                        }
+                    }
+                }
+            }
+
+            if (paperRefs.MoveRingBorderImage != null)
+            {
+                bool floating = draftJoystickMode == TouchJoystickMode.Floating;
+                Sprite targetSprite = floating ? paperRefs.RingBorderDashedSprite : paperRefs.RingBorderSolidSprite;
+                if (targetSprite != null)
+                {
+                    paperRefs.MoveRingBorderImage.sprite = targetSprite;
+                }
+            }
+
+            if (paperRefs.ToolbarStageBox != null)
+            {
+                var rootRt = transform as RectTransform;
+                if (rootRt != null && rootRt.rect.height > 1f)
+                {
+                    BootProportionalStageFitter.ComputeSafeAreaInsets(
+                        rootRt.rect.size,
+                        Screen.safeArea,
+                        Screen.width,
+                        Screen.height,
+                        out _,
+                        out _,
+                        out _,
+                        out float insetTop);
+                    paperRefs.ToolbarStageBox.anchoredPosition = new Vector2(0f, -paperRefs.ToolbarTopMargin - insetTop);
+                }
+            }
         }
 
         private void PositionHandle(int index, TouchLayoutEntry entry)

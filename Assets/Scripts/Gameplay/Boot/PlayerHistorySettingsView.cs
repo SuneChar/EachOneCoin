@@ -17,15 +17,18 @@ namespace EachOneCoin.Gameplay.Boot
         [SerializeField] private Button cancelButton;
         [SerializeField] private Button confirmButton;
         [SerializeField] private TMP_Text statusText;
-        private BootMenu owner;
+        [SerializeField] private GameObject footerWhisperObject;
+        [SerializeField] private Color normalStatusColor = new Color(0.078f, 0.651f, 0.451f, 1f);
+        [SerializeField] private Color errorStatusColor = new Color(0.753f, 0.141f, 0.220f, 1f);
+        private IBootHistoryHost owner;
         private bool bound;
 
         public bool IsConfirmOpen => confirmationPanel != null && confirmationPanel.activeSelf;
         public GameObject ConfirmationPanel => confirmationPanel;
 
-        public void Initialize(BootMenu menu)
+        public void Initialize(IBootHistoryHost host)
         {
-            owner = menu;
+            owner = host;
             if (bound) return;
             bound = true;
             if (clearButton != null) clearButton.onClick.AddListener(OpenConfirmation);
@@ -108,9 +111,16 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void SetStatus(string text, bool error)
         {
-            if (statusText == null) return;
-            statusText.text = text ?? string.Empty;
-            statusText.color = error ? new Color(1f, 0.45f, 0.4f) : new Color(0.8f, 0.95f, 0.8f);
+            string safeText = text ?? string.Empty;
+            if (statusText != null)
+            {
+                statusText.text = safeText;
+                statusText.color = error ? errorStatusColor : normalStatusColor;
+            }
+            if (footerWhisperObject != null)
+            {
+                footerWhisperObject.SetActive(string.IsNullOrEmpty(safeText));
+            }
         }
     }
 }

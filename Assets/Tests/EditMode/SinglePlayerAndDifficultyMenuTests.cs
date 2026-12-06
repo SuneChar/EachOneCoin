@@ -284,39 +284,92 @@ namespace EachOneCoin.Tests
             Assert.That(singlePlayerPrefab.activeSelf, Is.False, "SinglePlayerPanel 根对象默认应未激活");
             Assert.That(singlePlayerPrefab.GetComponentsInChildren<Text>(true).Length, Is.EqualTo(0), "SinglePlayerPanel 不应包含旧版 UnityEngine.UI.Text");
 
-            Transform card = singlePlayerPrefab.transform.Find("Card");
-            Assert.That(card, Is.Not.Null, "SinglePlayerPanel 缺少 Card 节点");
-            Assert.That(card.GetComponent<RectTransform>().sizeDelta, Is.EqualTo(new Vector2(680f, 480f)));
+            Type paperRefsType = Type.GetType("EachOneCoin.Gameplay.UI.SinglePlayerPaperViewRefs, Assembly-CSharp");
+            Component paperRefs = paperRefsType != null ? singlePlayerPrefab.GetComponent(paperRefsType) : null;
+            if (paperRefs == null)
+            {
+                Transform card = singlePlayerPrefab.transform.Find("Card");
+                Assert.That(card, Is.Not.Null, "SinglePlayerPanel 缺少 Card 节点");
+                Assert.That(card.GetComponent<RectTransform>().sizeDelta, Is.EqualTo(new Vector2(680f, 480f)));
 
-            string[] requiredTmpNodes =
-            {
-                "Card/Title",
-                "Card/MapRow/MapName",
-                "Card/DifficultyRow/DifficultyName",
-                "Card/StatusText"
-            };
-            foreach (string path in requiredTmpNodes)
-            {
-                Transform node = singlePlayerPrefab.transform.Find(path);
-                Assert.That(node, Is.Not.Null, "SinglePlayerPanel 缺少文本节点: " + path);
-                Assert.That(node.GetComponent(tmpTextType), Is.Not.Null, "节点应挂载 TMP_Text: " + path);
+                string[] requiredTmpNodes =
+                {
+                    "Card/Title",
+                    "Card/MapRow/MapName",
+                    "Card/DifficultyRow/DifficultyName",
+                    "Card/StatusText"
+                };
+                foreach (string path in requiredTmpNodes)
+                {
+                    Transform node = singlePlayerPrefab.transform.Find(path);
+                    Assert.That(node, Is.Not.Null, "SinglePlayerPanel 缺少文本节点: " + path);
+                    Assert.That(node.GetComponent(tmpTextType), Is.Not.Null, "节点应挂载 TMP_Text: " + path);
+                }
+
+                string[] requiredButtonNodes =
+                {
+                    "Card/MapRow/PreviousMapButton",
+                    "Card/MapRow/NextMapButton",
+                    "Card/DifficultyRow/PreviousDifficultyButton",
+                    "Card/DifficultyRow/NextDifficultyButton",
+                    "Card/ActionsRow/StartMatchButton",
+                    "Card/ActionsRow/BackButton"
+                };
+                foreach (string path in requiredButtonNodes)
+                {
+                    Transform node = singlePlayerPrefab.transform.Find(path);
+                    Assert.That(node, Is.Not.Null, "SinglePlayerPanel 缺少按钮节点: " + path);
+                    Assert.That(node.GetComponent<Button>(), Is.Not.Null, "节点应挂载 Button: " + path);
+                    Assert.That(node.GetComponent(focusHighlightType), Is.Not.Null, "按钮应挂载 UIFocusHighlight: " + path);
+                }
             }
+            else
+            {
+                Type fitterType = Type.GetType("EachOneCoin.Gameplay.Boot.BootProportionalStageFitter, Assembly-CSharp", true);
+                Type blueprintViewType = Type.GetType("EachOneCoin.Gameplay.UI.ArenaMapBlueprintView, Assembly-CSharp", true);
 
-            string[] requiredButtonNodes =
-            {
-                "Card/MapRow/PreviousMapButton",
-                "Card/MapRow/NextMapButton",
-                "Card/DifficultyRow/PreviousDifficultyButton",
-                "Card/DifficultyRow/NextDifficultyButton",
-                "Card/ActionsRow/StartMatchButton",
-                "Card/ActionsRow/BackButton"
-            };
-            foreach (string path in requiredButtonNodes)
-            {
-                Transform node = singlePlayerPrefab.transform.Find(path);
-                Assert.That(node, Is.Not.Null, "SinglePlayerPanel 缺少按钮节点: " + path);
-                Assert.That(node.GetComponent<Button>(), Is.Not.Null, "节点应挂载 Button: " + path);
-                Assert.That(node.GetComponent(focusHighlightType), Is.Not.Null, "按钮应挂载 UIFocusHighlight: " + path);
+                Transform stageBox = singlePlayerPrefab.transform.Find("StageBox");
+                Assert.That(stageBox, Is.Not.Null, "SinglePlayerPanel 缺少 StageBox 节点");
+                Component stageFitter = stageBox.GetComponent(fitterType);
+                Assert.That(stageFitter, Is.Not.Null, "StageBox 应挂载 BootProportionalStageFitter");
+                var fitterSo = new SerializedObject(stageFitter);
+                Assert.That(fitterSo.FindProperty("referenceSize").vector2Value, Is.EqualTo(new Vector2(1600f, 900f)));
+                Assert.That((bool)fitterType.GetProperty("ApplySafeArea", BindingFlags.Public | BindingFlags.Instance).GetValue(stageFitter), Is.True,
+                    "StageBox.BootProportionalStageFitter.ApplySafeArea 必须为 true");
+
+                Assert.That(singlePlayerPrefab.GetComponentInChildren(blueprintViewType, true), Is.Not.Null,
+                    "SinglePlayerPanel 应挂载 ArenaMapBlueprintView");
+
+                string[] requiredTmpNames =
+                {
+                    "Title",
+                    "MapName",
+                    "DifficultyName",
+                    "StatusText"
+                };
+                foreach (string nodeName in requiredTmpNames)
+                {
+                    Transform node = FindDescendantByName(singlePlayerPrefab.transform, nodeName);
+                    Assert.That(node, Is.Not.Null, "SinglePlayerPanel 缺少文本节点: " + nodeName);
+                    Assert.That(node.GetComponent(tmpTextType), Is.Not.Null, "节点应挂载 TMP_Text: " + nodeName);
+                }
+
+                string[] requiredButtonNames =
+                {
+                    "PreviousMapButton",
+                    "NextMapButton",
+                    "PreviousDifficultyButton",
+                    "NextDifficultyButton",
+                    "StartMatchButton",
+                    "BackButton"
+                };
+                foreach (string nodeName in requiredButtonNames)
+                {
+                    Transform node = FindDescendantByName(singlePlayerPrefab.transform, nodeName);
+                    Assert.That(node, Is.Not.Null, "SinglePlayerPanel 缺少按钮节点: " + nodeName);
+                    Assert.That(node.GetComponent<Button>(), Is.Not.Null, "节点应挂载 Button: " + nodeName);
+                    Assert.That(node.GetComponent(focusHighlightType), Is.Not.Null, "按钮应挂载 UIFocusHighlight: " + nodeName);
+                }
             }
 
             // 2. StartPanel.prefab
@@ -354,9 +407,36 @@ namespace EachOneCoin.Tests
             Transform npcDiffLabel = npcDiffBtn.Find("Label");
             Assert.That(npcDiffLabel, Is.Not.Null);
             Assert.That(npcDiffLabel.GetComponent(tmpTextType), Is.Not.Null);
-            RectTransform npcDiffRect = npcDiffBtn.GetComponent<RectTransform>();
-            Assert.That(npcDiffRect.anchoredPosition, Is.EqualTo(new Vector2(649f, -245f)));
-            Assert.That(npcDiffRect.sizeDelta, Is.EqualTo(new Vector2(250f, 65f)));
+
+            Type lanPaperRefsType = Type.GetType("EachOneCoin.Gameplay.UI.LanRoomPaperViewRefs, Assembly-CSharp");
+            Component lanPaperRefs = lanPaperRefsType != null ? lanPrefab.GetComponent(lanPaperRefsType) : null;
+            if (lanPaperRefs == null)
+            {
+                RectTransform npcDiffRect = npcDiffBtn.GetComponent<RectTransform>();
+                Assert.That(npcDiffRect.anchoredPosition, Is.EqualTo(new Vector2(649f, -245f)));
+                Assert.That(npcDiffRect.sizeDelta, Is.EqualTo(new Vector2(250f, 65f)));
+            }
+            else
+            {
+                Type fitterType = Type.GetType("EachOneCoin.Gameplay.Boot.BootProportionalStageFitter, Assembly-CSharp", true);
+                Type followerType = Type.GetType("EachOneCoin.Gameplay.Boot.BootAnchorFollower, Assembly-CSharp", true);
+
+                Transform lanStageBox = lanPrefab.transform.Find("StageBox");
+                Assert.That(lanStageBox, Is.Not.Null, "LanRoomPanel 缺少 StageBox 节点");
+                Component lanStageFitter = lanStageBox.GetComponent(fitterType);
+                Assert.That(lanStageFitter, Is.Not.Null, "LanRoomPanel.StageBox 应挂载 BootProportionalStageFitter");
+                var lanFitterSo = new SerializedObject(lanStageFitter);
+                Assert.That(lanFitterSo.FindProperty("referenceSize").vector2Value, Is.EqualTo(new Vector2(1600f, 900f)));
+                Assert.That((bool)fitterType.GetProperty("ApplySafeArea", BindingFlags.Public | BindingFlags.Instance).GetValue(lanStageFitter), Is.True,
+                    "LanRoomPanel.StageBox.BootProportionalStageFitter.ApplySafeArea 必须为 true");
+
+                Component follower = npcDiffBtn.GetComponent(followerType);
+                Assert.That(follower, Is.Not.Null, "LanRoomPanel.NpcDifficultyButton 应挂载 BootAnchorFollower");
+                var followerSo = new SerializedObject(follower);
+                RectTransform targetSlot = followerSo.FindProperty("targetSlot")?.objectReferenceValue as RectTransform;
+                Assert.That(targetSlot, Is.Not.Null, "NpcDifficultyButton.BootAnchorFollower.targetSlot 不能为空");
+                Assert.That(targetSlot.IsChildOf(lanPrefab.transform), Is.True, "NpcDifficultyButton.BootAnchorFollower.targetSlot 必须位于 LanRoomPanel 内");
+            }
         }
 
         [Test]

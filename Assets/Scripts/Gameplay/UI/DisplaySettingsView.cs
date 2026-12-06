@@ -11,6 +11,9 @@ namespace EachOneCoin.Gameplay
         [SerializeField] private TMP_Dropdown frameRateDropdown;
         [SerializeField] private TMP_Dropdown resolutionDropdown;
         [SerializeField] private Toggle fullScreenToggle;
+        [SerializeField] private GameObject frameRateRowRoot;
+        [SerializeField] private GameObject resolutionRowRoot;
+        [SerializeField] private GameObject fullScreenRowRoot;
 
         private int[] frameRates = Array.Empty<int>();
         private Vector2Int[] resolutions = Array.Empty<Vector2Int>();
@@ -35,10 +38,12 @@ namespace EachOneCoin.Gameplay
             bool desktop = DisplaySettings.IsDesktop;
             if (frameRateDropdown != null)
             {
-                frameRateDropdown.gameObject.SetActive(desktop || DisplaySettings.IsMobile);
+                bool showFps = desktop || DisplaySettings.IsMobile;
+                frameRateDropdown.gameObject.SetActive(showFps);
+                if (frameRateRowRoot != null) frameRateRowRoot.SetActive(showFps);
                 frameRates = DisplaySettings.FrameRates(DisplaySettings.IsMobile);
                 var options = new List<string>(frameRates.Length);
-                foreach (int rate in frameRates) options.Add($"帧率：{rate} FPS");
+                foreach (int rate in frameRates) options.Add($"{rate} FPS");
                 frameRateDropdown.ClearOptions();
                 frameRateDropdown.AddOptions(options);
                 frameRateDropdown.SetValueWithoutNotify(Math.Max(0, Array.IndexOf(frameRates, DisplaySettings.FrameRate)));
@@ -47,11 +52,12 @@ namespace EachOneCoin.Gameplay
             if (resolutionDropdown != null)
             {
                 resolutionDropdown.gameObject.SetActive(desktop);
+                if (resolutionRowRoot != null) resolutionRowRoot.SetActive(desktop);
                 if (desktop)
                 {
                     resolutions = DisplaySettings.Resolutions();
                     var options = new List<string>(resolutions.Length);
-                    foreach (var size in resolutions) options.Add($"分辨率：{size.x} × {size.y}");
+                    foreach (var size in resolutions) options.Add($"{size.x} × {size.y}");
                     resolutionDropdown.ClearOptions();
                     resolutionDropdown.AddOptions(options);
                     resolutionDropdown.interactable = resolutions.Length > 0;
@@ -62,6 +68,7 @@ namespace EachOneCoin.Gameplay
             if (fullScreenToggle != null)
             {
                 fullScreenToggle.gameObject.SetActive(desktop);
+                if (fullScreenRowRoot != null) fullScreenRowRoot.SetActive(desktop);
                 if (desktop) fullScreenToggle.SetIsOnWithoutNotify(DisplaySettings.FullScreen);
             }
         }

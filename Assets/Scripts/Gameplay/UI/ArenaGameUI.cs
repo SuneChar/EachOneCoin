@@ -1,4 +1,7 @@
 using System;
+using System.Collections.Generic;
+using System.Text;
+using EachOneCoin.Gameplay.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -11,6 +14,9 @@ namespace EachOneCoin.Gameplay
     public sealed class ArenaGameUI : MonoBehaviour
     {
         private static readonly string[] FallbackMineNames = { "矿点1", "矿点2", "矿点3", "矿点4" };
+        private static readonly Color ResultVictoryAccentColor = new Color(0.8980392f, 0.6039216f, 0.07058824f, 1f);
+        private static readonly Color ResultDefeatAccentColor = new Color(0.8784314f, 0.19607843f, 0.27450982f, 1f);
+        private static readonly Color ResultLanAccentColor = new Color(0.10980392f, 0.36862746f, 0.8901961f, 1f);
         private const float MinimapStripGap = 8f;
 
         [SerializeField] private MatchCoordinator match;
@@ -61,6 +67,16 @@ namespace EachOneCoin.Gameplay
         private float victoryExitRemaining;
         private int lastVictoryExitSeconds = -1;
         private bool touchLayoutOpen;
+        private readonly ArenaModalNavigationState modalState = new ArenaModalNavigationState();
+        private ArenaPausePaperViewRefs pausePaperRefs;
+        private ArenaResultPaperViewRefs resultPaperRefs;
+        private ArenaVictoryBarPaperViewRefs victoryBarRefs;
+        private int lastWaitingReturnedMask = -1;
+        private int lastWaitingOccupiedMask = -1;
+        private bool lanWaitingViewApplied;
+        private bool suppressingSubModalCloseRefresh;
+        private readonly StringBuilder waitingBuilder = new StringBuilder(128);
+        private readonly List<int> rankingSlotBuffer = new List<int>(4);
         private int lastTime = -1;
         private readonly int[] lastCoins = { -1, -1, -1, -1 };
         private readonly int[] lastFinishOrder = { -1, -1, -1, -1 };
@@ -142,14 +158,201 @@ namespace EachOneCoin.Gameplay
             return true;
         }
 
-        private bool IsMinimapToggleBlocked()
+        private void EnsurePaperViewRefs()
         {
-            if (resultShown || settingsOpen || networkMenuOpen)
+            if (pausePaperRefs == null && pausePanel != null)
             {
-                return true;
+                pausePaperRefs = pausePanel.GetComponent<ArenaPausePaperViewRefs>();
+            }
+            if (resultPaperRefs == null && resultPanel != null)
+            {
+                resultPaperRefs = resultPanel.GetComponent<ArenaResultPaperViewRefs>();
+            }
+            if (victoryBarRefs == null && singlePlayerVictoryPanel != null)
+            {
+                victoryBarRefs = singlePlayerVictoryPanel.GetComponent<ArenaVictoryBarPaperViewRefs>();
+            }
+        }
+
+        private void SyncModalStateFromFields()
+        {
+            modalState.SyncExternalFlags(
+                networkMenuOpen,
+                settingsOpen,
+                keyboardBindingsOpen,
+                touchLayoutOpen,
+                resultShown,
+                singlePlayerVictoryShown);
+        }
+
+        private void MirrorFieldsFromModalState()
+        {
+            networkMenuOpen = modalState.IsNetworkMenuOpen;
+            settingsOpen = modalState.IsSettingsOpen;
+            keyboardBindingsOpen = modalState.IsKeyboardBindingsOpen;
+            touchLayoutOpen = modalState.IsTouchLayoutOpen;
+            resultShown = modalState.IsResultShown;
+            singlePlayerVictoryShown = modalState.IsSinglePlayerVictoryShown;
+        }
+
+        private void EnterResultAndCloseSubModals()
+        {
+            SyncModalStateFromFields();
+            modalState.EnterResult();
+            MirrorFieldsFromModalState();
+
+            suppressingSubModalCloseRefresh = true;
+            try
+            {
+                if (keyboardBindingsPanel != null && keyboardBindingsPanel.gameObject.activeSelf)
+                {
+                    keyboardBindingsPanel.Close();
+                }
+                if (touchLayoutPanel != null && touchLayoutPanel.IsOpen)
+                {
+                    touchLayoutPanel.Cancel();
+                }
+            }
+            finally
+            {
+                suppressingSubModalCloseRefresh = false;
             }
 
-            return match != null && match.IsPaused;
+            modalState.EnterResult();
+            MirrorFieldsFromModalState();
+        }
+
+        private void ExecuteCancelAction(ArenaCancelAction action)
+        {
+            switch (action)
+            {
+                case ArenaCancelAction.CancelTouchLayout:
+                    if (touchLayoutPanel != null) touchLayoutPanel.Cancel();
+                    break;
+                case ArenaCancelAction.CancelKeyboardBindings:
+                    if (keyboardBindingsPanel != null) keyboardBindingsPanel.Back();
+                    break;
+                case ArenaCancelAction.CloseSettings:
+                    CloseSettings();
+                    break;
+                case ArenaCancelAction.ResumeMatch:
+                    Resume();
+                    break;
+                case ArenaCancelAction.OpenPause:
+                    Pause();
+                    break;
+            }
+        }
+
+        private void SetResultTitleText(string title)
+        {
+            if (resultText != null) resultText.text = title;
+            if (resultPaperRefs != null && resultPaperRefs.ResultTitleText != null && resultPaperRefs.ResultTitleText != resultText)
+            {
+                resultPaperRefs.ResultTitleText.text = title;
+            }
+        }
+
+        private void SetResultSummaryText(string summary, bool visible)
+        {
+            if (resultCoinsText != null)
+            {
+                resultCoinsText.text = summary;
+                if (resultCoinsText.gameObject.activeSelf != visible)
+                {
+                    resultCoinsText.gameObject.SetActive(visible);
+                }
+            }
+            if (resultPaperRefs != null && resultPaperRefs.ResultSummaryText != null)
+            {
+                if (resultPaperRefs.ResultSummaryText != resultCoinsText)
+                {
+                    resultPaperRefs.ResultSummaryText.text = summary;
+                }
+                if (resultPaperRefs.ResultSummaryText.gameObject.activeSelf != visible)
+                {
+                    resultPaperRefs.ResultSummaryText.gameObject.SetActive(visible);
+                }
+            }
+        }
+
+        private void SetResultAccentColor(Color color)
+        {
+            if (resultPaperRefs != null && resultPaperRefs.ModalRefs != null && resultPaperRefs.ModalRefs.TopAccentStrip != null)
+            {
+                resultPaperRefs.ModalRefs.TopAccentStrip.color = color;
+            }
+        }
+
+        private void SetResultMainMenuLabel(string labelText)
+        {
+            if (resultPaperRefs != null)
+            {
+                if (resultPaperRefs.MainMenuButtonLabel != null)
+                {
+                    resultPaperRefs.MainMenuButtonLabel.text = labelText;
+                }
+                return;
+            }
+            var resultMenu = resultPanel != null ? resultPanel.transform.Find("MainMenuButton") : null;
+            if (resultMenu != null)
+            {
+                var label = resultMenu.GetComponentInChildren<TMP_Text>(true);
+                if (label != null) label.text = labelText;
+            }
+        }
+
+        private void PopulateLanRankingRows(EachOneCoin.Networking.NetworkMatchController state, int localSlot)
+        {
+            EnsurePaperViewRefs();
+            if (resultPaperRefs == null || resultPaperRefs.LanRankingContainer == null) return;
+
+            rankingSlotBuffer.Clear();
+            for (int i = 0; i < 4; i++)
+            {
+                if (state.IsParticipant(i)) rankingSlotBuffer.Add(i);
+            }
+            rankingSlotBuffer.Sort((a, b) =>
+            {
+                int ao = state.FinishOrderAt(a), bo = state.FinishOrderAt(b);
+                if (ao > 0 && bo > 0) return ao.CompareTo(bo);
+                if (ao > 0) return -1;
+                if (bo > 0) return 1;
+                int score = state.ScoreAt(b).CompareTo(state.ScoreAt(a));
+                return score != 0 ? score : a.CompareTo(b);
+            });
+
+            resultPaperRefs.LanRankingContainer.SetActive(true);
+            var rows = resultPaperRefs.LanRankingRows;
+            if (rows == null) return;
+
+            int rank = 0;
+            for (int i = 0; i < rows.Length; i++)
+            {
+                var row = rows[i];
+                if (row == null) continue;
+                if (i < rankingSlotBuffer.Count)
+                {
+                    int id = rankingSlotBuffer[i];
+                    if (i == 0 || state.FinishOrderAt(id) > 0 || state.FinishOrderAt(rankingSlotBuffer[i - 1]) > 0 || state.ScoreAt(id) != state.ScoreAt(rankingSlotBuffer[i - 1]))
+                    {
+                        rank = i + 1;
+                    }
+                    string displayName = id == localSlot ? "你" : state.IsHuman(id) ? "席位 " + (id + 1) : "NPC " + (id + 1);
+                    row.gameObject.SetActive(true);
+                    row.Bind(ResolveParticipantColor(id), rank, displayName, state.ScoreAt(id), StatusText(state.StatusAt(id)), id == localSlot);
+                }
+                else
+                {
+                    row.gameObject.SetActive(false);
+                }
+            }
+        }
+
+        private bool IsMinimapToggleBlocked()
+        {
+            SyncModalStateFromFields();
+            return modalState.BlocksMinimapToggle(match != null && match.IsPaused);
         }
 
         private void HandleMinimapToggleInput()
@@ -262,6 +465,7 @@ namespace EachOneCoin.Gameplay
             if (inputDevice != null) { usingGamepad = inputDevice.UsingGamepad; inputDevice.InputModeChanged += OnInputModeChanged; }
             showPrompts = PlayerPrefs.GetInt("GameUI.ShowPrompts", 1) != 0;
             if (promptsToggle != null) promptsToggle.SetIsOnWithoutNotify(showPrompts);
+            EnsurePaperViewRefs();
             CreateHitFrame();
             AdjustPauseButtonLayout();
             if (touchControls != null) touchControls.CapturePauseBaselineAndRefresh();
@@ -494,15 +698,27 @@ namespace EachOneCoin.Gameplay
         private void Update()
         {
             if (match == null || match.Model == null) return;
-            if (touchLayoutOpen && touchLayoutPanel != null)
+            SyncModalStateFromFields();
+            bool focused = Application.isFocused;
+            bool escapeOrBack = focused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1));
+            bool pausePressed = focused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause))
+                || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)));
+            if (modalState.IsSettingsSubModalOpen)
             {
-                if (Application.isFocused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))) touchLayoutPanel.Cancel();
-                return;
-            }
-            if (keyboardBindingsOpen && keyboardBindingsPanel != null)
-            {
-                if (Application.isFocused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1))) keyboardBindingsPanel.Back();
-                return;
+                bool lanFinishedWhileSubModalOpen = match.IsNetworkMovementTest
+                    && !modalState.IsResultShown
+                    && match.NetworkController != null
+                    && match.NetworkController.CurrentMatchStatus == MatchStatus.Finished;
+                if (!lanFinishedWhileSubModalOpen)
+                {
+                    ExecuteCancelAction(modalState.ResolveCancelAction(
+                        match.IsPaused,
+                        match.IsNetworkMovementTest,
+                        match.IsReplay,
+                        pausePressed,
+                        escapeOrBack));
+                    return;
+                }
             }
             if (match.IsReplay && !replayUiAdjusted)
             {
@@ -517,12 +733,12 @@ namespace EachOneCoin.Gameplay
                 UpdateNetworkUI();
                 return;
             }
-            if (!match.IsReplay && Application.isFocused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause)) || ((settingsOpen || match.IsPaused) && Input.GetKeyDown(KeyCode.Escape)) || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)) || ((settingsOpen || match.IsPaused) && Input.GetKeyDown(KeyCode.JoystickButton1))))
-            {
-                if (settingsOpen) CloseSettings();
-                else if (match.IsPaused) Resume();
-                else Pause();
-            }
+            ExecuteCancelAction(modalState.ResolveCancelAction(
+                match.IsPaused,
+                false,
+                match.IsReplay,
+                pausePressed,
+                escapeOrBack));
             var model = match.Model;
             int focusSlot = match.IsReplay ? Mathf.Clamp(match.CurrentViewSlot, 0, model.Participants.Count - 1) : 0;
             bool focusChanged = lastLocalSlot != focusSlot;
@@ -559,12 +775,22 @@ namespace EachOneCoin.Gameplay
             }
             if (!match.IsReplay && model.Status == MatchStatus.Finished && !resultShown)
             {
-                resultShown = true;
+                EnterResultAndCloseSubModals();
+                EnsurePaperViewRefs();
                 if (centerBannerView != null) centerBannerView.Clear();
                 var local = model.Participants[0];
-                if (resultText != null) resultText.text = local.Status == ParticipantStatus.Won ? "游戏胜利" : "游戏结束";
-                if (resultCoinsText != null) resultCoinsText.text = $"金币：{local.Coins} / {model.CoinsToWin}";
-                if (gameAudio != null) { if (local.Status == ParticipantStatus.Won) gameAudio.PlayWin(); else gameAudio.PlayLose(); }
+                bool won = local.Status == ParticipantStatus.Won;
+                SetResultTitleText(won ? "游戏胜利" : "游戏结束");
+                string scoreHex = won ? "#B67406" : "#B52033";
+                SetResultSummaryText($"<size=16>金币： </size><size=32><color={scoreHex}>{local.Coins} / {model.CoinsToWin}</color></size>", true);
+                SetResultAccentColor(won ? ResultVictoryAccentColor : ResultDefeatAccentColor);
+                if (resultPaperRefs != null)
+                {
+                    if (resultPaperRefs.LanRankingContainer != null) resultPaperRefs.LanRankingContainer.SetActive(false);
+                    if (resultPaperRefs.LanWaitingContainer != null) resultPaperRefs.LanWaitingContainer.SetActive(false);
+                    resultPaperRefs.ApplyFooterMode(ArenaResultPaperViewRefs.FooterModeSinglePlayer);
+                }
+                if (gameAudio != null) { if (won) gameAudio.PlayWin(); else gameAudio.PlayLose(); }
                 RefreshPanels();
             }
             int time = Mathf.CeilToInt(model.RemainingTime);
@@ -714,12 +940,16 @@ namespace EachOneCoin.Gameplay
                 if (clockAndMineView != null) clockAndMineView.SetNetworkLatency(false, false, false, 0d);
                 return;
             }
-            if (Application.isFocused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause)) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.Escape)) || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)) || (NetworkMenuOpen && Input.GetKeyDown(KeyCode.JoystickButton1))))
-            {
-                if (settingsOpen) CloseSettings();
-                else if (networkMenuOpen) Resume();
-                else Pause();
-            }
+            bool focused = Application.isFocused;
+            bool escapeOrBack = focused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1));
+            bool pausePressed = focused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause))
+                || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)));
+            ExecuteCancelAction(modalState.ResolveCancelAction(
+                match.IsPaused,
+                true,
+                match.IsReplay,
+                pausePressed,
+                escapeOrBack));
 
             int slot = network.LocalSlot;
             if (!networkSpectatingInitialized || networkSpectating != state.IsSpectating)
@@ -859,10 +1089,26 @@ namespace EachOneCoin.Gameplay
 
             if (!resultShown && state.CurrentMatchStatus == MatchStatus.Finished)
             {
-                resultShown = true; networkMenuOpen = false; settingsOpen = false;
+                EnterResultAndCloseSubModals();
+                EnsurePaperViewRefs();
+                lastWaitingReturnedMask = -1;
+                lastWaitingOccupiedMask = -1;
+                lanWaitingViewApplied = false;
                 if (centerBannerView != null) centerBannerView.Clear();
-                if (resultText != null) resultText.text = localStatus == ParticipantStatus.Won ? "游戏胜利" : "游戏结束";
-                if (resultCoinsText != null) resultCoinsText.text = BuildNetworkRanking(state, slot);
+                SetResultTitleText(localStatus == ParticipantStatus.Won ? "游戏胜利" : "游戏结束");
+                string rankingText = BuildNetworkRanking(state, slot);
+                bool hasLanRankingContainer = resultPaperRefs != null && resultPaperRefs.LanRankingContainer != null;
+                SetResultSummaryText(rankingText, !hasLanRankingContainer);
+                SetResultAccentColor(ResultLanAccentColor);
+                if (resultPaperRefs != null)
+                {
+                    if (resultPaperRefs.LanWaitingContainer != null) resultPaperRefs.LanWaitingContainer.SetActive(false);
+                    resultPaperRefs.ApplyFooterMode(ArenaResultPaperViewRefs.FooterModeLanRanking);
+                }
+                if (hasLanRankingContainer)
+                {
+                    PopulateLanRankingRows(state, slot);
+                }
                 if (gameAudio != null) { if (localStatus == ParticipantStatus.Won) gameAudio.PlayWin(); else gameAudio.PlayLose(); }
                 RefreshPanels();
             }
@@ -877,13 +1123,48 @@ namespace EachOneCoin.Gameplay
 
             if (resultShown && network.LocalReturned)
             {
-                if (resultText != null) resultText.text = "已返回房间，等待其他玩家";
-                var exit = resultPanel != null ? resultPanel.transform.Find("MainMenuButton") : null;
-                if (exit != null) { var label = exit.GetComponentInChildren<TMP_Text>(true); if (label != null) label.text = "退出房间"; }
-                var waiting = new System.Text.StringBuilder();
-                for (int i = 0; i < 4; i++) if ((network.Snapshot.occupiedMask & (1 << i)) != 0)
-                    waiting.Append("席位 ").Append(i + 1).Append((network.ReturnedMask & (1 << i)) != 0 ? "：已返回\n" : "：查看结算中\n");
-                if (resultCoinsText != null) resultCoinsText.text = waiting.ToString();
+                int returnedMask = network.ReturnedMask;
+                int occupiedMask = network.Snapshot.occupiedMask;
+                if (!lanWaitingViewApplied || lastWaitingReturnedMask != returnedMask || lastWaitingOccupiedMask != occupiedMask)
+                {
+                    EnsurePaperViewRefs();
+                    lanWaitingViewApplied = true;
+                    lastWaitingReturnedMask = returnedMask;
+                    lastWaitingOccupiedMask = occupiedMask;
+                    SetResultTitleText("已返回房间，等待其他玩家");
+                    SetResultAccentColor(ResultLanAccentColor);
+                    if (resultPaperRefs != null && resultPaperRefs.LanRankingContainer != null)
+                    {
+                        resultPaperRefs.LanRankingContainer.SetActive(false);
+                    }
+                    if (resultPaperRefs != null && resultPaperRefs.HasStructuredWaitingList)
+                    {
+                        resultPaperRefs.LanWaitingContainer.SetActive(true);
+                        for (int i = 0; i < 4; i++)
+                        {
+                            bool occ = (occupiedMask & (1 << i)) != 0;
+                            bool ret = (returnedMask & (1 << i)) != 0;
+                            string label = i == slot ? "你（席位 " + (i + 1) + "）" : "席位 " + (i + 1);
+                            resultPaperRefs.SetLanWaitingRow(i, occ, ResolveParticipantColor(i), label, ret);
+                        }
+                        SetResultSummaryText(string.Empty, false);
+                        resultPaperRefs.ApplyFooterMode(ArenaResultPaperViewRefs.FooterModeLanWaiting);
+                    }
+                    else
+                    {
+                        SetResultMainMenuLabel("退出房间");
+                        waitingBuilder.Clear();
+                        for (int i = 0; i < 4; i++)
+                        {
+                            if ((occupiedMask & (1 << i)) != 0)
+                            {
+                                waitingBuilder.Append("席位 ").Append(i + 1)
+                                    .Append((returnedMask & (1 << i)) != 0 ? "：已返回\n" : "：查看结算中\n");
+                            }
+                        }
+                        SetResultSummaryText(waitingBuilder.ToString(), true);
+                    }
+                }
             }
             firstRefresh = false;
         }
@@ -1360,36 +1641,56 @@ namespace EachOneCoin.Gameplay
         private void TickSinglePlayerVictory()
         {
             if (match == null || match.Model == null || match.IsReplay || match.IsNetworkMovementTest || match.IsTutorial || victoryExitRequested) return;
+            SyncModalStateFromFields();
             var model = match.Model;
             if (model.Status == MatchStatus.Finished)
             {
-                if (singlePlayerVictoryShown)
+                if (modalState.IsSinglePlayerVictoryShown)
                 {
-                    singlePlayerVictoryShown = false;
+                    modalState.SetSinglePlayerVictoryShown(false);
+                    MirrorFieldsFromModalState();
                     RefreshPanels();
                 }
                 return;
             }
             if (model.Status != MatchStatus.Playing || model.Participants.Count == 0 || model.Participants[0].Status != ParticipantStatus.Won) return;
-            if (!singlePlayerVictoryShown)
+            if (!modalState.IsSinglePlayerVictoryShown)
             {
-                singlePlayerVictoryShown = true;
+                modalState.SetSinglePlayerVictoryShown(true);
+                MirrorFieldsFromModalState();
+                EnsurePaperViewRefs();
+                if (victoryBarRefs != null && victoryBarRefs.TitleText != null)
+                {
+                    victoryBarRefs.TitleText.text = $"已达成 {model.CoinsToWin} 币获胜";
+                }
+                if (victoryBarRefs != null && victoryBarRefs.SubtitleText != null)
+                {
+                    victoryBarRefs.SubtitleText.text = "其他玩家仍在激战 · 可切观战或提前离场";
+                }
                 victoryExitRemaining = victoryExitDelay;
                 lastVictoryExitSeconds = -1;
                 RefreshPanels();
             }
             if (singlePlayerSpectating)
             {
-                if (!IsVictoryViewEligible(match.CurrentViewSlot)) SelectNextVictoryView();
+                if (!IsVictoryViewEligible(match.CurrentViewSlot))
+                {
+                    SelectNextVictoryView();
+                    EnsurePaperViewRefs();
+                    if (victoryBarRefs != null && victoryBarRefs.TitleText != null)
+                    {
+                        victoryBarRefs.TitleText.text = "观战中 · " + ResolveParticipantName(match.CurrentViewSlot);
+                    }
+                }
                 return;
             }
-            if (!match.IsPaused && !settingsOpen && !keyboardBindingsOpen && !touchLayoutOpen)
+            if (!modalState.BlocksVictoryCountdown(match.IsPaused))
                 victoryExitRemaining = Mathf.Max(0f, victoryExitRemaining - Time.deltaTime);
             int seconds = Mathf.CeilToInt(victoryExitRemaining);
             if (seconds != lastVictoryExitSeconds)
             {
                 lastVictoryExitSeconds = seconds;
-                if (victoryExitText != null) victoryExitText.text = $"退出（{seconds}秒）";
+                if (victoryExitText != null) victoryExitText.text = $"立即退出 ({seconds}s)";
             }
             if (victoryExitRemaining <= 0f) ExitAfterVictory();
         }
@@ -1418,8 +1719,17 @@ namespace EachOneCoin.Gameplay
         {
             if (!singlePlayerVictoryShown || match == null || match.Model.Status != MatchStatus.Playing || victoryExitRequested) return;
             singlePlayerSpectating = true;
-            if (victoryExitText != null) victoryExitText.text = "退出";
+            if (victoryExitText != null) victoryExitText.text = "立即退出";
             SelectNextVictoryView();
+            EnsurePaperViewRefs();
+            if (victoryBarRefs != null && victoryBarRefs.TitleText != null)
+            {
+                victoryBarRefs.TitleText.text = "观战中 · " + ResolveParticipantName(match.CurrentViewSlot);
+            }
+            if (victoryBarRefs != null && victoryBarRefs.SubtitleText != null)
+            {
+                victoryBarRefs.SubtitleText.text = "点击继续观战可切换视角 · 随时可离场";
+            }
         }
 
         public void ExitAfterVictory()
@@ -1431,34 +1741,91 @@ namespace EachOneCoin.Gameplay
 
         private GameObject CurrentNavigationPanel()
         {
-            if (touchLayoutOpen && touchLayoutPanel != null) return touchLayoutPanel.gameObject;
-            if (keyboardBindingsOpen && keyboardBindingsPanel != null) return keyboardBindingsPanel.gameObject;
-            if (settingsOpen) return settingsPanel;
-            if (resultShown) return resultPanel;
-            if (match != null && (match.IsPaused || networkMenuOpen)) return pausePanel;
-            if (singlePlayerVictoryShown) return singlePlayerVictoryPanel;
-            return null;
+            SyncModalStateFromFields();
+            switch (modalState.ResolveActivePanel(match != null && match.IsPaused))
+            {
+                case ArenaActivePanel.TouchLayout:
+                    return touchLayoutPanel != null ? touchLayoutPanel.gameObject : null;
+                case ArenaActivePanel.KeyboardBindings:
+                    return keyboardBindingsPanel != null ? keyboardBindingsPanel.gameObject : null;
+                case ArenaActivePanel.Settings:
+                    return settingsPanel;
+                case ArenaActivePanel.Result:
+                    return resultPanel;
+                case ArenaActivePanel.Pause:
+                    return pausePanel;
+                case ArenaActivePanel.SinglePlayerVictory:
+                    return singlePlayerVictoryPanel;
+                default:
+                    return null;
+            }
         }
 
         private void RefreshPanels()
         {
-            bool paused = match != null && (match.IsPaused || networkMenuOpen);
+            SyncModalStateFromFields();
+            EnsurePaperViewRefs();
+            bool paused = match != null && (match.IsPaused || modalState.IsNetworkMenuOpen);
             bool network = match != null && match.IsNetworkMovementTest;
-            var pauseRestart = pausePanel.transform.Find("RestartButton");
-            var resultRestart = resultPanel.transform.Find("RestartButton");
-            if (pauseRestart != null) pauseRestart.gameObject.SetActive(!network);
-            if (resultRestart != null) resultRestart.gameObject.SetActive(!network);
-            var resultMenu = resultPanel.transform.Find("MainMenuButton");
-            if (resultMenu != null && network)
+            if (pausePaperRefs != null)
             {
-                var label = resultMenu.GetComponentInChildren<TMP_Text>(true);
-                if (label != null) label.text = "返回房间";
+                if (pausePaperRefs.RestartButton != null) pausePaperRefs.RestartButton.gameObject.SetActive(!network);
+                if (pausePaperRefs.TitleText != null) pausePaperRefs.TitleText.text = network ? "对局菜单" : "游戏暂停";
+                if (pausePaperRefs.MainMenuButtonLabel != null) pausePaperRefs.MainMenuButtonLabel.text = network ? "退出联机对局" : "返回主菜单";
+                if (pausePaperRefs.NoSaveWarningText != null)
+                {
+                    pausePaperRefs.NoSaveWarningText.text = network
+                        ? "联机对局持续进行中 · 离开后当前进度不会保存"
+                        : "当前进度不会保存";
+                }
             }
-            hudPanel.SetActive(!resultShown);
-            pausePanel.SetActive(paused && !settingsOpen);
-            settingsPanel.SetActive(settingsOpen && !keyboardBindingsOpen && !touchLayoutOpen);
-            resultPanel.SetActive(resultShown && !settingsOpen);
-            if (singlePlayerVictoryPanel != null) singlePlayerVictoryPanel.SetActive(singlePlayerVictoryShown && !resultShown && !paused && !settingsOpen);
+            else if (pausePanel != null)
+            {
+                var pauseRestart = pausePanel.transform.Find("RestartButton");
+                if (pauseRestart != null) pauseRestart.gameObject.SetActive(!network);
+            }
+
+            if (resultPaperRefs != null)
+            {
+                if (resultPaperRefs.RestartButton != null) resultPaperRefs.RestartButton.gameObject.SetActive(!network);
+                if (!network)
+                {
+                    if (resultPaperRefs.LanRankingContainer != null) resultPaperRefs.LanRankingContainer.SetActive(false);
+                    if (resultPaperRefs.LanWaitingContainer != null) resultPaperRefs.LanWaitingContainer.SetActive(false);
+                    resultPaperRefs.ApplyFooterMode(ArenaResultPaperViewRefs.FooterModeSinglePlayer);
+                }
+                else if (!lanWaitingViewApplied)
+                {
+                    resultPaperRefs.ApplyFooterMode(ArenaResultPaperViewRefs.FooterModeLanRanking);
+                }
+                else
+                {
+                    resultPaperRefs.ApplyFooterMode(ArenaResultPaperViewRefs.FooterModeLanWaiting);
+                }
+            }
+            else if (resultPanel != null)
+            {
+                var resultRestart = resultPanel.transform.Find("RestartButton");
+                if (resultRestart != null) resultRestart.gameObject.SetActive(!network);
+                if (network && !lanWaitingViewApplied)
+                {
+                    var resultMenu = resultPanel.transform.Find("MainMenuButton");
+                    if (resultMenu != null)
+                    {
+                        var label = resultMenu.GetComponentInChildren<TMP_Text>(true);
+                        if (label != null) label.text = "返回房间";
+                    }
+                }
+            }
+
+            if (hudPanel != null) hudPanel.SetActive(!modalState.IsResultShown);
+            if (pausePanel != null) pausePanel.SetActive(paused && !modalState.IsSettingsOpen);
+            if (settingsPanel != null) settingsPanel.SetActive(modalState.IsSettingsOpen && !modalState.IsSettingsSubModalOpen);
+            if (resultPanel != null) resultPanel.SetActive(modalState.IsResultShown && !modalState.IsSettingsOpen);
+            if (singlePlayerVictoryPanel != null)
+            {
+                singlePlayerVictoryPanel.SetActive(modalState.IsSinglePlayerVictoryShown && !modalState.IsResultShown && !paused && !modalState.IsSettingsOpen);
+            }
             if (EventSystem.current != null)
             {
                 EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused;
@@ -1466,44 +1833,97 @@ namespace EachOneCoin.Gameplay
                 GamepadNavigation.Configure(CurrentNavigationPanel());
                 GamepadNavigation.EnsureFocus(CurrentNavigationPanel(), usingGamepad);
             }
-            if (promptImages != null) promptImages.Refresh(showPrompts && !networkSpectating && (match == null || !match.IsReplay) && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, !paused && !resultShown, paused || settingsOpen);
+            if (promptImages != null) promptImages.Refresh(showPrompts && !networkSpectating && (match == null || !match.IsReplay) && (inputDevice == null || !inputDevice.UsingTouch), usingGamepad, !paused && !modalState.IsResultShown, paused || modalState.IsSettingsOpen);
         }
 
-        public void Pause() { if (match == null || resultShown) return; if (touchControls != null) touchControls.Cancel(); if (match.IsReplay) { var replay = match.GetComponent<Replay.ReplayPlayer>(); if (replay != null) replay.TogglePause(); return; } if (match.IsNetworkMovementTest) networkMenuOpen = true; else match.Pause(); RefreshPanels(); }
-        public void Resume() { if (match == null) return; match.SuppressGamepadActionsUntilReleased(); settingsOpen = false; networkMenuOpen = false; match.Resume(); RefreshPanels(); }
+        public void Pause()
+        {
+            SyncModalStateFromFields();
+            if (match == null || modalState.IsResultShown) return;
+            if (touchControls != null) touchControls.Cancel();
+            if (match.IsReplay) { var replay = match.GetComponent<Replay.ReplayPlayer>(); if (replay != null) replay.TogglePause(); return; }
+            if (match.IsNetworkMovementTest)
+            {
+                modalState.OpenNetworkMenu();
+                MirrorFieldsFromModalState();
+            }
+            else
+            {
+                match.Pause();
+            }
+            RefreshPanels();
+        }
+
+        public void Resume()
+        {
+            if (match == null) return;
+            match.SuppressGamepadActionsUntilReleased();
+            SyncModalStateFromFields();
+            modalState.CloseSettings();
+            modalState.CloseNetworkMenu();
+            MirrorFieldsFromModalState();
+            match.Resume();
+            RefreshPanels();
+        }
+
         public void OpenSettings()
         {
-            if (match == null || (!match.IsPaused && !networkMenuOpen)) return;
-            settingsOpen = true;
-            volumeSlider.SetValueWithoutNotify(gameAudio.Volume);
-            UpdateVolumeLabel(gameAudio.Volume);
+            SyncModalStateFromFields();
+            if (match == null || !modalState.TryOpenSettings(match.IsPaused || modalState.IsNetworkMenuOpen)) return;
+            MirrorFieldsFromModalState();
+            if (volumeSlider != null && gameAudio != null)
+            {
+                volumeSlider.SetValueWithoutNotify(gameAudio.Volume);
+                UpdateVolumeLabel(gameAudio.Volume);
+            }
             if (joystickModeToggle != null && touchControls != null)
                 joystickModeToggle.SetIsOnWithoutNotify(touchControls.JoystickMode == TouchJoystickMode.Floating);
             RefreshJoystickModeLabel();
             RefreshPanels();
         }
+
         public void OpenKeyboardBindings()
         {
-            if (!settingsOpen || keyboardBindingsPanel == null) return;
-            keyboardBindingsOpen = true;
+            SyncModalStateFromFields();
+            if (keyboardBindingsPanel == null || !modalState.TryOpenKeyboardBindings()) return;
+            MirrorFieldsFromModalState();
             keyboardBindingsPanel.Open();
             RefreshPanels();
         }
-        private void OnKeyboardBindingsClosed() { keyboardBindingsOpen = false; RefreshPanels(); }
+
+        private void OnKeyboardBindingsClosed()
+        {
+            SyncModalStateFromFields();
+            modalState.CloseKeyboardBindings();
+            MirrorFieldsFromModalState();
+            if (!suppressingSubModalCloseRefresh) RefreshPanels();
+        }
+
         public void OpenTouchLayout()
         {
-            if (!settingsOpen || touchLayoutPanel == null) return;
-            touchLayoutOpen = true;
+            SyncModalStateFromFields();
+            if (touchLayoutPanel == null || !modalState.TryOpenTouchLayout()) return;
+            MirrorFieldsFromModalState();
             touchLayoutPanel.Open();
             RefreshPanels();
         }
+
         private void OnTouchLayoutClosed(bool saved)
         {
-            touchLayoutOpen = false;
+            SyncModalStateFromFields();
+            modalState.CloseTouchLayout();
+            MirrorFieldsFromModalState();
             if (saved && touchControls != null) touchControls.SetJoystickMode(TouchSettings.JoystickMode);
+            if (!suppressingSubModalCloseRefresh) RefreshPanels();
+        }
+
+        public void CloseSettings()
+        {
+            SyncModalStateFromFields();
+            modalState.CloseSettings();
+            MirrorFieldsFromModalState();
             RefreshPanels();
         }
-        public void CloseSettings() { settingsOpen = false; RefreshPanels(); }
         public void SetVolume(float value) { gameAudio.SetVolume(value); UpdateVolumeLabel(gameAudio.Volume); }
         private void UpdateVolumeLabel(float value) { volumeValueText.text = $"{Mathf.RoundToInt(value * 100f)}%"; }
         public void SetPromptsVisible(bool value)

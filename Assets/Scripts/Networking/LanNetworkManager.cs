@@ -10,6 +10,7 @@ namespace EachOneCoin.Networking
     {
         public byte occupiedMask;
         public byte ownSlot;
+        public byte hostSlot;
         public bool fillNpcs;
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte npcDifficulty;
@@ -88,6 +89,7 @@ namespace EachOneCoin.Networking
         public bool CurrentFillNpcs => room != null && room.FillEmptyWithNpcs;
         public byte CurrentNpcDifficulty => room != null ? room.NpcDifficulty : (byte)0;
         public string CurrentSelectedMapId => room != null ? room.SelectedMapId : string.Empty;
+        public byte CurrentHostSlot => room != null ? (byte)room.HostSlot : (byte)0;
         public byte HumanSeatMask
         {
             get { if (MatchStarted && MovementRunning) return MatchOccupied; byte mask = 0; if (room != null) for (int i = 0; i < RoomState.Capacity; i++) if (room.IsOccupied(i)) mask |= (byte)(1 << i); return mask; }
@@ -180,6 +182,12 @@ namespace EachOneCoin.Networking
             NetworkClient.Send(new SelectPlayerNameRequest { playerName = PlayerNameStore.SanitizeForStorage(playerName) });
         }
 
+        public void RequestMoveSeat(byte targetSlot)
+        {
+            if (!NetworkClient.isConnected || MatchStarted || targetSlot >= RoomState.Capacity) return;
+            NetworkClient.Send(new MoveSeatRequest { targetSlot = targetSlot });
+        }
+
         public byte AuthenticateConnection(NetworkConnectionToClient conn, bool resume, string token, byte requestedAppearance, out byte slot, out string issued, out bool resumed)
             => AuthenticateConnection(conn, resume, token, requestedAppearance, string.Empty, out slot, out issued, out resumed);
 
@@ -207,11 +215,12 @@ namespace EachOneCoin.Networking
 
         public void OnAuthenticationAccepted(byte slot, string token, bool resumed, byte occupied, bool fillNpcs, float secondsRemaining,
             byte appearance0, byte appearance1, byte appearance2, byte appearance3, byte npcDifficulty = 0,
-            string name0 = null, string name1 = null, string name2 = null, string name3 = null, string selectedMapId = null)
+            string name0 = null, string name1 = null, string name2 = null, string name3 = null, string selectedMapId = null, byte hostSlot = 0)
         {
             Snapshot = new RoomSnapshot
             {
                 ownSlot = slot,
+                hostSlot = hostSlot,
                 occupiedMask = occupied,
                 fillNpcs = fillNpcs,
                 appearance0 = appearance0,
@@ -387,10 +396,15 @@ namespace EachOneCoin.Networking
                 if (MatchStarted || room == null || ServerSlot(conn.connectionId) < 0) return;
                 if (room.SetPlayerName(conn.connectionId, msg.playerName)) BroadcastSnapshot();
             });
+            NetworkServer.RegisterHandler<MoveSeatRequest>((conn, msg) =>
+            {
+                if (MatchStarted || room == null || msg.targetSlot >= RoomState.Capacity) return;
+                if (room.TryMoveOrSwapSeat(conn.connectionId, msg.targetSlot)) BroadcastSnapshot();
+            });
             NetworkServer.RegisterHandler<VoluntaryLeaveRequest>((conn, _) =>
             {
                 int slot = ServerSlot(conn.connectionId);
-                if (slot < 0 || slot == 0) return;
+                if (room == null || slot < 0 || slot == room.HostSlot) return;
                 voluntaryLeaving.Add(conn.connectionId);
                 movementReady.Remove(conn.connectionId); pendingRules.Remove(conn.connectionId); reconnecting.Remove(conn.connectionId);
                 var controller = FindObjectOfType<NetworkMatchController>();
@@ -588,7 +602,7 @@ namespace EachOneCoin.Networking
             var controller = FindObjectOfType<NetworkMatchController>();
             if (slot >= 0)
             {
-                if (!voluntary && MatchStarted && !MatchFinished && slot != 0 && room.Reserve(conn.connectionId, Time.realtimeSinceStartupAsDouble))
+                if (!voluntary && MatchStarted && !MatchFinished && room != null && slot != room.HostSlot && room.Reserve(conn.connectionId, Time.realtimeSinceStartupAsDouble))
                 {
                     if (controller != null) controller.SuspendPlayer(slot);
                 }
@@ -675,7 +689,7 @@ namespace EachOneCoin.Networking
             NetworkServer.SendToAll(new MovementCover { enteringArena = false });
             yield return new WaitForSecondsRealtime(SceneTransitionOverlay.CoverSeconds + .1f);
             if (!NetworkServer.active || room == null) { returningToRoom = false; yield break; }
-            for (int slot = 1; slot < RoomState.Capacity; slot++) if (room.IsReserved(slot)) room.Release(slot);
+            for (int slot = 0; slot < RoomState.Capacity; slot++) if (slot != room.HostSlot && room.IsReserved(slot)) room.Release(slot);
             MatchStarted = false; MovementRunning = false; MatchFinished = false;
             MatchOccupied = 0; MatchFillNpcs = false; ReturnedMask = 0;
             returnedConnections.Clear(); movementReady.Clear(); pendingRules.Clear(); reconnecting.Clear(); returningToRoom = false;
@@ -959,9 +973,9 @@ namespace EachOneCoin.Networking
                         if (NetworkServer.connections.TryGetValue(id, out var pendingConnection)) RejectResume(pendingConnection);
                     }
                 }
-                for (int slot = 1; slot < RoomState.Capacity; slot++)
+                for (int slot = 0; slot < RoomState.Capacity; slot++)
                 {
-                    if (!room.IsExpired(slot, now)) continue;
+                    if (slot == room.HostSlot || !room.IsExpired(slot, now)) continue;
                     room.Release(slot);
                     var controller = FindObjectOfType<NetworkMatchController>();
                     if (controller != null) controller.RemovePlayer(slot);
@@ -1013,6 +1027,7 @@ namespace EachOneCoin.Networking
             {
                 occupiedMask = mask,
                 ownSlot = (byte)slot,
+                hostSlot = (byte)room.HostSlot,
                 fillNpcs = room.FillEmptyWithNpcs,
                 appearance0 = room.AppearanceAt(0),
                 appearance1 = room.AppearanceAt(1),

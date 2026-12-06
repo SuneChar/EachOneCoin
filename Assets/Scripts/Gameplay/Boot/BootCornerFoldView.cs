@@ -11,6 +11,7 @@ namespace EachOneCoin.Gameplay.Boot
         [SerializeField] private Button button;
         [SerializeField] private RectTransform foldScaler;
         [SerializeField] private BootDogEarGraphic dogEarGraphic;
+        [SerializeField] private BootDogEarGraphic flapGraphic;
         [SerializeField] private RectTransform peekMascot;
         [SerializeField] private CanvasGroup peekMascotGroup;
         [SerializeField] private CanvasGroup hintLabelGroup;
@@ -33,6 +34,17 @@ namespace EachOneCoin.Gameplay.Boot
         private float hopTimer;
         private Vector2 mascotShownPos;
         private bool mascotCaptured;
+        private bool bindingsCaptured;
+        private RectTransform stampIconRect;
+        private Vector2 stampIconBasePos;
+        private Vector3 stampIconBaseScale = Vector3.one;
+        private RectTransform stampHighlightRect;
+        private Vector2 stampHighlightBasePos;
+        private Vector3 stampHighlightBaseScale = Vector3.one;
+        private RectTransform hintLabelRect;
+        private Vector2 hintLabelBasePos;
+        private Vector3 hintLabelBaseScale = Vector3.one;
+        private bool hintOnFlap;
 
         public Button Button => button;
         public event Action Clicked;
@@ -40,13 +52,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void Awake()
         {
-            if (button == null) button = GetComponent<Button>();
-            if (foldScaler == null) foldScaler = transform as RectTransform;
-            if (peekMascot != null)
-            {
-                mascotShownPos = peekMascot.anchoredPosition;
-                mascotCaptured = true;
-            }
+            EnsureVisualBindingsCaptured();
             if (versionText != null)
             {
                 versionText.text = "v" + Application.version;
@@ -98,11 +104,9 @@ namespace EachOneCoin.Gameplay.Boot
 
             float hopBoost = hopTimer > 0f ? Mathf.Sin((hopTimer / 0.38f) * Mathf.PI) * 0.09f : 0f;
             float baseRest = Mathf.Lerp(restScale, restScale * 0.90f, closedProgress);
-            float scale = Mathf.Lerp(baseRest, hoverScale, hoverProgress) + hopBoost;
-            if (foldScaler != null)
-            {
-                foldScaler.localScale = new Vector3(scale, scale, 1f);
-            }
+            float expand = Mathf.Lerp(baseRest, hoverScale, hoverProgress) + hopBoost;
+            float lift = Mathf.Clamp01(hoverProgress + hopBoost * 2.2f);
+            ApplyPeelVisual(expand, lift);
 
             if (hintLabelGroup != null)
             {
@@ -163,13 +167,126 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void ApplyImmediate(float t)
         {
-            if (foldScaler != null) foldScaler.localScale = Vector3.one * Mathf.Lerp(restScale, hoverScale, t);
-            if (hintLabelGroup != null) hintLabelGroup.alpha = alwaysShowHint ? 0.88f : t;
-            if (peekMascotGroup != null) peekMascotGroup.alpha = t;
+            EnsureVisualBindingsCaptured();
+            float clampedT = Mathf.Clamp01(t);
+            float expand = Mathf.Lerp(restScale, hoverScale, clampedT);
+            ApplyPeelVisual(expand, clampedT);
+            if (hintLabelGroup != null) hintLabelGroup.alpha = alwaysShowHint ? Mathf.Lerp(0.86f, 1f, clampedT) : clampedT * 0.94f;
+            if (stampIconImage != null)
+            {
+                Color c = stampIconImage.color;
+                c.a = Mathf.Lerp(0.52f, 0.82f, clampedT);
+                stampIconImage.color = c;
+            }
+            if (peekMascotGroup != null) peekMascotGroup.alpha = clampedT;
             if (peekMascot != null && mascotCaptured)
             {
-                peekMascot.anchoredPosition = Vector2.Lerp(mascotShownPos + mascotHiddenOffset, mascotShownPos, t);
+                peekMascot.anchoredPosition = Vector2.Lerp(mascotShownPos + mascotHiddenOffset, mascotShownPos, clampedT);
+                float ms = Mathf.Lerp(0.84f, 1f, clampedT);
+                peekMascot.localScale = new Vector3(ms, ms, 1f);
                 peekMascot.localRotation = Quaternion.Euler(0f, 0f, mascotBaseRotDeg);
+            }
+        }
+
+        private void EnsureVisualBindingsCaptured()
+        {
+            if (bindingsCaptured) return;
+            bindingsCaptured = true;
+
+            if (button == null) button = GetComponent<Button>();
+            if (foldScaler == null) foldScaler = transform as RectTransform;
+            ResolveFlapGraphic();
+
+            if (peekMascot != null)
+            {
+                mascotShownPos = peekMascot.anchoredPosition;
+                mascotCaptured = true;
+            }
+            if (stampIconImage != null)
+            {
+                stampIconRect = stampIconImage.rectTransform;
+                stampIconBasePos = stampIconRect.anchoredPosition;
+                stampIconBaseScale = stampIconRect.localScale;
+            }
+            if (stampHighlightImage != null)
+            {
+                stampHighlightRect = stampHighlightImage.rectTransform;
+                stampHighlightBasePos = stampHighlightRect.anchoredPosition;
+                stampHighlightBaseScale = stampHighlightRect.localScale;
+            }
+            if (hintLabelGroup != null)
+            {
+                hintLabelRect = hintLabelGroup.GetComponent<RectTransform>();
+                if (hintLabelRect != null)
+                {
+                    hintLabelBasePos = hintLabelRect.anchoredPosition;
+                    hintLabelBaseScale = hintLabelRect.localScale;
+                }
+                hintOnFlap = flapGraphic != null && hintLabelGroup.transform.IsChildOf(flapGraphic.transform);
+            }
+        }
+
+        private void ResolveFlapGraphic()
+        {
+            if (flapGraphic != null) return;
+            Transform searchRoot = foldScaler != null ? foldScaler : transform;
+            BootDogEarGraphic[] graphics = searchRoot.GetComponentsInChildren<BootDogEarGraphic>(true);
+            for (int i = 0; i < graphics.Length; i++)
+            {
+                BootDogEarGraphic candidate = graphics[i];
+                if (candidate == null || candidate == dogEarGraphic) continue;
+                if (candidate.LayerMode == BootDogEarGraphic.RenderLayerMode.FlapOnly)
+                {
+                    flapGraphic = candidate;
+                    return;
+                }
+            }
+        }
+
+        private void ApplyPeelVisual(float expand, float lift)
+        {
+            EnsureVisualBindingsCaptured();
+
+            bool hasDogEar = dogEarGraphic != null || flapGraphic != null;
+            if (!hasDogEar)
+            {
+                if (foldScaler != null)
+                {
+                    foldScaler.localScale = new Vector3(expand, expand, 1f);
+                }
+                return;
+            }
+
+            // 保持背景容器恒定 1:1 不做几何缩放，改为驱动底页区域扩张 + 纸质页脚放大并同步位移
+            if (foldScaler != null && foldScaler.localScale != Vector3.one)
+            {
+                foldScaler.localScale = Vector3.one;
+            }
+
+            if (dogEarGraphic != null)
+            {
+                dogEarGraphic.SetPeelState(expand, lift);
+            }
+            if (flapGraphic != null && flapGraphic != dogEarGraphic)
+            {
+                flapGraphic.SetPeelState(expand, lift);
+            }
+
+            // 纸瓣表面附着元素（钢印与折瓣内标签）随纸质页脚同步放大并沿对角线移动；底页文字保持静止不缩放
+            if (stampIconRect != null)
+            {
+                stampIconRect.anchoredPosition = stampIconBasePos * expand;
+                stampIconRect.localScale = stampIconBaseScale * expand;
+            }
+            if (stampHighlightRect != null)
+            {
+                stampHighlightRect.anchoredPosition = stampHighlightBasePos * expand;
+                stampHighlightRect.localScale = stampHighlightBaseScale * expand;
+            }
+            if (hintOnFlap && hintLabelRect != null)
+            {
+                hintLabelRect.anchoredPosition = hintLabelBasePos * expand;
+                hintLabelRect.localScale = hintLabelBaseScale * expand;
             }
         }
     }

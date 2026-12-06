@@ -123,18 +123,55 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (IsTransitionLocked) return;
             BootPlayMode mode = CurrentPlayMode;
+            if (!Application.isPlaying || !gameObject.activeInHierarchy)
+            {
+                if (mode == BootPlayMode.Lan)
+                {
+                    hostBindings?.OpenLanRoom?.Invoke();
+                }
+                else
+                {
+                    hostBindings?.OpenSinglePlayerMenu?.Invoke();
+                }
+                return;
+            }
+
             stageFx?.PlayStartBurst(mode);
 
             if (modeLaunchCoroutine != null) StopCoroutine(modeLaunchCoroutine);
             modeLaunchCoroutine = StartCoroutine(LaunchModeAfterBriefBeat(mode));
         }
 
+        public void RequestCloseSinglePlayer(Action closeAction)
+        {
+            if (IsTransitionLocked || closeAction == null) return;
+            PlayPaperTurnClose(closeAction);
+        }
+
+        public void RequestCloseLanRoom(Action closeAction)
+        {
+            if (IsTransitionLocked || closeAction == null) return;
+            PlayPaperTurnClose(closeAction);
+        }
+
         public void RequestOpenReplay(Action openAction)
         {
             if (IsTransitionLocked || openAction == null) return;
+            if (!Application.isPlaying || !gameObject.activeInHierarchy || pageFlipTransition == null)
+            {
+                openAction();
+                return;
+            }
+
             const float delay = 0.58f;
             stageFx?.PlayReplayClickFx(delay);
-            StartMenuTransition(delay, openAction, false);
+            StartMenuTransition(delay, () => PlayPaperTurnOpen(openAction), false);
+        }
+
+        public void RequestCloseReplay(Action closeAction)
+        {
+            if (IsTransitionLocked || closeAction == null) return;
+            PlayPaperTurnClose(closeAction);
         }
 
         public void RequestOpenSettings(Action openAction)
@@ -255,12 +292,62 @@ namespace EachOneCoin.Gameplay.Boot
 
             if (mode == BootPlayMode.Lan)
             {
-                hostBindings?.OpenLanRoom?.Invoke();
+                Action openLan = hostBindings?.OpenLanRoom;
+                if (openLan != null)
+                {
+                    PlayPaperTurnOpen(openLan);
+                }
             }
             else
             {
-                hostBindings?.OpenSinglePlayerMenu?.Invoke();
+                Action openSinglePlayer = hostBindings?.OpenSinglePlayerMenu;
+                if (openSinglePlayer != null)
+                {
+                    PlayPaperTurnOpen(openSinglePlayer);
+                }
             }
+        }
+
+        private void PlayPaperTurnOpen(Action onSwapTargetPage)
+        {
+            if (onSwapTargetPage == null) return;
+            if (!Application.isPlaying || !gameObject.activeInHierarchy || pageFlipTransition == null)
+            {
+                onSwapTargetPage();
+                return;
+            }
+
+            ResolveAudioService()?.PlayUiSound(BootAudioKeys.PageTurnOpen);
+            Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
+            pageFlipTransition.PlayFlip(
+                BootPageFlipGraphic.FlipCorner.BottomRight,
+                paper,
+                Color.clear,
+                false,
+                onSwapTargetPage,
+                null,
+                0.54f);
+        }
+
+        private void PlayPaperTurnClose(Action onSwapTargetPage)
+        {
+            if (onSwapTargetPage == null) return;
+            if (!Application.isPlaying || !gameObject.activeInHierarchy || pageFlipTransition == null)
+            {
+                onSwapTargetPage();
+                return;
+            }
+
+            ResolveAudioService()?.PlayUiSound(BootAudioKeys.PageTurnClose);
+            Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
+            pageFlipTransition.PlayFlip(
+                BootPageFlipGraphic.FlipCorner.TopLeft,
+                paper,
+                Color.clear,
+                false,
+                onSwapTargetPage,
+                null,
+                0.50f);
         }
 
         private void InitializeProgressionSystem()

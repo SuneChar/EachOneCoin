@@ -21,6 +21,7 @@ namespace EachOneCoin.Networking
             public string PlayerName;
         }
         private readonly Seat[] seats = { new Seat(), new Seat(), new Seat(), new Seat() };
+        public int HostSlot { get; private set; }
         public bool FillEmptyWithNpcs { get; private set; }
         public byte NpcDifficulty { get; private set; }
         public string SelectedMapId { get; private set; } = string.Empty;
@@ -93,10 +94,36 @@ namespace EachOneCoin.Networking
 
         public byte AppearanceAt(int slot) => slot >= 0 && slot < Capacity && IsOccupied(slot) ? seats[slot].AppearanceIndex : UnspecifiedAppearance;
 
+        public bool TryMoveOrSwapSeat(int connectionId, int targetSlot)
+        {
+            if (targetSlot < 0 || targetSlot >= Capacity) return false;
+            int fromSlot = SlotOf(connectionId);
+            if (fromSlot < 0 || fromSlot == targetSlot) return false;
+            if (seats[fromSlot].Reserved || seats[targetSlot].Reserved) return false;
+
+            if (!IsOccupied(targetSlot))
+            {
+                Seat moving = seats[fromSlot];
+                seats[fromSlot] = seats[targetSlot];
+                seats[targetSlot] = moving;
+                Release(fromSlot);
+            }
+            else
+            {
+                Seat temp = seats[fromSlot];
+                seats[fromSlot] = seats[targetSlot];
+                seats[targetSlot] = temp;
+            }
+
+            if (fromSlot == HostSlot) HostSlot = targetSlot;
+            else if (targetSlot == HostSlot) HostSlot = fromSlot;
+            return true;
+        }
+
         public bool Reserve(int connectionId, double now)
         {
             int slot = SlotOf(connectionId);
-            if (slot < 0 || slot == 0 || double.IsNaN(now) || double.IsInfinity(now)) return false;
+            if (slot < 0 || slot == HostSlot || double.IsNaN(now) || double.IsInfinity(now)) return false;
             seats[slot].Connection = null;
             seats[slot].Reserved = true;
             if (seats[slot].Deadline <= 0d) seats[slot].Deadline = now + ReconnectSeconds;
@@ -106,8 +133,9 @@ namespace EachOneCoin.Networking
         public int Reclaim(int connectionId, string token, double now)
         {
             if (string.IsNullOrEmpty(token) || double.IsNaN(now) || double.IsInfinity(now) || SlotOf(connectionId) >= 0) return -1;
-            for (int i = 1; i < Capacity; i++)
+            for (int i = 0; i < Capacity; i++)
             {
+                if (i == HostSlot) continue;
                 var seat = seats[i];
                 if (!seat.Reserved || now >= seat.Deadline || !TokenEquals(seat.Token, token)) continue;
                 seat.Connection = connectionId; seat.Reserved = false;
@@ -119,14 +147,14 @@ namespace EachOneCoin.Networking
         public bool IsTokenConnected(string token)
         {
             if (string.IsNullOrEmpty(token)) return false;
-            for (int i = 1; i < Capacity; i++) if (seats[i].Connection.HasValue && TokenEquals(seats[i].Token, token)) return true;
+            for (int i = 0; i < Capacity; i++) if (i != HostSlot && seats[i].Connection.HasValue && TokenEquals(seats[i].Token, token)) return true;
             return false;
         }
 
-        public bool IsExpired(int slot, double now) => slot > 0 && slot < Capacity && seats[slot].Reserved && now >= seats[slot].Deadline;
-        public bool IsReclaimExpired(int slot, double now) => slot > 0 && slot < Capacity && seats[slot].Deadline > 0d && now >= seats[slot].Deadline;
-        public double RemainingSeconds(int slot, double now) => slot > 0 && slot < Capacity && seats[slot].Deadline > 0d ? Math.Max(0d, seats[slot].Deadline - now) : 0d;
-        public void CommitReclaim(int slot) { if (slot > 0 && slot < Capacity && seats[slot].Connection.HasValue) seats[slot].Deadline = 0d; }
+        public bool IsExpired(int slot, double now) => slot >= 0 && slot < Capacity && slot != HostSlot && seats[slot].Reserved && now >= seats[slot].Deadline;
+        public bool IsReclaimExpired(int slot, double now) => slot >= 0 && slot < Capacity && slot != HostSlot && seats[slot].Deadline > 0d && now >= seats[slot].Deadline;
+        public double RemainingSeconds(int slot, double now) => slot >= 0 && slot < Capacity && slot != HostSlot && seats[slot].Deadline > 0d ? Math.Max(0d, seats[slot].Deadline - now) : 0d;
+        public void CommitReclaim(int slot) { if (slot >= 0 && slot < Capacity && slot != HostSlot && seats[slot].Connection.HasValue) seats[slot].Deadline = 0d; }
         public bool IsReserved(int slot) => slot >= 0 && slot < Capacity && seats[slot].Reserved;
         public bool IsConnected(int slot) => slot >= 0 && slot < Capacity && seats[slot].Connection.HasValue;
         public string TokenAt(int slot) => slot >= 0 && slot < Capacity ? seats[slot].Token : null;

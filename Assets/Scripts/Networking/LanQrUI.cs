@@ -21,6 +21,8 @@ public sealed class LanQrUI : MonoBehaviour
     [SerializeField] private Button addressButton;
     [SerializeField] private Button cameraButton;
     [SerializeField] private Button cancelButton;
+    [SerializeField] private RawImage scanPreviewImage;
+    [SerializeField] private TMP_Text scanMessageText;
     private LanNetworkManager network;
     private readonly List<IPAddress> addresses = new List<IPAddress>();
     private WebCamTexture cameraTexture;
@@ -33,7 +35,30 @@ public sealed class LanQrUI : MonoBehaviour
     private bool requestingPermission;
     private readonly BarcodeReaderGeneric reader = new BarcodeReaderGeneric { AutoRotate = true, Options = new DecodingOptions { PossibleFormats = new List<BarcodeFormat> { BarcodeFormat.QR_CODE }, TryHarder = true } };
 
+    public bool IsScanning => scanner != null || requestingPermission;
+    public string CurrentHostAddressText => message != null ? message.text : string.Empty;
+
     public void Initialize(LanNetworkManager manager) { network = manager; }
+
+    public void BindPaperViews(RawImage scanPreview, TMP_Text scanMsg)
+    {
+        if (scanPreview != null) scanPreviewImage = scanPreview;
+        if (scanMsg != null) scanMessageText = scanMsg;
+    }
+
+    private RawImage ActiveScanImage => scanPreviewImage != null ? scanPreviewImage : image;
+
+    private void SetHostMessage(string text)
+    {
+        if (message != null) message.text = text ?? string.Empty;
+    }
+
+    private void SetScanMessage(string text)
+    {
+        TMP_Text target = scanMessageText != null ? scanMessageText : message;
+        if (target != null) target.text = text ?? string.Empty;
+    }
+
     private void OnEnable() { RefreshState(); }
     private void OnDisable() { StopScan(); ClearQr(); displayingHost = false; }
     private void Update() { RefreshState(); }
@@ -54,12 +79,15 @@ public sealed class LanQrUI : MonoBehaviour
             if (message != null && message.text.Length != 0) message.text = string.Empty;
         }
         if (hosting && !displayingHost) { displayingHost = true; RefreshAddresses(); }
-        if (!hosting && displayingHost) { displayingHost = false; ClearQr(); message.text = ""; }
-        scanButton.gameObject.SetActive(idle && scanner == null);
-        scanButton.interactable = idle && scanner == null;
-        addressButton.gameObject.SetActive(hosting);
-        cameraButton.gameObject.SetActive(scanner != null && WebCamTexture.devices.Length > 1);
-        cancelButton.gameObject.SetActive(scanner != null);
+        if (!hosting && displayingHost) { displayingHost = false; ClearQr(); SetHostMessage(string.Empty); }
+        if (scanButton != null)
+        {
+            scanButton.gameObject.SetActive(idle && scanner == null);
+            scanButton.interactable = idle && scanner == null;
+        }
+        if (addressButton != null) addressButton.gameObject.SetActive(hosting);
+        if (cameraButton != null) cameraButton.gameObject.SetActive(scanner != null && WebCamTexture.devices.Length > 1);
+        if (cancelButton != null) cancelButton.gameObject.SetActive(scanner != null);
     }
     public void NextAddress() { if (addresses.Count == 0) { RefreshAddresses(); return; } addressIndex = (addressIndex + 1) % addresses.Count; ShowQr(); }
     private void RefreshAddresses()
@@ -88,25 +116,27 @@ public sealed class LanQrUI : MonoBehaviour
     private void ShowQr()
     {
         ClearQr();
-        if (addresses.Count == 0) { message.text = "未找到可用 IPv4 地址"; return; }
+        if (addresses.Count == 0) { SetHostMessage("未找到可用 IPv4 地址"); return; }
         var kcp = network.transport as kcp2k.KcpTransport;
-        if (kcp == null || kcp.port == 0) { message.text = "无法获取房间端口"; return; }
+        if (kcp == null || kcp.port == 0) { SetHostMessage("无法获取房间端口"); return; }
         string payload = LanInvitation.Encode(addresses[addressIndex], kcp.port);
-        var matrix = new QRCodeWriter().encode(payload, BarcodeFormat.QR_CODE, 256, 256);
-        var pixels = new Color32[matrix.Width * matrix.Height];
-        for (int y = 0; y < matrix.Height; y++) for (int x = 0; x < matrix.Width; x++)
-            pixels[(matrix.Height - 1 - y) * matrix.Width + x] = matrix[x, y] ? new Color32(0, 0, 0, 255) : new Color32(255, 255, 255, 255);
-        qrTexture = new Texture2D(matrix.Width, matrix.Height, TextureFormat.RGBA32, false) { filterMode = FilterMode.Point };
-        qrTexture.SetPixels32(pixels); qrTexture.Apply(); image.texture = qrTexture; image.gameObject.SetActive(true);
-        message.text = addresses[addressIndex] + ":" + kcp.port + "（" + (addressIndex + 1) + "/" + addresses.Count + "）";
+        qrTexture = LanQrCodeTextureBuilder.BuildFourColorQrTexture(payload);
+        if (image != null)
+        {
+            image.texture = qrTexture;
+            image.gameObject.SetActive(true);
+        }
+        string addrText = addresses[addressIndex] + ":" + kcp.port;
+        if (addresses.Count > 1) addrText += " (" + (addressIndex + 1) + "/" + addresses.Count + ")";
+        SetHostMessage(addrText);
     }
     private void ClearQr() { if (qrTexture != null) Destroy(qrTexture); qrTexture = null; if (image != null) { image.texture = null; image.gameObject.SetActive(false); } }
     public void BeginScan() { if (scanner == null && !NetworkClient.active && !NetworkServer.active) scanner = StartCoroutine(Scan()); }
-    public void CancelScan() { StopScan(); message.text = "已取消扫码"; }
+    public void CancelScan() { StopScan(); SetScanMessage("已取消扫码"); }
     public void NextCamera() { if (NetworkClient.active || NetworkServer.active) return; cameraIndex++; selectedCamera = true; StopScan(); scanner = StartCoroutine(Scan()); }
     private IEnumerator Scan()
     {
-        message.text = "正在请求摄像头权限…";
+        SetScanMessage("正在请求摄像头权限…");
 #if UNITY_ANDROID && !UNITY_EDITOR
         if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera))
         {
@@ -120,49 +150,73 @@ public sealed class LanQrUI : MonoBehaviour
             while (!completed) yield return null;
             requestingPermission = false;
         }
-        if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)) { message.text = "摄像头权限被拒绝，请在系统设置中允许"; scanner = null; yield break; }
+        if (!UnityEngine.Android.Permission.HasUserAuthorizedPermission(UnityEngine.Android.Permission.Camera)) { SetScanMessage("摄像头权限被拒绝，请在系统设置中允许"); scanner = null; yield break; }
 #elif UNITY_IOS || UNITY_WEBGL
         yield return Application.RequestUserAuthorization(UserAuthorization.WebCam);
-        if (!Application.HasUserAuthorization(UserAuthorization.WebCam)) { message.text = "摄像头权限被拒绝，请在系统设置中允许"; scanner = null; yield break; }
+        if (!Application.HasUserAuthorization(UserAuthorization.WebCam)) { SetScanMessage("摄像头权限被拒绝，请在系统设置中允许"); scanner = null; yield break; }
 #else
         yield return null;
 #endif
         var devices = WebCamTexture.devices;
-        if (devices.Length == 0) { message.text = "未找到摄像头"; scanner = null; yield break; }
+        if (devices.Length == 0) { SetScanMessage("未找到摄像头"); scanner = null; yield break; }
         if (!selectedCamera) { for (int i = 0; i < devices.Length; i++) if (!devices[i].isFrontFacing) { cameraIndex = i; break; } selectedCamera = true; }
         cameraIndex %= devices.Length;
         cameraTexture = new WebCamTexture(devices[cameraIndex].name, 640, 480, 15);
-        image.texture = cameraTexture; image.gameObject.SetActive(true); cameraTexture.Play();
-        message.text = "请将二维码对准摄像头";
+        RawImage preview = ActiveScanImage;
+        if (preview != null)
+        {
+            preview.texture = cameraTexture;
+            preview.gameObject.SetActive(true);
+        }
+        cameraTexture.Play();
+        SetScanMessage("请将二维码对准摄像头");
         float deadline = Time.realtimeSinceStartup + 10f;
         while (!cameraTexture.didUpdateThisFrame && Time.realtimeSinceStartup < deadline) yield return null;
-        if (!cameraTexture.didUpdateThisFrame) { message.text = "摄像头启动失败"; scanner = null; StopScan(); yield break; }
+        if (!cameraTexture.didUpdateThisFrame) { SetScanMessage("摄像头启动失败"); scanner = null; StopScan(); yield break; }
         while (cameraTexture != null)
         {
             if (cameraTexture.didUpdateThisFrame && cameraTexture.width > 16 && cameraTexture.height > 16)
             {
-                image.rectTransform.localEulerAngles = new Vector3(0, 0, -cameraTexture.videoRotationAngle);
-                image.rectTransform.localScale = new Vector3(1, cameraTexture.videoVerticallyMirrored ? -1 : 1, 1);
+                if (preview != null)
+                {
+                    preview.rectTransform.localEulerAngles = new Vector3(0, 0, -cameraTexture.videoRotationAngle);
+                    preview.rectTransform.localScale = new Vector3(1, cameraTexture.videoVerticallyMirrored ? -1 : 1, 1);
+                }
                 var pixels = cameraTexture.GetPixels32();
                 var bytes = new byte[pixels.Length * 4];
                 for (int i = 0; i < pixels.Length; i++) { int n = i * 4; bytes[n] = pixels[i].r; bytes[n + 1] = pixels[i].g; bytes[n + 2] = pixels[i].b; bytes[n + 3] = pixels[i].a; }
                 var result = reader.Decode(new RGBLuminanceSource(bytes, cameraTexture.width, cameraTexture.height, RGBLuminanceSource.BitmapFormat.RGBA32));
                 if (result != null)
                 {
-                    if (LanInvitation.TryDecode(result.Text, out var ip, out var port)) { scanner = null; StopScan(); message.text = "已识别，正在连接…"; network.JoinRoom(ip.ToString(), port); yield break; }
-                    message.text = "二维码不是有效的房间邀请";
+                    if (LanInvitation.TryDecode(result.Text, out var ip, out var port)) { scanner = null; StopScan(); SetScanMessage("已识别，正在连接…"); network.JoinRoom(ip.ToString(), port); yield break; }
+                    SetScanMessage("二维码不是有效的房间邀请");
                 }
             }
             yield return new WaitForSecondsRealtime(.3f);
         }
     }
-    private void OnApplicationPause(bool paused) { if (paused && scanner != null && !requestingPermission) { StopScan(); message.text = "扫码已暂停，请重新打开"; } }
+    private void OnApplicationPause(bool paused) { if (paused && scanner != null && !requestingPermission) { StopScan(); SetScanMessage("扫码已暂停，请重新打开"); } }
     private void StopScan()
     {
         requestingPermission = false;
         if (scanner != null) { StopCoroutine(scanner); scanner = null; }
         if (cameraTexture != null) { cameraTexture.Stop(); Destroy(cameraTexture); cameraTexture = null; }
-        if (image != null) { image.rectTransform.localEulerAngles = Vector3.zero; image.rectTransform.localScale = Vector3.one; }
-        if (image != null && qrTexture == null) { image.texture = null; image.gameObject.SetActive(false); }
+        if (scanPreviewImage != null)
+        {
+            scanPreviewImage.rectTransform.localEulerAngles = Vector3.zero;
+            scanPreviewImage.rectTransform.localScale = Vector3.one;
+            scanPreviewImage.texture = null;
+            scanPreviewImage.gameObject.SetActive(false);
+        }
+        if (image != null && scanPreviewImage == null)
+        {
+            image.rectTransform.localEulerAngles = Vector3.zero;
+            image.rectTransform.localScale = Vector3.one;
+            if (qrTexture == null)
+            {
+                image.texture = null;
+                image.gameObject.SetActive(false);
+            }
+        }
     }
 }

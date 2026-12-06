@@ -13,8 +13,8 @@ namespace EachOneCoin.Networking
 
     public static class MatchRulesProtocol
     {
-        // 13: attack hit detection includes an omnidirectional close radius.
-        public const ushort Version = 13;
+        // 14: 4-seat free move/swap in LAN lobby with authoritative hostSlot.
+        public const ushort Version = 14;
         public const int MaximumCoinsToWin = 10000;
         public const float MaximumDurationSeconds = 86400f;
 
@@ -41,6 +41,7 @@ namespace EachOneCoin.Networking
     }
     public struct SelectAppearanceRequest : NetworkMessage { public byte appearanceIndex; }
     public struct SelectPlayerNameRequest : NetworkMessage { public string playerName; }
+    public struct MoveSeatRequest : NetworkMessage { public byte targetSlot; }
     public struct ReturnRoomRequest : NetworkMessage { }
     public struct ReturnRoomState : NetworkMessage { public byte returnedMask; }
     public struct MovementBegin : NetworkMessage

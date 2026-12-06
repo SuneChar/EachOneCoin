@@ -15,19 +15,55 @@ namespace EachOneCoin.Gameplay.Boot
         void SetHoverAction(BootHoverAction action);
     }
 
+    public interface IBootSinglePlayerHost
+    {
+        bool UsingGamepad { get; }
+        bool IsTransitionLocked { get; }
+        void SetSinglePlayerOpen(bool open);
+        void RequestCloseSinglePlayer(Action closeAction);
+        void LaunchSinglePlayerMatch(ArenaMapDefinition selected, NpcController.Difficulty difficulty);
+    }
+
+    public interface IBootLanRoomHost
+    {
+        ArenaMapCatalog MapCatalog { get; }
+        bool UsingGamepad { get; }
+        bool IsTransitionLocked { get; }
+        void SetLanRoomOpen(bool open);
+        void RequestCloseLanRoom(Action closeAction);
+    }
+
+    public interface IBootReplayHost
+    {
+        ArenaMapDefinition[] ReplayMaps { get; }
+        void RequestOpenReplay(Action openAction);
+        void RequestCloseReplay(Action closeAction);
+        void SetReplayOpen(bool open);
+    }
+
     public interface IBootTransitionHost : IBootHoverSink
     {
         bool IsTransitionLocked { get; }
         BootMenuThemeConfig ThemeConfig { get; }
         void NotifyMainMenuVisibility(bool isMainVisible);
         void RequestStartCurrentMode();
+        void RequestCloseSinglePlayer(Action closeAction);
+        void RequestCloseLanRoom(Action closeAction);
         void RequestOpenReplay(Action openAction);
+        void RequestCloseReplay(Action closeAction);
         void RequestOpenSettings(Action openAction);
         void RequestOpenQuitConfirmation(Action openAction);
         void RequestOpenWardrobe();
         void RequestCloseWardrobe(Action closeAction);
         void RequestOpenCodex();
         void RequestCloseCodex(Action closeAction);
+    }
+
+    public interface IBootHistoryHost
+    {
+        BootMenuPage CurrentPage { get; }
+        bool UsingGamepad { get; }
+        void RefreshHistoryNavigation();
     }
 
     public sealed class BootMenuHostBindings

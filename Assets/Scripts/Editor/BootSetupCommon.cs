@@ -14,7 +14,7 @@ namespace EachOneCoin.Editor
     /// </summary>
     public static class BootSetupCommon
     {
-        public const string SoDir = "Assets/ScriptableObjects/Boot";
+        public const string SoDir = "Assets/Data/Boot";
         public const string BootUiDir = "Assets/Prefabs/UI/Boot";
         public const string ArtDir = "Assets/Art/UI/Boot";
         public const string MatDir = "Assets/Materials/UI/Boot";
@@ -337,6 +337,16 @@ namespace EachOneCoin.Editor
         {
             Transform child = parent.Find(name);
             if (child != null) child.gameObject.SetActive(active);
+        }
+
+        public static GameObject SavePrefabAssetOrThrow(GameObject root, string prefabPath)
+        {
+            GameObject savedAsset = PrefabUtility.SaveAsPrefabAsset(root, prefabPath, out bool saved);
+            if (!saved || savedAsset == null)
+            {
+                throw new InvalidOperationException("保存预制体失败，请检查 Unity Console 中的缺失脚本或序列化报错: " + prefabPath);
+            }
+            return savedAsset;
         }
 
         public static GameObject SaveAndDestroyTemp(GameObject root, string prefabPath)

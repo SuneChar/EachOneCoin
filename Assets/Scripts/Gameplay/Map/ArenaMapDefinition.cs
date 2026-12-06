@@ -3,6 +3,13 @@ using UnityEngine;
 
 namespace EachOneCoin.Gameplay
 {
+    // [维护铁律 / MAINTENANCE CONTRACT]
+    // 新增任何 ArenaTerrain 枚举值时，必须同步在 `ArenaMapBlueprintIconCatalog`、
+    // `Assets/Data/Maps/ArenaMapBlueprintIconCatalog.asset`、`Tools/generate_map_blueprint_icons.py`
+    // 与 `MainMenu/map-blueprint-icons.js` 中注册对应独立图标，严禁借用近似图标！
+    // Whenever adding a new ArenaTerrain value, you MUST register a dedicated icon across
+    // `ArenaMapBlueprintIconCatalog`, `ArenaMapBlueprintIconCatalog.asset`,
+    // `Tools/generate_map_blueprint_icons.py`, and `MainMenu/map-blueprint-icons.js`.
     public enum ArenaTerrain { Ground, Hole, Slow, Wall, Ramp, Step }
 
     [Serializable]
@@ -15,6 +22,13 @@ namespace EachOneCoin.Gameplay
         public Mesh meshOverride;
     }
 
+    // [维护铁律 / MAINTENANCE CONTRACT]
+    // 新增关卡对象分类（ArenaMapObjectGroup）或新的障碍物视觉类型时，必须同步扩展
+    // `ArenaMapObjectVisualKind`、`ArenaMapBlueprintIconCatalog.ResolveObjectKind`、
+    // `Tools/generate_map_blueprint_icons.py` 与 `MainMenu/map-blueprint-icons.js` 的独立图标，严禁复用近似图标！
+    // Whenever adding a new ArenaMapObjectGroup or distinct obstacle visual type, you MUST update
+    // `ArenaMapObjectVisualKind`, `ArenaMapBlueprintIconCatalog.ResolveObjectKind`,
+    // `Tools/generate_map_blueprint_icons.py`, and `MainMenu/map-blueprint-icons.js` with a dedicated icon.
     public enum ArenaMapObjectGroup { Static, Moving, Spike }
 
     [Serializable]

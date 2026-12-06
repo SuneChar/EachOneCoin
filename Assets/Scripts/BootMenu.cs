@@ -9,7 +9,7 @@ using EachOneCoin.Gameplay;
 using EachOneCoin.Gameplay.Boot;
 using EachOneCoin.Gameplay.Codex;
 
-public class BootMenu : MonoBehaviour, IBootUiAudioService
+public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IBootSinglePlayerHost, IBootLanRoomHost, IBootReplayHost
 {
     [SerializeField] private GameObject startPanel;
     [SerializeField] private GameObject settingsPanel;
@@ -42,6 +42,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
     [SerializeField] private WardrobeUI wardrobe;
     [SerializeField] private Button wardrobeButton;
     public bool UsingGamepad => usingGamepad;
+    public bool IsTransitionLocked => transitionHost != null && transitionHost.IsTransitionLocked;
     public BootMenuPage CurrentPage => navState.CurrentPage;
     [SerializeField] private ArenaMapCatalog mapCatalog;
     [SerializeField] private ArenaMapDefinition replayMap;
@@ -159,7 +160,20 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
     private void Refresh()
     {
         bool mainVisible = navState.IsMainVisible;
-        if (startPanel != null) startPanel.SetActive(mainVisible);
+        bool modalOverMain = !mainVisible
+            && (navState.IsPageOpen(BootMenuPage.Settings) || navState.IsPageOpen(BootMenuPage.QuitConfirm))
+            && navState.ActiveSettingsSubModal != BootSettingsSubModal.TouchLayout;
+        if (startPanel != null)
+        {
+            startPanel.SetActive(mainVisible || modalOverMain);
+            var startCg = startPanel.GetComponent<CanvasGroup>();
+            if (startCg == null && modalOverMain) startCg = startPanel.AddComponent<CanvasGroup>();
+            if (startCg != null)
+            {
+                startCg.interactable = mainVisible;
+                startCg.blocksRaycasts = mainVisible;
+            }
+        }
         if (settingsPanel != null) settingsPanel.SetActive(navState.IsPageOpen(BootMenuPage.Settings) && !navState.IsSettingsSubModalOpen);
         if (quitConfirmPanel != null) quitConfirmPanel.SetActive(navState.IsPageOpen(BootMenuPage.QuitConfirm));
         if (transitionHost != null) transitionHost.NotifyMainMenuVisibility(mainVisible);
@@ -259,7 +273,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
     public void RequestOpenReplay(System.Action openAction)
     {
         if (openAction == null || !navState.CanOpenRootPage(BootMenuPage.Replay)) return;
-        if (transitionHost != null)
+        if (transitionHost != null && Application.isPlaying)
         {
             transitionHost.RequestOpenReplay(openAction);
             return;
@@ -267,12 +281,32 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
         if (initialized) PlayUiSound(BootAudioKeys.Replay);
         openAction();
     }
+    public void RequestCloseReplay(System.Action closeAction)
+    {
+        if (closeAction == null) return;
+        if (transitionHost != null && Application.isPlaying)
+        {
+            transitionHost.RequestCloseReplay(closeAction);
+            return;
+        }
+        closeAction();
+    }
     public void SetReplayOpen(bool open)
     {
         navState.SetPageOpen(BootMenuPage.Replay, open);
         Refresh();
     }
     public void SetLanRoomOpen(bool open) { navState.SetPageOpen(BootMenuPage.LanRoom, open); Refresh(); }
+    public void RequestCloseLanRoom(System.Action closeAction)
+    {
+        if (closeAction == null) return;
+        if (transitionHost != null && Application.isPlaying)
+        {
+            transitionHost.RequestCloseLanRoom(closeAction);
+            return;
+        }
+        closeAction();
+    }
     public void SetCodexOpen(bool open)
     {
         navState.SetPageOpen(BootMenuPage.Codex, open);
@@ -282,6 +316,16 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService
     {
         if (!navState.CanOpenRootPage(BootMenuPage.SinglePlayer) || singlePlayerMenu == null) return;
         singlePlayerMenu.Open();
+    }
+    public void RequestCloseSinglePlayer(System.Action closeAction)
+    {
+        if (closeAction == null) return;
+        if (transitionHost != null && Application.isPlaying)
+        {
+            transitionHost.RequestCloseSinglePlayer(closeAction);
+            return;
+        }
+        closeAction();
     }
     public void SetSinglePlayerOpen(bool open)
     {
