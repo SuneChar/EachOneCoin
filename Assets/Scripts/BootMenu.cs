@@ -380,7 +380,22 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
             return;
         }
         ArenaMapSelection.Selected = selected;
+        MatchDifficultySelection.Selected = null;
         NpcDifficultySelection.Selected = NpcController.SanitizeDifficulty((byte)difficulty);
+        SceneTransitionOverlay.Load("ArenaScene");
+    }
+
+    public void LaunchSinglePlayerWithSettings(ArenaMapDefinition selected, EachOneCoin.MatchDifficultySettings settings)
+    {
+        if (!settings.IsValid) { Debug.LogWarning("无法开始：难度设置无效。"); return; }
+        if (selected != null && !ArenaMapValidator.TryValidate(selected, out string error))
+        {
+            Debug.LogWarning("无法开始：" + error, selected);
+            return;
+        }
+        ArenaMapSelection.Selected = selected;
+        MatchDifficultySelection.Selected = settings;
+        NpcDifficultySelection.Selected = NpcController.SanitizeDifficulty(settings.npcDifficulty);
         SceneTransitionOverlay.Load("ArenaScene");
     }
     public void OpenSettings()

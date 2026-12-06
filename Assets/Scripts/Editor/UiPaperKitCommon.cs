@@ -40,6 +40,8 @@ namespace EachOneCoin.Editor
         public static readonly Color CobaltDeep = new Color(0.078f, 0.275f, 0.690f, 1f);       // #1446B0
         public static readonly Color Amber = new Color(0.898f, 0.604f, 0.071f, 1f);            // #E59A12
         public static readonly Color AmberDeep = new Color(0.714f, 0.455f, 0.024f, 1f);        // #B67406
+        public static readonly Color DifficultyYellow4 = new Color(0.851f, 0.698f, 0.086f, 1f); // #D9B216（4档黄）
+        public static readonly Color DifficultyOrange4 = new Color(0.918f, 0.416f, 0.086f, 1f); // #EA6A16（4档橙）
         public static readonly Color Emerald = new Color(0.078f, 0.651f, 0.451f, 1f);          // #14A673
         public static readonly Color InkOnAccent = new Color(0.992f, 0.984f, 0.969f, 1f);      // #FDFBF7
 
@@ -254,7 +256,7 @@ namespace EachOneCoin.Editor
             if (rootBg == null) rootBg = root.AddComponent<Image>();
             rootBg.sprite = paperGrain;
             rootBg.type = Image.Type.Simple;
-            rootBg.color = PaperMain;
+            rootBg.color = paperGrain != null ? Color.white : PaperMain;
             rootBg.raycastTarget = true;
 
             // 1. 桌面低对比盲压几何线 (.table-deboss-svg)
@@ -951,7 +953,7 @@ namespace EachOneCoin.Editor
                     tplRt.anchorMax = new Vector2(1f, 0f);
                     tplRt.pivot = new Vector2(0.5f, 1f);
                     tplRt.anchoredPosition = new Vector2(0f, -4f);
-                    tplRt.sizeDelta = new Vector2(0f, 168f);
+                    tplRt.sizeDelta = new Vector2(0f, 184f);
                 }
 
                 var tplImg = templateTr.GetComponent<Image>();
@@ -980,7 +982,13 @@ namespace EachOneCoin.Editor
                         var contentRt = contentTr as RectTransform;
                         if (contentRt != null)
                         {
-                            contentRt.sizeDelta = new Vector2(0f, 30f);
+                            // Content 高 56、Item 居中高 40 -> 上下精确留白各 8px（契合 DropdownTemplatePaddingTests）
+                            contentRt.anchorMin = new Vector2(0f, 1f);
+                            contentRt.anchorMax = new Vector2(1f, 1f);
+                            contentRt.pivot = new Vector2(0.5f, 1f);
+                            contentRt.anchoredPosition = Vector2.zero;
+                            contentRt.sizeDelta = new Vector2(0f, 56f);
+                            contentRt.localScale = Vector3.one;
                         }
                     }
 
@@ -990,7 +998,12 @@ namespace EachOneCoin.Editor
                         var itemRt = itemTr as RectTransform;
                         if (itemRt != null)
                         {
-                            itemRt.sizeDelta = new Vector2(0f, 30f);
+                            itemRt.anchorMin = new Vector2(0f, 0.5f);
+                            itemRt.anchorMax = new Vector2(1f, 0.5f);
+                            itemRt.pivot = new Vector2(0.5f, 0.5f);
+                            itemRt.anchoredPosition = Vector2.zero;
+                            itemRt.sizeDelta = new Vector2(0f, 40f);
+                            itemRt.localScale = Vector3.one;
                         }
 
                         var itemToggle = itemTr.GetComponent<Toggle>();
@@ -1006,6 +1019,14 @@ namespace EachOneCoin.Editor
                         Transform itemBgTr = itemTr.Find("Item Background");
                         if (itemBgTr != null)
                         {
+                            var itemBgRt = itemBgTr as RectTransform;
+                            if (itemBgRt != null)
+                            {
+                                itemBgRt.anchorMin = Vector2.zero;
+                                itemBgRt.anchorMax = Vector2.one;
+                                itemBgRt.offsetMin = new Vector2(2f, 2f);
+                                itemBgRt.offsetMax = new Vector2(-2f, -2f);
+                            }
                             var itemBgImg = itemBgTr.GetComponent<Image>();
                             if (itemBgImg != null)
                             {
@@ -1092,6 +1113,133 @@ namespace EachOneCoin.Editor
             }
 
             ApplyPaperFocusHighlight(dropdownTr);
+        }
+
+        public static readonly string[] PaintDifficultyOptions = { "轻松 0.2 秒", "简单 0.5 秒", "正常 1 秒", "困难 强制连通" };
+        public static readonly string[] CoinDifficultyOptions = { "轻松 每次 4 枚", "简单 每次 3 枚", "困难 每次 2 枚" };
+        public static readonly string[] HealthDifficultyOptions = { "轻松 9", "简单 6", "正常 3", "困难3（双倍障碍物伤害）" };
+        public static readonly string[] AiDifficultyOptions = { "简单", "普通", "困难" };
+
+        /// <summary>
+        /// 创建一个完整装配并样式化的纸艺 TMP_Dropdown（含 8px 上下留白与 40px 选项行高，满足 DropdownTemplatePaddingTests）。
+        /// </summary>
+        public static TMP_Dropdown CreatePaperDropdown(
+            Transform parent,
+            string name,
+            PaperKitSprites kit,
+            TMP_FontAsset regularFont,
+            TMP_FontAsset boldFont,
+            string[] options,
+            int defaultValue,
+            float fontSize = 13f)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(TMP_Dropdown), typeof(UIFocusHighlight));
+            go.transform.SetParent(parent, false);
+            var rootImg = go.GetComponent<Image>();
+            var dropdown = go.GetComponent<TMP_Dropdown>();
+
+            // Caption Label
+            TMP_Text captionTmp = BootSetupCommon.CreateTmpChild(go.transform, "Label", string.Empty, boldFont != null ? boldFont : regularFont, fontSize, InkPrimary, TextAlignmentOptions.MidlineLeft);
+
+            // Arrow
+            Image arrowImg = BootSetupCommon.CreateImageChild(go.transform, "Arrow", InkMuted, kit.SelectArrow);
+            arrowImg.raycastTarget = false;
+
+            // Template
+            var tplGo = new GameObject("Template", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(ScrollRect));
+            tplGo.transform.SetParent(go.transform, false);
+            var tplRt = tplGo.GetComponent<RectTransform>();
+            var scrollRect = tplGo.GetComponent<ScrollRect>();
+
+            // Viewport
+            var vpGo = new GameObject("Viewport", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Mask));
+            vpGo.transform.SetParent(tplGo.transform, false);
+            var vpRt = vpGo.GetComponent<RectTransform>();
+            var vpImg = vpGo.GetComponent<Image>();
+            vpImg.color = Color.white;
+            vpImg.raycastTarget = true;
+            vpGo.GetComponent<Mask>().showMaskGraphic = false;
+
+            // Content
+            var contentGo = new GameObject("Content", typeof(RectTransform));
+            contentGo.transform.SetParent(vpGo.transform, false);
+            var contentRt = contentGo.GetComponent<RectTransform>();
+
+            // Item
+            var itemGo = new GameObject("Item", typeof(RectTransform), typeof(Toggle));
+            itemGo.transform.SetParent(contentGo.transform, false);
+            var itemToggle = itemGo.GetComponent<Toggle>();
+            itemToggle.isOn = true;
+            itemToggle.transition = Selectable.Transition.ColorTint;
+
+            Image itemBgImg = BootSetupCommon.CreateImageChild(itemGo.transform, "Item Background", Color.white, kit.CardSmFill);
+            itemBgImg.raycastTarget = true;
+            BootSetupCommon.StretchFull(itemBgImg.rectTransform);
+
+            Image itemCmImg = BootSetupCommon.CreateImageChild(itemGo.transform, "Item Checkmark", AmberDeep, kit.SliderKnob);
+            itemCmImg.raycastTarget = false;
+
+            TMP_Text itemLblTmp = BootSetupCommon.CreateTmpChild(itemGo.transform, "Item Label", string.Empty, boldFont != null ? boldFont : regularFont, 12.5f, InkPrimary, TextAlignmentOptions.MidlineLeft);
+
+            itemToggle.targetGraphic = itemBgImg;
+            itemToggle.graphic = itemCmImg;
+
+            // Scrollbar
+            var sbGo = new GameObject("Scrollbar", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Scrollbar));
+            sbGo.transform.SetParent(tplGo.transform, false);
+            var scrollbar = sbGo.GetComponent<Scrollbar>();
+            scrollbar.direction = Scrollbar.Direction.BottomToTop;
+
+            var slidingAreaGo = new GameObject("Sliding Area", typeof(RectTransform));
+            slidingAreaGo.transform.SetParent(sbGo.transform, false);
+            BootSetupCommon.StretchFull(slidingAreaGo.GetComponent<RectTransform>());
+
+            Image sbHandleImg = BootSetupCommon.CreateImageChild(slidingAreaGo.transform, "Handle", InkMuted, null);
+            sbHandleImg.raycastTarget = true;
+            BootSetupCommon.StretchFull(sbHandleImg.rectTransform);
+            scrollbar.handleRect = sbHandleImg.rectTransform;
+            scrollbar.targetGraphic = sbHandleImg;
+            scrollbar.size = 0.2f;
+
+            scrollRect.content = contentRt;
+            scrollRect.viewport = vpRt;
+            scrollRect.horizontal = false;
+            scrollRect.vertical = true;
+            scrollRect.movementType = ScrollRect.MovementType.Clamped;
+            scrollRect.elasticity = 0.1f;
+            scrollRect.inertia = true;
+            scrollRect.decelerationRate = 0.135f;
+            scrollRect.scrollSensitivity = 20f;
+            scrollRect.verticalScrollbar = scrollbar;
+            scrollRect.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHideAndExpandViewport;
+            scrollRect.verticalScrollbarSpacing = -3f;
+
+            dropdown.targetGraphic = rootImg;
+            dropdown.template = tplRt;
+            dropdown.captionText = captionTmp;
+            dropdown.itemText = itemLblTmp;
+
+            dropdown.options.Clear();
+            if (options != null)
+            {
+                for (int i = 0; i < options.Length; i++)
+                {
+                    dropdown.options.Add(new TMP_Dropdown.OptionData(options[i]));
+                }
+            }
+            int clamped = dropdown.options.Count > 0 ? Mathf.Clamp(defaultValue, 0, dropdown.options.Count - 1) : 0;
+            dropdown.SetValueWithoutNotify(clamped);
+            dropdown.RefreshShownValue();
+
+            StylePaperDropdown(go.transform, kit, regularFont, boldFont);
+            if (Mathf.Abs(fontSize - 13f) > 0.01f)
+            {
+                captionTmp.fontSize = fontSize;
+                itemLblTmp.fontSize = Mathf.Min(12.5f, fontSize);
+            }
+            tplGo.SetActive(false);
+            SetLayerRecursive(go, parent.gameObject.layer);
+            return dropdown;
         }
 
         public static void StylePaperHexButton(Transform btnTr, PaperKitSprites kit, TMP_FontAsset boldFont, Color bgColor, Color txtColor)

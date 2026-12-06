@@ -532,11 +532,11 @@ namespace EachOneCoin.Editor
                 BootSetupCommon.DestroyChildIfFound(root.transform, "PaperReliefOverlay");
                 BootSetupCommon.DestroyChildIfFound(root.transform, "BottomRightDecorFold");
 
-                // 全屏冷压纸底 #EFECE2 + 桌面盲压几何线 (.table-deboss-svg)
+                // 全屏冷压纸底（PaperBase 已含暖纸径向渐变，避免叠色发暗） + 桌面盲压几何线 (.table-deboss-svg)
                 Image rootBg = EnsureComponent<Image>(root);
                 rootBg.sprite = paperGrain;
                 rootBg.type = Image.Type.Simple;
-                rootBg.color = PaperBackground;
+                rootBg.color = paperGrain != null ? Color.white : PaperBackground;
                 rootBg.raycastTarget = true;
 
                 var debossGo = new GameObject("TableDeboss", typeof(RectTransform), typeof(CanvasRenderer), typeof(BootTableDebossGraphic));
@@ -668,85 +668,32 @@ namespace EachOneCoin.Editor
                     }
                 }
 
-                // 右 38% 无框编辑配置栏（移除多余 ConfigDivider，对齐 HTML .sp-right）
+                // 右栏无框编辑配置区：4 行左对齐直接点选印章卡（3 / 4 / 3 / 4：AI、涂色、金币、生命）
                 var configGo = new GameObject("ConfigColumn", typeof(RectTransform));
                 configGo.transform.SetParent(stageRt, false);
                 AssignUiLayer(configGo);
                 RectTransform configRt = configGo.GetComponent<RectTransform>();
-                UiPaperKitCommon.CenterRect(configRt, new Vector2(396f, 8f), new Vector2(490f, 340f));
+                UiPaperKitCommon.CenterRect(configRt, new Vector2(396f, 32f), new Vector2(540f, 560f));
 
-                TMP_Text diffSection = BootSetupCommon.CreateTmpChild(
-                    configRt,
-                    "DifficultySectionLabel",
-                    "AI 难度",
-                    boldFont,
-                    13f,
-                    UiPaperKitCommon.InkMuted,
-                    TextAlignmentOptions.MidlineLeft);
-                AssignUiLayer(diffSection.gameObject);
-                diffSection.characterSpacing = 14f;
-                UiPaperKitCommon.CenterRect(diffSection.rectTransform, new Vector2(0f, 126f), new Vector2(490f, 24f));
-
-                var diffOptionsRow = new GameObject("DifficultyOptionsRow", typeof(RectTransform));
-                diffOptionsRow.transform.SetParent(configRt, false);
-                AssignUiLayer(diffOptionsRow);
-                RectTransform diffRowRt = diffOptionsRow.GetComponent<RectTransform>();
-                UiPaperKitCommon.CenterRect(diffRowRt, new Vector2(0f, 52f), new Vector2(490f, 96f));
-
-                var optionButtons = new Button[3];
-                var optionBgs = new Image[3];
-                var optionOutlines = new Image[3];
-                var optionBars = new Image[3];
-                var optionLabels = new TMP_Text[3];
-
-                string[] diffNames = { "简单", "普通", "困难" };
-                Color[] diffColors = { UiPaperKitCommon.Emerald, UiPaperKitCommon.Amber, UiPaperKitCommon.Vermilion };
-                float[] diffXs = { -168f, 0f, 168f };
-
-                for (int i = 0; i < 3; i++)
-                {
-                    CreateDifficultyStampButton(
-                        diffRowRt,
-                        i,
-                        diffNames[i],
-                        diffColors[i],
-                        diffXs[i],
-                        i == 1,
-                        kit,
-                        diamondSprite,
-                        boldFont,
-                        out optionButtons[i],
-                        out optionBgs[i],
-                        out optionOutlines[i],
-                        out optionBars[i],
-                        out optionLabels[i]);
-                }
-
-                TMP_Text tacticTip = BootSetupCommon.CreateTmpChild(
-                    configRt,
-                    "DifficultyTacticTip",
-                    "攻防均衡，会主动争夺刷新的金矿。",
-                    regularFont,
-                    13.5f,
-                    UiPaperKitCommon.InkSecondary,
-                    TextAlignmentOptions.MidlineLeft);
-                AssignUiLayer(tacticTip.gameObject);
-                tacticTip.enableWordWrapping = true;
-                UiPaperKitCommon.CenterRect(tacticTip.rectTransform, new Vector2(0f, -24f), new Vector2(490f, 34f));
-
-                if (startMatchTr != null)
-                {
-                    startMatchTr.SetParent(configRt, false);
-                    // 左对齐 242x48 朱红双语六边形主按钮（与 HTML .btn-hex-red 1:1 对齐）
-                    UiPaperKitCommon.CenterRect(startMatchTr as RectTransform, new Vector2(-124f, -102f), new Vector2(242f, 48f));
-                    UiPaperKitCommon.StyleHexButton(startMatchTr, kit, boldFont, regularFont, "开始对局", "START", false, false);
-                }
-
-                // 保留旧难度按钮与 DifficultyName，并彻底清理残留的 SMILEYSANS-OBLIQUE SDF 旧字体
+                // 隐藏兼容容器：保留旧难度按钮、DifficultyName 以及 4 个后备 TMP_Dropdown（维持测试与序列化契约）
                 var legacyBridgeGo = new GameObject("LegacyDifficultyBridge", typeof(RectTransform));
                 legacyBridgeGo.transform.SetParent(configRt, false);
                 AssignUiLayer(legacyBridgeGo);
                 UiPaperKitCommon.CenterRect(legacyBridgeGo.GetComponent<RectTransform>(), Vector2.zero, new Vector2(10f, 10f));
+
+                TMP_Dropdown paintDropdown = UiPaperKitCommon.CreatePaperDropdown(
+                    legacyBridgeGo.transform, "PaintDifficultyDropdown", kit, regularFont, boldFont,
+                    UiPaperKitCommon.PaintDifficultyOptions, 1, 13f);
+                TMP_Dropdown coinDropdown = UiPaperKitCommon.CreatePaperDropdown(
+                    legacyBridgeGo.transform, "CoinDifficultyDropdown", kit, regularFont, boldFont,
+                    UiPaperKitCommon.CoinDifficultyOptions, 1, 13f);
+                TMP_Dropdown healthDropdown = UiPaperKitCommon.CreatePaperDropdown(
+                    legacyBridgeGo.transform, "HealthDifficultyDropdown", kit, regularFont, boldFont,
+                    UiPaperKitCommon.HealthDifficultyOptions, 1, 13f);
+                TMP_Dropdown aiDropdown = UiPaperKitCommon.CreatePaperDropdown(
+                    legacyBridgeGo.transform, "AiDifficultyDropdown", kit, regularFont, boldFont,
+                    UiPaperKitCommon.AiDifficultyOptions, 0, 13f);
+
                 if (prevDiffTr != null)
                 {
                     prevDiffTr.SetParent(legacyBridgeGo.transform, false);
@@ -766,11 +713,111 @@ namespace EachOneCoin.Editor
                 }
                 legacyBridgeGo.SetActive(false);
 
+                // Row 1 (3 档): AI 难度（标题右侧同行内联战术提示）
+                PaperDifficultyAxisView aiAxisView = CreateDirectDifficultyStampRow(
+                    configRt,
+                    "AiDifficultyRow",
+                    "AI 难度",
+                    250f,
+                    194f,
+                    new[] { "简单", "普通", "困难" },
+                    null,
+                    0,
+                    aiDropdown,
+                    kit,
+                    diamondSprite,
+                    boldFont,
+                    regularFont,
+                    out Button[] optionButtons,
+                    out Image[] optionBgs,
+                    out Image[] optionOutlines,
+                    out Image[] optionBars,
+                    out TMP_Text[] optionLabels);
+
+                TMP_Text tacticTip = BootSetupCommon.CreateTmpChild(
+                    configRt,
+                    "DifficultyTacticTip",
+                    "走位温和从容，适合热身熟悉地形。",
+                    regularFont,
+                    12.5f,
+                    UiPaperKitCommon.InkSecondary,
+                    TextAlignmentOptions.MidlineLeft);
+                AssignUiLayer(tacticTip.gameObject);
+                tacticTip.enableWordWrapping = false;
+                tacticTip.overflowMode = TextOverflowModes.Ellipsis;
+                UiPaperKitCommon.CenterRect(tacticTip.rectTransform, new Vector2(52f, 250f), new Vector2(436f, 22f));
+
+                // Row 2 (4 档): 涂色与连通
+                PaperDifficultyAxisView paintAxisView = CreateDirectDifficultyStampRow(
+                    configRt,
+                    "PaintDifficultyRow",
+                    "涂色与连通",
+                    120f,
+                    64f,
+                    new[] { "轻松", "简单", "正常", "困难" },
+                    new[] { "0.2 秒", "0.5 秒", "1 秒", "强制连通" },
+                    1,
+                    paintDropdown,
+                    kit,
+                    diamondSprite,
+                    boldFont,
+                    regularFont,
+                    out _, out _, out _, out _, out _);
+
+                // Row 3 (3 档): 金币生成
+                PaperDifficultyAxisView coinAxisView = CreateDirectDifficultyStampRow(
+                    configRt,
+                    "CoinDifficultyRow",
+                    "金币生成",
+                    -10f,
+                    -66f,
+                    new[] { "轻松", "简单", "困难" },
+                    new[] { "每次 4 枚", "每次 3 枚", "每次 2 枚" },
+                    1,
+                    coinDropdown,
+                    kit,
+                    diamondSprite,
+                    boldFont,
+                    regularFont,
+                    out _, out _, out _, out _, out _);
+
+                // Row 4 (4 档): 生命设置
+                PaperDifficultyAxisView healthAxisView = CreateDirectDifficultyStampRow(
+                    configRt,
+                    "HealthDifficultyRow",
+                    "生命设置",
+                    -140f,
+                    -196f,
+                    new[] { "轻松", "简单", "正常", "困难" },
+                    new[] { "生命值9", "生命值6", "生命值3", "生命值3\n障碍物双倍扣血" },
+                    1,
+                    healthDropdown,
+                    kit,
+                    diamondSprite,
+                    boldFont,
+                    regularFont,
+                    out _, out _, out _, out _, out _);
+
+                // 开始对局主按钮：下移至与左侧 MapName 同一高度 (Y = -278)，放大至 340×60 并与右栏左对齐 (X_left = +126)
+                if (startMatchTr != null)
+                {
+                    startMatchTr.SetParent(stageRt, false);
+                    AssignUiLayer(startMatchTr.gameObject);
+                    UiPaperKitCommon.CenterRect(startMatchTr as RectTransform, new Vector2(296f, -278f), new Vector2(340f, 60f));
+                    UiPaperKitCommon.StyleHexButton(startMatchTr, kit, boldFont, regularFont, "开始对局", "START", false, false);
+                    TMP_Text[] btnTexts = startMatchTr.GetComponentsInChildren<TMP_Text>(true);
+                    for (int i = 0; i < btnTexts.Length; i++)
+                    {
+                        if (btnTexts[i].name == "EnLabel") btnTexts[i].fontSize = 10.5f;
+                        else btnTexts[i].fontSize = 18f;
+                    }
+                }
+
                 // 底区极淡纯文字提示
                 TMP_Text footerHint = BootSetupCommon.CreateTmpChild(
                     stageRt,
                     "FooterHint",
-                    "← / → 切换地图   ·   点击盖章切换难度   ·   Esc 返回主菜单",
+                    "← / → 切换地图   ·   点击盖章选择规则与难度   ·   Esc 返回主菜单",
                     regularFont,
                     12.5f,
                     UiPaperKitCommon.InkMuted,
@@ -790,6 +837,21 @@ namespace EachOneCoin.Editor
 
                 // 右下钴蓝半调网点装饰折角（146x146，对齐 HTML --corner-tl 红 / --corner-br 蓝）
                 CreateBottomRightDecorFold(root.transform, UiPaperKitCommon.Cobalt);
+
+                // 挂接并绑定 MatchDifficultyDropdownView（后备 4 下拉框 + 可见 4 行印章直选视图）
+                var diffView = EnsureComponent<MatchDifficultyDropdownView>(root);
+                var diffSo = new SerializedObject(diffView);
+                BootSetupCommon.AssignObject(diffSo, "paintDropdown", paintDropdown);
+                BootSetupCommon.AssignObject(diffSo, "coinDropdown", coinDropdown);
+                BootSetupCommon.AssignObject(diffSo, "healthDropdown", healthDropdown);
+                BootSetupCommon.AssignObject(diffSo, "aiDropdown", aiDropdown);
+                BootSetupCommon.AssignObject(diffSo, "paintView", paintAxisView);
+                BootSetupCommon.AssignObject(diffSo, "coinView", coinAxisView);
+                BootSetupCommon.AssignObject(diffSo, "healthView", healthAxisView);
+                BootSetupCommon.AssignObject(diffSo, "aiView", aiAxisView);
+                diffSo.ApplyModifiedPropertiesWithoutUndo();
+                diffView.SyncPaperViews(true);
+                EditorUtility.SetDirty(diffView);
 
                 // 挂接并全量绑定 SinglePlayerPaperViewRefs
                 var refs = EnsureComponent<SinglePlayerPaperViewRefs>(root);
@@ -825,6 +887,192 @@ namespace EachOneCoin.Editor
             }
         }
 
+        private static PaperDifficultyAxisView CreateDirectDifficultyStampRow(
+            RectTransform parent,
+            string rowName,
+            string sectionTitle,
+            float headerY,
+            float cardsY,
+            string[] mainLabels,
+            string[] subLabels,
+            int initialSelectedIndex,
+            TMP_Dropdown backingDropdown,
+            UiPaperKitCommon.PaperKitSprites kit,
+            Sprite diamondSprite,
+            TMP_FontAsset boldFont,
+            TMP_FontAsset regularFont,
+            out Button[] buttonsOut,
+            out Image[] bgsOut,
+            out Image[] outlinesOut,
+            out Image[] barsOut,
+            out TMP_Text[] labelsOut)
+        {
+            TMP_Text headerTmp = BootSetupCommon.CreateTmpChild(
+                parent,
+                rowName + "_Header",
+                sectionTitle,
+                boldFont,
+                13f,
+                UiPaperKitCommon.InkMuted,
+                TextAlignmentOptions.MidlineLeft);
+            AssignUiLayer(headerTmp.gameObject);
+            headerTmp.characterSpacing = 10f;
+            headerTmp.enableWordWrapping = false;
+            UiPaperKitCommon.CenterRect(headerTmp.rectTransform, new Vector2(-215f, headerY), new Vector2(110f, 20f));
+
+            var rowGo = new GameObject(rowName, typeof(RectTransform), typeof(PaperDifficultyAxisView));
+            rowGo.transform.SetParent(parent, false);
+            AssignUiLayer(rowGo);
+            RectTransform rowRt = rowGo.GetComponent<RectTransform>();
+            UiPaperKitCommon.CenterRect(rowRt, new Vector2(0f, cardsY), new Vector2(540f, 88f));
+
+            int count = mainLabels.Length;
+            buttonsOut = new Button[count];
+            bgsOut = new Image[count];
+            outlinesOut = new Image[count];
+            barsOut = new Image[count];
+            labelsOut = new TMP_Text[count];
+            var subLabelsOut = new TMP_Text[count];
+
+            const float cardW = 126f;
+            const float cardH = 88f;
+            const float gapX = 12f;
+            const float leftEdge = -270f; // 540px 行左对齐起点
+            var posBuffer = new Vector2[4];
+
+            for (int i = 0; i < count; i++)
+            {
+                bool isSelected = i == initialSelectedIndex;
+                Color accentColor = PaperDifficultyAxisView.ResolveTierColor(i, count);
+                float centerX = leftEdge + cardW * 0.5f + i * (cardW + gapX);
+                string subText = subLabels != null && i < subLabels.Length ? subLabels[i] : null;
+
+                var cardGo = new GameObject("Option_" + i, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button), typeof(UIFocusHighlight));
+                cardGo.transform.SetParent(rowRt, false);
+                AssignUiLayer(cardGo);
+
+                RectTransform cardRt = cardGo.GetComponent<RectTransform>();
+                UiPaperKitCommon.CenterRect(cardRt, new Vector2(centerX, isSelected ? 2f : 0f), new Vector2(cardW, cardH));
+                if (isSelected)
+                {
+                    cardRt.localEulerAngles = new Vector3(0f, 0f, 1f);
+                }
+
+                Image bgImg = cardGo.GetComponent<Image>();
+                bgImg.sprite = kit.CardFill;
+                bgImg.type = kit.CardFill != null ? Image.Type.Sliced : Image.Type.Simple;
+                bgImg.color = isSelected ? UiPaperKitCommon.SurfacePaper : UnselectedStampBg;
+                bgImg.raycastTarget = true;
+
+                Button btn = cardGo.GetComponent<Button>();
+                btn.transition = Selectable.Transition.None;
+                btn.targetGraphic = bgImg;
+                UiPaperKitCommon.ApplyPaperFocusHighlight(cardGo.transform);
+
+                Image outlineImg = BootSetupCommon.CreateImageChild(
+                    cardRt,
+                    "StampOutline",
+                    isSelected ? accentColor : UnselectedStampOutline,
+                    kit.CardOutline);
+                AssignUiLayer(outlineImg.gameObject);
+                outlineImg.type = kit.CardOutline != null ? Image.Type.Sliced : Image.Type.Simple;
+                outlineImg.raycastTarget = false;
+                BootSetupCommon.StretchFull(outlineImg.rectTransform);
+
+                Image barImg = BootSetupCommon.CreateImageChild(cardRt, "AccentBar", isSelected ? accentColor : Color.clear, null);
+                AssignUiLayer(barImg.gameObject);
+                barImg.raycastTarget = false;
+                barImg.enabled = isSelected;
+                barImg.rectTransform.anchorMin = new Vector2(0f, 0f);
+                barImg.rectTransform.anchorMax = new Vector2(1f, 0f);
+                barImg.rectTransform.pivot = new Vector2(0.5f, 0f);
+                barImg.rectTransform.offsetMin = new Vector2(2f, 0f);
+                barImg.rectTransform.offsetMax = new Vector2(-2f, 3f);
+
+                // 菱形阵列：1 居中 / 2 横着 / 3 三角 / 4 菱形排布
+                bool hasSub = !string.IsNullOrEmpty(subText);
+                bool multilineSub = hasSub && subText.IndexOf('\n') >= 0;
+                var diamondClusterGo = new GameObject("DiamondCluster", typeof(RectTransform));
+                diamondClusterGo.transform.SetParent(cardRt, false);
+                AssignUiLayer(diamondClusterGo);
+                RectTransform clusterRt = diamondClusterGo.GetComponent<RectTransform>();
+                float clusterY = multilineSub ? 22f : (hasSub ? 18f : 16f);
+                UiPaperKitCommon.CenterRect(clusterRt, new Vector2(0f, clusterY), new Vector2(40f, 36f));
+
+                int diamondCount = PaperDifficultyAxisView.GetDiamondFormation(i + 1, false, posBuffer, out float iconSize);
+                for (int d = 0; d < diamondCount; d++)
+                {
+                    CreateDiamondBadge(clusterRt, "Diamond_" + d, diamondSprite, accentColor, posBuffer[d], iconSize);
+                }
+
+                TMP_Text mainTmp = BootSetupCommon.CreateTmpChild(
+                    cardRt,
+                    "Label",
+                    mainLabels[i],
+                    boldFont,
+                    multilineSub ? 13f : (hasSub ? 13.5f : 15f),
+                    isSelected ? UiPaperKitCommon.InkPrimary : UiPaperKitCommon.InkSecondary,
+                    TextAlignmentOptions.Center);
+                AssignUiLayer(mainTmp.gameObject);
+                mainTmp.characterSpacing = hasSub ? 6f : 10f;
+                mainTmp.enableWordWrapping = false;
+                UiPaperKitCommon.CenterRect(
+                    mainTmp.rectTransform,
+                    new Vector2(0f, multilineSub ? -6f : (hasSub ? -13f : -20f)),
+                    new Vector2(cardW - 10f, multilineSub ? 18f : 22f));
+
+                TMP_Text subTmp = null;
+                if (hasSub)
+                {
+                    subTmp = BootSetupCommon.CreateTmpChild(
+                        cardRt,
+                        "SubLabel",
+                        subText,
+                        regularFont != null ? regularFont : boldFont,
+                        multilineSub ? 9.5f : 10.5f,
+                        UiPaperKitCommon.InkMuted,
+                        TextAlignmentOptions.Center);
+                    AssignUiLayer(subTmp.gameObject);
+                    subTmp.enableWordWrapping = multilineSub;
+                    subTmp.overflowMode = TextOverflowModes.Ellipsis;
+                    if (multilineSub)
+                    {
+                        subTmp.lineSpacing = -6f;
+                        subTmp.enableAutoSizing = true;
+                        subTmp.fontSizeMin = 8f;
+                        subTmp.fontSizeMax = 9.5f;
+                    }
+                    UiPaperKitCommon.CenterRect(
+                        subTmp.rectTransform,
+                        new Vector2(0f, multilineSub ? -27f : -30f),
+                        new Vector2(cardW - 10f, multilineSub ? 26f : 16f));
+                }
+
+                buttonsOut[i] = btn;
+                bgsOut[i] = bgImg;
+                outlinesOut[i] = outlineImg;
+                barsOut[i] = barImg;
+                labelsOut[i] = mainTmp;
+                subLabelsOut[i] = subTmp;
+            }
+
+            var axisView = rowGo.GetComponent<PaperDifficultyAxisView>();
+            var so = new SerializedObject(axisView);
+            so.FindProperty("mode").enumValueIndex = (int)PaperDifficultyAxisView.DisplayMode.DirectOptions;
+            BootSetupCommon.AssignObject(so, "backingDropdown", backingDropdown);
+            so.FindProperty("compactLayout").boolValue = false;
+            BootSetupCommon.AssignArray(so, "optionButtons", buttonsOut);
+            BootSetupCommon.AssignArray(so, "optionBackgrounds", bgsOut);
+            BootSetupCommon.AssignArray(so, "optionOutlines", outlinesOut);
+            BootSetupCommon.AssignArray(so, "optionAccentBars", barsOut);
+            BootSetupCommon.AssignArray(so, "optionLabels", labelsOut);
+            BootSetupCommon.AssignArray(so, "optionSubLabels", subLabelsOut);
+            so.ApplyModifiedPropertiesWithoutUndo();
+            axisView.SyncFromBacking(true);
+            EditorUtility.SetDirty(axisView);
+            return axisView;
+        }
+
         private static void ApplyReplayPanelInternal()
         {
             if (!File.Exists(ReplayPanelPath))
@@ -853,11 +1101,11 @@ namespace EachOneCoin.Editor
                 BootSetupCommon.DestroyChildIfFound(root.transform, "BottomRightDecorFold");
                 BootSetupCommon.DestroyChildIfFound(root.transform, "PaperReliefOverlay");
 
-                // 全屏冷压纸底 #EFECE2 + 桌面盲压几何线 (.table-deboss-svg)
+                // 全屏冷压纸底（PaperBase 已含暖纸径向渐变，避免叠色发暗） + 桌面盲压几何线 (.table-deboss-svg)
                 Image rootBg = EnsureComponent<Image>(root);
                 rootBg.sprite = paperGrain;
                 rootBg.type = Image.Type.Simple;
-                rootBg.color = PaperBackground;
+                rootBg.color = paperGrain != null ? Color.white : PaperBackground;
                 rootBg.raycastTarget = true;
 
                 var debossGo = new GameObject("TableDeboss", typeof(RectTransform), typeof(CanvasRenderer), typeof(BootTableDebossGraphic));
@@ -1635,97 +1883,6 @@ namespace EachOneCoin.Editor
             }
 
             UiPaperKitCommon.ApplyPaperFocusHighlight(btnTr);
-        }
-
-        private static void CreateDifficultyStampButton(
-            RectTransform rowParent,
-            int index,
-            string labelText,
-            Color accentColor,
-            float posX,
-            bool initialSelected,
-            UiPaperKitCommon.PaperKitSprites kit,
-            Sprite diamondSprite,
-            TMP_FontAsset boldFont,
-            out Button buttonOut,
-            out Image bgOut,
-            out Image outlineOut,
-            out Image barOut,
-            out TMP_Text labelOut)
-        {
-            var go = new GameObject("DifficultyOption_" + index, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button), typeof(UIFocusHighlight));
-            go.transform.SetParent(rowParent, false);
-            AssignUiLayer(go);
-
-            RectTransform rt = go.GetComponent<RectTransform>();
-            UiPaperKitCommon.CenterRect(rt, new Vector2(posX, initialSelected ? 2f : 0f), new Vector2(154f, 94f));
-            if (initialSelected)
-            {
-                rt.localEulerAngles = new Vector3(0f, 0f, 1f); // CSS rotate(-1deg)
-            }
-
-            bgOut = go.GetComponent<Image>();
-            bgOut.sprite = kit.CardFill;
-            bgOut.type = kit.CardFill != null ? Image.Type.Sliced : Image.Type.Simple;
-            bgOut.color = initialSelected ? UiPaperKitCommon.SurfacePaper : UnselectedStampBg;
-            bgOut.raycastTarget = true;
-
-            buttonOut = go.GetComponent<Button>();
-            buttonOut.transition = Selectable.Transition.None;
-            buttonOut.targetGraphic = bgOut;
-
-            UiPaperKitCommon.ApplyPaperFocusHighlight(go.transform);
-
-            // 选中态外框切换为对应翠绿/琥珀/朱红，未选态为 14% 淡炭框
-            outlineOut = BootSetupCommon.CreateImageChild(
-                rt,
-                "StampOutline",
-                initialSelected ? accentColor : UnselectedStampOutline,
-                kit.CardOutline);
-            AssignUiLayer(outlineOut.gameObject);
-            outlineOut.type = kit.CardOutline != null ? Image.Type.Sliced : Image.Type.Simple;
-            outlineOut.raycastTarget = false;
-            BootSetupCommon.StretchFull(outlineOut.rectTransform);
-
-            // 3px 底部实色内嵌条（对应 HTML box-shadow: inset 0 -3px 0）
-            barOut = BootSetupCommon.CreateImageChild(rt, "AccentBar", initialSelected ? accentColor : Color.clear, null);
-            AssignUiLayer(barOut.gameObject);
-            barOut.raycastTarget = false;
-            barOut.enabled = initialSelected;
-            barOut.rectTransform.anchorMin = new Vector2(0f, 0f);
-            barOut.rectTransform.anchorMax = new Vector2(1f, 0f);
-            barOut.rectTransform.pivot = new Vector2(0.5f, 0f);
-            barOut.rectTransform.offsetMin = new Vector2(2f, 0f);
-            barOut.rectTransform.offsetMax = new Vector2(-2f, 3f);
-
-            // 1 / 2 / 3 枚炭黑描边菱形徽标
-            if (index == 0)
-            {
-                CreateDiamondBadge(rt, "Diamond_0", diamondSprite, accentColor, new Vector2(0f, 17f), 18f);
-            }
-            else if (index == 1)
-            {
-                CreateDiamondBadge(rt, "Diamond_0", diamondSprite, accentColor, new Vector2(-10f, 17f), 17f);
-                CreateDiamondBadge(rt, "Diamond_1", diamondSprite, accentColor, new Vector2(10f, 17f), 17f);
-            }
-            else
-            {
-                CreateDiamondBadge(rt, "Diamond_0", diamondSprite, accentColor, new Vector2(0f, 24f), 15f);
-                CreateDiamondBadge(rt, "Diamond_1", diamondSprite, accentColor, new Vector2(-10f, 10f), 15f);
-                CreateDiamondBadge(rt, "Diamond_2", diamondSprite, accentColor, new Vector2(10f, 10f), 15f);
-            }
-
-            labelOut = BootSetupCommon.CreateTmpChild(
-                rt,
-                "Label",
-                labelText,
-                boldFont,
-                16f,
-                initialSelected ? UiPaperKitCommon.InkPrimary : UiPaperKitCommon.InkSecondary,
-                TextAlignmentOptions.Center);
-            AssignUiLayer(labelOut.gameObject);
-            labelOut.characterSpacing = 12f;
-            UiPaperKitCommon.CenterRect(labelOut.rectTransform, new Vector2(0f, -20f), new Vector2(130f, 26f));
         }
 
         private static void NormalizeSubtreeFonts(Transform rootTr, TMP_FontAsset font)

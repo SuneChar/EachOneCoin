@@ -83,8 +83,12 @@ namespace EachOneCoin.Editor
             var root = new GameObject("BootPaperBackdrop", typeof(RectTransform));
             BootSetupCommon.StretchFull(root.GetComponent<RectTransform>());
 
-            // 1. 温润冷压特种纸底
-            var paperImg = BootSetupCommon.CreateImageChild(root.transform, "PaperBase", theme.paperBackground, theme.paperGrainSprite);
+            // 1. 温润冷压特种纸底（PaperBase_1920x1080 已烘焙完整径向暖纸渐变，避免二次叠色发暗）
+            var paperImg = BootSetupCommon.CreateImageChild(
+                root.transform,
+                "PaperBase",
+                theme.paperGrainSprite != null ? Color.white : theme.paperBackground,
+                theme.paperGrainSprite);
             paperImg.raycastTarget = false;
             BootSetupCommon.StretchFull(paperImg.rectTransform);
 

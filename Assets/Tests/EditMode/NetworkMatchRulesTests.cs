@@ -78,6 +78,103 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void Protocol_ValidatesDifficultyCodesAndRequiresExactAcknowledgement()
+        {
+            var valid = protocolType.GetMethod("IsValid");
+            var matches = protocolType.GetMethod("Matches");
+            foreach (var pair in new[] { ("paintDifficulty", (byte)4), ("coinDifficulty", (byte)3), ("healthDifficulty", (byte)4), ("npcDifficulty", (byte)3) })
+            {
+                var bad = Message(rulesType, version, 10, 60f);
+                rulesType.GetField(pair.Item1).SetValue(bad, pair.Item2);
+                Assert.That(valid.Invoke(null, new[] { bad }), Is.EqualTo(false), pair.Item1);
+                var rules = Message(rulesType, version, 10, 60f);
+                var acknowledgement = Message(acknowledgementType, version, 10, 60f);
+                acknowledgementType.GetField(pair.Item1).SetValue(acknowledgement, (byte)1);
+                Assert.That(matches.Invoke(null, new[] { rules, acknowledgement }), Is.EqualTo(false), pair.Item1);
+            }
+        }
+
+        [Test]
+        public void PaintProgressEntry_RejectsOutOfBoundsAndInvalidPercentage()
+        {
+            var controller = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+            var entryType = Type.GetType("EachOneCoin.Networking.PaintProgressEntry, Assembly-CSharp", true);
+            var validate = controller.GetMethod("ValidPaintProgressEntry");
+            object entry = Activator.CreateInstance(entryType);
+            entryType.GetField("active").SetValue(entry, true);
+            entryType.GetField("x").SetValue(entry, (ushort)14);
+            entryType.GetField("y").SetValue(entry, (ushort)9);
+            entryType.GetField("percent").SetValue(entry, (byte)100);
+            Assert.That(validate.Invoke(null, new[] { entry, (object)15, 10 }), Is.EqualTo(true));
+            entryType.GetField("x").SetValue(entry, (ushort)15);
+            Assert.That(validate.Invoke(null, new[] { entry, (object)15, 10 }), Is.EqualTo(false));
+            entryType.GetField("x").SetValue(entry, (ushort)1);
+            entryType.GetField("percent").SetValue(entry, (byte)101);
+            Assert.That(validate.Invoke(null, new[] { entry, (object)15, 10 }), Is.EqualTo(false));
+        }
+
+        [Test]
+        public void PaintProgressReplica_RejectsInvalidOrStaleSnapshotsAtomically()
+        {
+            var session = TestMatchArchitecture.Interface.GetModel<MatchSessionModel>();
+            var model = session.CreateMatch(3, 3, new[] { new GridPosition(0, 0), new GridPosition(2, 0), new GridPosition(0, 2), new GridPosition(2, 2) }, 3, 100f);
+            var coordinatorType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
+            var characterType = Type.GetType("EachOneCoin.Gameplay.ArenaCharacter, Assembly-CSharp", true);
+            var viewType = Type.GetType("EachOneCoin.Gameplay.PaintProgressView, Assembly-CSharp", true);
+            var controllerType = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
+            var messageType = Type.GetType("EachOneCoin.Networking.PaintProgressMessage, Assembly-CSharp", true);
+            var entryType = Type.GetType("EachOneCoin.Networking.PaintProgressEntry, Assembly-CSharp", true);
+            const BindingFlags hidden = BindingFlags.Instance | BindingFlags.NonPublic;
+            var root = new GameObject("PaintReplicaTest");
+            root.SetActive(false);
+            try
+            {
+                var match = root.AddComponent(coordinatorType);
+                var controller = root.AddComponent(controllerType);
+                coordinatorType.GetProperty("Model").SetValue(match, model);
+                var characters = Array.CreateInstance(characterType, 4);
+                var views = new Component[4];
+                for (int i = 0; i < 4; i++)
+                {
+                    var child = new GameObject("Player " + i);
+                    child.transform.SetParent(root.transform, false);
+                    var character = child.AddComponent(characterType);
+                    views[i] = child.AddComponent(viewType);
+                    characterType.GetField("paintView", hidden).SetValue(character, views[i]);
+                    characters.SetValue(character, i);
+                }
+                coordinatorType.GetProperty("Characters").SetValue(match, characters);
+                controllerType.GetField("match", hidden).SetValue(controller, match);
+                controllerType.GetField("started", hidden).SetValue(controller, true);
+                controllerType.GetField("hasAuthoritativeRules", hidden).SetValue(controller, true);
+                object Message(uint sequence, ushort x, byte percent)
+                {
+                    object entry = Activator.CreateInstance(entryType);
+                    entryType.GetField("active").SetValue(entry, true);
+                    entryType.GetField("x").SetValue(entry, x);
+                    entryType.GetField("y").SetValue(entry, (ushort)1);
+                    entryType.GetField("percent").SetValue(entry, percent);
+                    object message = Activator.CreateInstance(messageType);
+                    messageType.GetField("sequence").SetValue(message, sequence);
+                    messageType.GetField("p0").SetValue(message, entry);
+                    return message;
+                }
+                var receive = controllerType.GetMethod("ReceivePaintProgress");
+                receive.Invoke(controller, new[] { Message(1, 1, 50) });
+                Assert.That(viewType.GetField("replicaActive", hidden).GetValue(views[0]), Is.EqualTo(true));
+                Assert.That(viewType.GetField("replicaFraction", hidden).GetValue(views[0]), Is.EqualTo(0.5f));
+                receive.Invoke(controller, new[] { Message(2, 3, 90) });
+                Assert.That(controllerType.GetField("lastPaintSequence", hidden).GetValue(controller), Is.EqualTo(1u));
+                receive.Invoke(controller, new[] { Message(1, 1, 90) });
+                Assert.That(viewType.GetField("replicaFraction", hidden).GetValue(views[0]), Is.EqualTo(0.5f));
+                receive.Invoke(controller, new[] { Message(2, 1, 75) });
+                Assert.That(viewType.GetField("replicaFraction", hidden).GetValue(views[0]), Is.EqualTo(0.75f));
+                Assert.That(controllerType.GetField("lastPaintSequence", hidden).GetValue(controller), Is.EqualTo(2u));
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        [Test]
         public void AttackPrediction_ConfirmationRejectionDuplicatesAndReconnectAreIsolated()
         {
             var controller = Type.GetType("EachOneCoin.Networking.NetworkMatchController, Assembly-CSharp", true);
@@ -308,11 +405,20 @@ namespace EachOneCoin.Tests
                 rulesType.GetField("mapFingerprint").SetValue(wrongMapRules, new string('b', 64));
                 Assert.That(receiveRules.Invoke(controller, new[] { wrongMapRules }), Is.EqualTo(false));
                 var rules = Message(rulesType, version, 6, 120f);
+                rulesType.GetField("paintDifficulty").SetValue(rules, (byte)1);
+                rulesType.GetField("coinDifficulty").SetValue(rules, (byte)1);
+                rulesType.GetField("healthDifficulty").SetValue(rules, (byte)1);
+                rulesType.GetField("npcDifficulty").SetValue(rules, (byte)2);
                 Assert.That(receiveRules.Invoke(controller, new[] { rules }), Is.EqualTo(true));
                 Assert.That(receiveRules.Invoke(controller, new[] { rules }), Is.EqualTo(true));
                 Assert.That(receiveRules.Invoke(controller, new[] { Message(rulesType, version, 7, 120f) }), Is.EqualTo(false));
                 Assert.That(model.CoinsToWin, Is.EqualTo(6));
                 Assert.That(model.RemainingTime, Is.EqualTo(120f));
+                Assert.That(model.PaintRule, Is.EqualTo(PaintDifficulty.Relaxed));
+                Assert.That(model.Participants[0].MaxHealth, Is.EqualTo(9));
+                Assert.That(model.AttackDamageOverride, Is.EqualTo(3));
+                Assert.That(coordinatorType.GetProperty("InitialHealth").GetValue(coordinator), Is.EqualTo(9));
+                Assert.That(coinsType.GetField("coinsPerEvent", privateInstance).GetValue(coins), Is.EqualTo(4));
                 Assert.That((double)coinsType.GetField("duration", privateInstance).GetValue(coins), Is.EqualTo(120d));
 
                 controllerType.GetMethod("ReceiveMatchState").Invoke(controller, new[] { state });

@@ -22,6 +22,7 @@ namespace EachOneCoin.Gameplay.Boot
         void SetSinglePlayerOpen(bool open);
         void RequestCloseSinglePlayer(Action closeAction);
         void LaunchSinglePlayerMatch(ArenaMapDefinition selected, NpcController.Difficulty difficulty);
+        void LaunchSinglePlayerWithSettings(ArenaMapDefinition selected, EachOneCoin.MatchDifficultySettings settings);
     }
 
     public interface IBootLanRoomHost

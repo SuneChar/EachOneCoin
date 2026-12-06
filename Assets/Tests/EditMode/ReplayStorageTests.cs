@@ -72,6 +72,58 @@ namespace EachOneCoin.Tests
             Assert.That(Validate(ValidData(), Application.version), Is.True);
         }
 
+        [TestCase(3)]
+        [TestCase(4)]
+        public void Validate_ExpandedWarningAndInitialHealth_AcceptsAndRoundTrips(int count)
+        {
+            object data = ValidData();
+            dataType.GetField("initialMaxHealth").SetValue(data, 9);
+            object frame = ((Array)dataType.GetField("frames").GetValue(data)).GetValue(0);
+            frameType.GetField("warningMine").SetValue(frame, 0);
+            frameType.GetField("warningX").SetValue(frame, new ushort[count]);
+            frameType.GetField("warningY").SetValue(frame, new ushort[count]);
+            Assert.That(Validate(data, Application.version), Is.True);
+            object copy = JsonUtility.FromJson(JsonUtility.ToJson(data), dataType);
+            Assert.That(Validate(copy, Application.version), Is.True);
+            Assert.That(dataType.GetField("initialMaxHealth").GetValue(copy), Is.EqualTo(9));
+        }
+
+        [Test]
+        public void Validate_InitialHealthRejectsInvalidBoundsButAcceptsOldOmission()
+        {
+            object data = ValidData();
+            Assert.That(Validate(data, Application.version), Is.True);
+            dataType.GetField("initialMaxHealth").SetValue(data, -1);
+            Assert.That(Validate(data, Application.version), Is.False);
+            dataType.GetField("initialMaxHealth").SetValue(data, 1001);
+            Assert.That(Validate(data, Application.version), Is.False);
+        }
+
+        [Test]
+        public void Validate_PaintProgressSupportsOldRecordingsAndRejectsInvalidSnapshots()
+        {
+            var data = ValidData();
+            var frame = ((Array)dataType.GetField("frames").GetValue(data)).GetValue(0);
+            var paintType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayPaintProgress, Assembly-CSharp", true);
+            Assert.That(Validate(data, Application.version), Is.True, "旧录像没有进度数组时仍可播放。");
+            var entries = Array.CreateInstance(paintType, 4);
+            var item = Activator.CreateInstance(paintType);
+            paintType.GetField("active").SetValue(item, true);
+            paintType.GetField("x").SetValue(item, 20);
+            paintType.GetField("y").SetValue(item, 20);
+            paintType.GetField("percent").SetValue(item, (byte)50);
+            entries.SetValue(item, 0);
+            frameType.GetField("paintProgress").SetValue(frame, entries);
+            Assert.That(Validate(data, Application.version), Is.True);
+            var copy = JsonUtility.FromJson(JsonUtility.ToJson(data), dataType);
+            Assert.That(Validate(copy, Application.version), Is.True);
+            paintType.GetField("x").SetValue(item, 21);
+            entries.SetValue(item, 0);
+            Assert.That(Validate(data, Application.version), Is.False);
+            frameType.GetField("paintProgress").SetValue(frame, Array.CreateInstance(paintType, 3));
+            Assert.That(Validate(data, Application.version), Is.False);
+        }
+
         [Test]
         public void Validate_IncompleteOrIncompatibleRecording_Rejects()
         {

@@ -118,6 +118,9 @@ namespace EachOneCoin.Editor
             Transform volLblTr = BootSetupCommon.FindDeepChild(root.transform, "VolumeLabel");
             Transform volValTr = BootSetupCommon.FindDeepChild(root.transform, "VolumeValue");
             Transform volSliderTr = BootSetupCommon.FindDeepChild(root.transform, "VolumeSlider");
+            Transform musicVolLblTr = BootSetupCommon.FindDeepChild(root.transform, "MusicVolumeLabel");
+            Transform musicVolValTr = BootSetupCommon.FindDeepChild(root.transform, "MusicVolumeValue");
+            Transform musicVolSliderTr = BootSetupCommon.FindDeepChild(root.transform, "MusicVolumeSlider");
             Transform resDropTr = BootSetupCommon.FindDeepChild(root.transform, "ResolutionDropdown");
             Transform fpsDropTr = BootSetupCommon.FindDeepChild(root.transform, "FrameRateDropdown");
             Transform fullToggleTr = BootSetupCommon.FindDeepChild(root.transform, "FullScreenToggle");
@@ -134,7 +137,9 @@ namespace EachOneCoin.Editor
 
             Transform[] rescued =
             {
-                titleTr, volLblTr, volValTr, volSliderTr, resDropTr, fpsDropTr,
+                titleTr, volLblTr, volValTr, volSliderTr,
+                musicVolLblTr, musicVolValTr, musicVolSliderTr,
+                resDropTr, fpsDropTr,
                 fullToggleTr, aimDropTr, promptsToggleTr, joystickToggleTr,
                 kbBtnTr, touchBtnTr, tutBtnTr, clearBtnTr, histStatusTr, backBtnTr,
                 histConfirmTr
@@ -189,7 +194,7 @@ namespace EachOneCoin.Editor
             // 4. 单列正文区 (.lp-body: padding 18 28, gap 13)
             RectTransform bodyRt = CreateLayoutGroupRow(cardRoot, "Body", new RectOffset(28, 28, 18, 18), 13f, true);
 
-            // 4.1 主音量行
+            // 4.1 音效音量行
             RectTransform volRow = CreateSettingsRow(bodyRt, "VolumeRow", 36f, 16f);
             if (volLblTr != null)
             {
@@ -197,7 +202,7 @@ namespace EachOneCoin.Editor
                 var lblTmp = volLblTr.GetComponent<TMP_Text>();
                 if (lblTmp != null)
                 {
-                    lblTmp.text = "主音量";
+                    lblTmp.text = "音效音量";
                     UiPaperKitCommon.StyleTmpText(lblTmp, boldFont, 14.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft, false);
                 }
                 ConfigureLayoutElement(volLblTr.gameObject, 108f, 36f, 0f, 0f);
@@ -215,6 +220,74 @@ namespace EachOneCoin.Editor
                 UiPaperKitCommon.StyleTmpText(valTmp, boldFont, 13.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineRight, false);
                 ConfigureLayoutElement(volValTr.gameObject, 46f, 36f, 0f, 0f);
             }
+
+            // 4.1b 背景音乐音量行（挂载并绑定 MusicVolumeSettingsView，Boot 与 Arena 共享）
+            RectTransform musicVolRow = CreateSettingsRow(bodyRt, "MusicVolumeRow", 36f, 16f);
+            if (musicVolLblTr == null)
+            {
+                musicVolLblTr = BootSetupCommon.CreateTmpChild(
+                    musicVolRow,
+                    "MusicVolumeLabel",
+                    "背景音乐音量",
+                    boldFont,
+                    14.5f,
+                    UiPaperKitCommon.InkPrimary,
+                    TextAlignmentOptions.MidlineLeft).transform;
+            }
+            else
+            {
+                musicVolLblTr.SetParent(musicVolRow, false);
+                var mLblTmp = musicVolLblTr.GetComponent<TMP_Text>();
+                if (mLblTmp != null)
+                {
+                    mLblTmp.text = "背景音乐音量";
+                    UiPaperKitCommon.StyleTmpText(mLblTmp, boldFont, 14.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineLeft, false);
+                }
+            }
+            ConfigureLayoutElement(musicVolLblTr.gameObject, 108f, 36f, 0f, 0f);
+
+            Slider musicSlider;
+            if (musicVolSliderTr == null)
+            {
+                musicSlider = CreateBasicSlider(musicVolRow, "MusicVolumeSlider");
+                musicVolSliderTr = musicSlider.transform;
+            }
+            else
+            {
+                musicVolSliderTr.SetParent(musicVolRow, false);
+                musicSlider = musicVolSliderTr.GetComponent<Slider>();
+            }
+            ConfigureLayoutElement(musicVolSliderTr.gameObject, -1f, 28f, 1f, 0f);
+            UiPaperKitCommon.StylePaperSlider(musicVolSliderTr, kit, UiPaperKitCommon.Vermilion);
+
+            TMP_Text musicValTmp;
+            if (musicVolValTr == null)
+            {
+                musicValTmp = BootSetupCommon.CreateTmpChild(
+                    musicVolRow,
+                    "MusicVolumeValue",
+                    "70%",
+                    boldFont,
+                    13.5f,
+                    UiPaperKitCommon.InkPrimary,
+                    TextAlignmentOptions.MidlineRight);
+                musicVolValTr = musicValTmp.transform;
+            }
+            else
+            {
+                musicVolValTr.SetParent(musicVolRow, false);
+                musicValTmp = musicVolValTr.GetComponent<TMP_Text>();
+                UiPaperKitCommon.StyleTmpText(musicValTmp, boldFont, 13.5f, UiPaperKitCommon.InkPrimary, TextAlignmentOptions.MidlineRight, false);
+            }
+            ConfigureLayoutElement(musicVolValTr.gameObject, 46f, 36f, 0f, 0f);
+
+            var musicSettingsView = root.GetComponent<MusicVolumeSettingsView>();
+            if (musicSettingsView == null) musicSettingsView = root.AddComponent<MusicVolumeSettingsView>();
+            var musicSo = new SerializedObject(musicSettingsView);
+            BootSetupCommon.AssignObject(musicSo, "slider", musicSlider);
+            BootSetupCommon.AssignObject(musicSo, "valueText", musicValTmp);
+            musicSo.ApplyModifiedPropertiesWithoutUndo();
+            EditorUtility.SetDirty(musicSettingsView);
 
             // 4.2 分辨率行
             GameObject resRowGo = null;
@@ -390,6 +463,39 @@ namespace EachOneCoin.Editor
             UiPaperKitCommon.SetLayerRecursive(root, root.layer);
             root.SetActive(false);
             EditorUtility.SetDirty(root);
+        }
+
+        private static Slider CreateBasicSlider(Transform parent, string name)
+        {
+            var sliderGo = new GameObject(name, typeof(RectTransform), typeof(Slider), typeof(UIFocusHighlight));
+            sliderGo.transform.SetParent(parent, false);
+            var slider = sliderGo.GetComponent<Slider>();
+            slider.minValue = 0f;
+            slider.maxValue = 1f;
+            slider.wholeNumbers = false;
+            slider.direction = Slider.Direction.LeftToRight;
+
+            Image bg = BootSetupCommon.CreateImageChild(sliderGo.transform, "Background", Color.white, null);
+            bg.raycastTarget = false;
+
+            var fillAreaGo = new GameObject("Fill Area", typeof(RectTransform));
+            fillAreaGo.transform.SetParent(sliderGo.transform, false);
+            Image fill = BootSetupCommon.CreateImageChild(fillAreaGo.transform, "Fill", Color.white, null);
+            fill.raycastTarget = false;
+            fill.rectTransform.anchorMin = Vector2.zero;
+            fill.rectTransform.anchorMax = Vector2.one;
+            fill.rectTransform.sizeDelta = Vector2.zero;
+
+            var handleAreaGo = new GameObject("Handle Slide Area", typeof(RectTransform));
+            handleAreaGo.transform.SetParent(sliderGo.transform, false);
+            Image handle = BootSetupCommon.CreateImageChild(handleAreaGo.transform, "Handle", Color.white, null);
+            handle.raycastTarget = true;
+
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform;
+            slider.targetGraphic = handle;
+            slider.SetValueWithoutNotify(0.7f);
+            return slider;
         }
 
         private static void BuildAimAssistSegmentedControl(

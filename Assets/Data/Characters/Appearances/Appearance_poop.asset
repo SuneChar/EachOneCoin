@@ -16,7 +16,7 @@ MonoBehaviour:
   accessorySlotName: Slot 8
   displayName: "\u4FBF\u4FBF"
   previewIcon: {fileID: 21300000, guid: f46aad773504b4947aac8e71d5c357f8, type: 3}
-  codexLore: 
+  codexLore: "\u4FBF\u4FBF\u9020\u578B\uFF0C\u61A8\u6001\u53EF\u63AC\uFF0C\u641E\u602A\u5356\u840C\u7684\u5FEB\u4E50\u6E90\u6CC9\u3002"
   portraitBaseOverride: {fileID: 0}
   portraitFrameOverride: {fileID: 0}
   portraitOverlayLayers:

@@ -49,7 +49,10 @@ namespace EachOneCoin.Tests
 
         private static IEnumerator WaitForRecording(Component match, Type recorderType)
         {
-            float deadline = Time.realtimeSinceStartup + 6f;
+            var matchType = Type.GetType("EachOneCoin.Gameplay.MatchCoordinator, Assembly-CSharp", true);
+            float countdown = (float)matchType.GetField("StartCountdownSeconds", BindingFlags.Public | BindingFlags.Static).GetRawConstantValue();
+            // Allow scene setup and frame scheduling in addition to the actual countdown.
+            float deadline = Time.realtimeSinceStartup + countdown + 4f;
             while (match.GetComponent(recorderType) == null && Time.realtimeSinceStartup < deadline) yield return null;
             Assert.That(match.GetComponent(recorderType), Is.Not.Null, "开局倒计时结束后录像未开始。");
         }
@@ -252,6 +255,24 @@ namespace EachOneCoin.Tests
             object[] args = { generatedPath, null, null };
             Assert.That((bool)storageType.GetMethod("TryLoad").Invoke(null, args), Is.True, args[2] as string);
             object data = args[1];
+            var frameArray = (Array)data.GetType().GetField("frames").GetValue(data);
+            var frame = frameArray.GetValue(0);
+            Assert.That(frame.GetType().GetField("matchStatus").GetValue(frame), Is.EqualTo((int)MatchStatus.Playing), "录制首帧应处于进行中。");
+            var paintType = Type.GetType("EachOneCoin.Gameplay.Replay.ReplayPaintProgress, Assembly-CSharp", true);
+            var paints = Array.CreateInstance(paintType, 4);
+            object paint = Activator.CreateInstance(paintType);
+            paintType.GetField("active").SetValue(paint, true);
+            paintType.GetField("x").SetValue(paint, 10);
+            paintType.GetField("y").SetValue(paint, 10);
+            paintType.GetField("percent").SetValue(paint, (byte)50);
+            paints.SetValue(paint, 0);
+            frame.GetType().GetField("paintProgress").SetValue(frame, paints);
+            for (int i = 1; i < frameArray.Length; i++)
+            {
+                object laterFrame = frameArray.GetValue(i);
+                var timeField = laterFrame.GetType().GetField("time");
+                timeField.SetValue(laterFrame, Mathf.Max(0.1f, (float)timeField.GetValue(laterFrame)));
+            }
             var recordedMap = matchType.GetProperty("MapDefinition").GetValue(match);
             yield return SceneManager.UnloadSceneAsync(arena);
             selectionType.GetProperty("PendingMap").SetValue(null, recordedMap);
@@ -265,6 +286,16 @@ namespace EachOneCoin.Tests
             Assert.That(player, Is.Not.Null);
             Assert.That((bool)playerType.GetField("failed", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player), Is.False);
             Assert.That((bool)playerType.GetField("paused", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(player), Is.True);
+            yield return null;
+            var replayCharacters = (Array)matchType.GetProperty("Characters").GetValue(match);
+            var firstCharacter = (Component)replayCharacters.GetValue(0);
+            var progressFill = firstCharacter.transform.Find("Paint Progress/Fill").GetComponent<LineRenderer>();
+            var paintView = firstCharacter.transform.Find("Paint Progress").GetComponent(Type.GetType("EachOneCoin.Gameplay.PaintProgressView, Assembly-CSharp", true));
+            var replayModel = (MatchModel)matchType.GetProperty("Model").GetValue(match);
+            Assert.That(replayModel.Status, Is.EqualTo(MatchStatus.Playing), "首帧应处于进行中。");
+            Assert.That(paintView.GetType().GetField("replicaActive", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(paintView), Is.EqualTo(true), "首帧进度应传入表现层。");
+            Assert.That(progressFill.enabled, Is.True, "播放首帧应还原涂色进度框。");
+            Assert.That(progressFill.positionCount, Is.EqualTo(4), "50% 的进度应走过两条边。");
             yield return new WaitForSecondsRealtime(0.2f);
             Assert.That((float)playerType.GetProperty("Elapsed").GetValue(player), Is.Zero);
             playerType.GetMethod("TogglePause").Invoke(player, null);

@@ -115,7 +115,7 @@ namespace EachOneCoin.Tests
             PropertyInfo npcDiffProp = roomType.GetProperty("NpcDifficulty", BindingFlags.Public | BindingFlags.Instance);
             MethodInfo setNpcDiff = roomType.GetMethod("SetNpcDifficulty", BindingFlags.Public | BindingFlags.Instance);
 
-            Assert.That(npcDiffProp.GetValue(room), Is.EqualTo((byte)0));
+            Assert.That(npcDiffProp.GetValue(room), Is.EqualTo((byte)1));
 
             setNpcDiff.Invoke(room, new object[] { (byte)1 });
             Assert.That(npcDiffProp.GetValue(room), Is.EqualTo((byte)1));
@@ -128,6 +128,31 @@ namespace EachOneCoin.Tests
 
             setNpcDiff.Invoke(room, new object[] { (byte)0 });
             Assert.That(npcDiffProp.GetValue(room), Is.EqualTo((byte)0));
+        }
+
+        [Test]
+        public void RoomState_DifficultySettings_DefaultEasyAndRejectInvalidAtomically()
+        {
+            Type roomType = Type.GetType("EachOneCoin.Networking.RoomState, Assembly-CSharp", true);
+            object room = Activator.CreateInstance(roomType);
+            var property = roomType.GetProperty("DifficultySettings");
+            var setter = roomType.GetMethod("SetDifficultySettings");
+            var initial = (MatchDifficultySettings)property.GetValue(room);
+            Assert.That(initial.IsValid, Is.True);
+            Assert.That(initial.paint, Is.EqualTo(PaintDifficulty.Easy));
+            Assert.That(initial.coins, Is.EqualTo(CoinDifficulty.Easy));
+            Assert.That(initial.health, Is.EqualTo(HealthDifficulty.Easy));
+            Assert.That(initial.npcDifficulty, Is.EqualTo(1));
+            var changed = initial;
+            changed.paint = PaintDifficulty.Connected;
+            changed.npcDifficulty = 2;
+            Assert.That(setter.Invoke(room, new object[] { changed }), Is.EqualTo(true));
+            changed.health = (HealthDifficulty)99;
+            Assert.That(setter.Invoke(room, new object[] { changed }), Is.EqualTo(false));
+            var actual = (MatchDifficultySettings)property.GetValue(room);
+            Assert.That(actual.paint, Is.EqualTo(PaintDifficulty.Connected));
+            Assert.That(actual.health, Is.EqualTo(HealthDifficulty.Easy));
+            Assert.That(actual.npcDifficulty, Is.EqualTo(2));
         }
 
         [Test]
@@ -273,6 +298,29 @@ namespace EachOneCoin.Tests
         }
 
         [Test]
+        public void DifficultyDropdown_PaintLevelsRoundTripIncludingPreservedConnectedCode()
+        {
+            Type type = Type.GetType("MatchDifficultyDropdownView, Assembly-CSharp", true);
+            var prefab = AssetDatabase.LoadAssetAtPath<GameObject>("Assets/Prefabs/UI/Boot/SinglePlayerPanel.prefab");
+            var root = (GameObject)PrefabUtility.InstantiatePrefab(prefab);
+            try
+            {
+                var view = root.GetComponent(type);
+                var set = type.GetMethod("SetSettings");
+                var get = type.GetMethod("GetSettings");
+                foreach (PaintDifficulty level in new[] { PaintDifficulty.Relaxed, PaintDifficulty.Easy, PaintDifficulty.Normal, PaintDifficulty.Connected })
+                {
+                    var settings = MatchDifficultySettings.Default;
+                    settings.paint = level;
+                    set.Invoke(view, new object[] { settings });
+                    Assert.That(((MatchDifficultySettings)get.Invoke(view, null)).paint, Is.EqualTo(level));
+                }
+                Assert.That((byte)PaintDifficulty.Connected, Is.EqualTo(2), "保留已序列化的强制连通编码。");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(root); }
+        }
+
+        [Test]
         public void BootPrefabs_MatchNewMenuContracts()
         {
             Type focusHighlightType = Type.GetType("UIFocusHighlight, Assembly-CSharp", true);
@@ -284,13 +332,26 @@ namespace EachOneCoin.Tests
             Assert.That(singlePlayerPrefab.activeSelf, Is.False, "SinglePlayerPanel 根对象默认应未激活");
             Assert.That(singlePlayerPrefab.GetComponentsInChildren<Text>(true).Length, Is.EqualTo(0), "SinglePlayerPanel 不应包含旧版 UnityEngine.UI.Text");
 
+            Type dropdownViewType = Type.GetType("MatchDifficultyDropdownView, Assembly-CSharp", true);
+            Component dropdownView = singlePlayerPrefab.GetComponent(dropdownViewType);
+            Assert.That(dropdownView, Is.Not.Null, "SinglePlayerPanel 应挂载 MatchDifficultyDropdownView");
+            var dropdownSo = new SerializedObject(dropdownView);
+            foreach (string field in new[] { "paintDropdown", "coinDropdown", "healthDropdown", "aiDropdown" })
+                Assert.That(dropdownSo.FindProperty(field).objectReferenceValue, Is.Not.Null, field);
+            var settings = (MatchDifficultySettings)dropdownViewType.GetMethod("GetSettings").Invoke(dropdownView, null);
+            Assert.That(settings.paint, Is.EqualTo(PaintDifficulty.Easy));
+            Assert.That(settings.coins, Is.EqualTo(CoinDifficulty.Easy));
+            Assert.That(settings.health, Is.EqualTo(HealthDifficulty.Easy));
+            Assert.That(settings.npcDifficulty, Is.EqualTo(1));
+
             Type paperRefsType = Type.GetType("EachOneCoin.Gameplay.UI.SinglePlayerPaperViewRefs, Assembly-CSharp");
             Component paperRefs = paperRefsType != null ? singlePlayerPrefab.GetComponent(paperRefsType) : null;
             if (paperRefs == null)
             {
                 Transform card = singlePlayerPrefab.transform.Find("Card");
                 Assert.That(card, Is.Not.Null, "SinglePlayerPanel 缺少 Card 节点");
-                Assert.That(card.GetComponent<RectTransform>().sizeDelta, Is.EqualTo(new Vector2(680f, 480f)));
+                Assert.That(card.GetComponent<RectTransform>().sizeDelta, Is.EqualTo(new Vector2(760f, 620f)));
+                Assert.That(card.Find("DifficultyRow").gameObject.activeSelf, Is.False);
 
                 string[] requiredTmpNodes =
                 {
@@ -370,6 +431,35 @@ namespace EachOneCoin.Tests
                     Assert.That(node.GetComponent<Button>(), Is.Not.Null, "节点应挂载 Button: " + nodeName);
                     Assert.That(node.GetComponent(focusHighlightType), Is.Not.Null, "按钮应挂载 UIFocusHighlight: " + nodeName);
                 }
+
+                Transform legacyDiffBridge = FindDescendantByName(singlePlayerPrefab.transform, "LegacyDifficultyBridge");
+                if (legacyDiffBridge != null)
+                    Assert.That(legacyDiffBridge.gameObject.activeSelf, Is.False, "纸艺单人面板的旧难度兼容容器应保持隐藏");
+
+                Type axisViewType = Type.GetType("EachOneCoin.Gameplay.UI.PaperDifficultyAxisView, Assembly-CSharp", true);
+                PropertyInfo optCountProp = axisViewType.GetProperty("OptionButtonCount", BindingFlags.Public | BindingFlags.Instance);
+                Component aiView = dropdownSo.FindProperty("aiView")?.objectReferenceValue as Component;
+                Component paintView = dropdownSo.FindProperty("paintView")?.objectReferenceValue as Component;
+                Component coinView = dropdownSo.FindProperty("coinView")?.objectReferenceValue as Component;
+                Component healthView = dropdownSo.FindProperty("healthView")?.objectReferenceValue as Component;
+                Assert.That(aiView, Is.Not.Null, "SinglePlayerPanel.MatchDifficultyDropdownView 缺少 aiView");
+                Assert.That(paintView, Is.Not.Null, "SinglePlayerPanel.MatchDifficultyDropdownView 缺少 paintView");
+                Assert.That(coinView, Is.Not.Null, "SinglePlayerPanel.MatchDifficultyDropdownView 缺少 coinView");
+                Assert.That(healthView, Is.Not.Null, "SinglePlayerPanel.MatchDifficultyDropdownView 缺少 healthView");
+                Assert.That((int)optCountProp.GetValue(aiView), Is.EqualTo(3), "第 1 行 AI 难度应为 3 档印章");
+                Assert.That((int)optCountProp.GetValue(paintView), Is.EqualTo(4), "第 2 行涂色与连通应为 4 档印章");
+                Assert.That((int)optCountProp.GetValue(coinView), Is.EqualTo(3), "第 3 行金币生成应为 3 档印章");
+                Assert.That((int)optCountProp.GetValue(healthView), Is.EqualTo(4), "第 4 行生命设置应为 4 档印章");
+
+                Transform mapNameTr = FindDescendantByName(stageBox, "MapName");
+                Transform startMatchTr = FindDescendantByName(stageBox, "StartMatchButton");
+                Assert.That(mapNameTr, Is.Not.Null);
+                Assert.That(startMatchTr, Is.Not.Null);
+                Vector3 mapLocalInStage = stageBox.InverseTransformPoint(mapNameTr.position);
+                Vector3 startLocalInStage = stageBox.InverseTransformPoint(startMatchTr.position);
+                Assert.That(Mathf.Abs(startLocalInStage.y - mapLocalInStage.y), Is.LessThanOrEqualTo(1f),
+                    "SinglePlayerPanel 的 StartMatchButton 应与左侧 MapName 保持同一中心高度");
+                Assert.That(startMatchTr.GetComponent<RectTransform>().sizeDelta, Is.EqualTo(new Vector2(340f, 60f)));
             }
 
             // 2. StartPanel.prefab
@@ -407,6 +497,17 @@ namespace EachOneCoin.Tests
             Transform npcDiffLabel = npcDiffBtn.Find("Label");
             Assert.That(npcDiffLabel, Is.Not.Null);
             Assert.That(npcDiffLabel.GetComponent(tmpTextType), Is.Not.Null);
+            Assert.That(npcDiffBtn.gameObject.activeSelf, Is.False, "LanRoomPanel.NpcDifficultyButton 应默认隐藏（由四维难度下拉框接管）");
+            Component lanDropdownView = lanPrefab.GetComponent(dropdownViewType);
+            Assert.That(lanDropdownView, Is.Not.Null, "LanRoomPanel 应挂载 MatchDifficultyDropdownView");
+            var lanDropdownSo = new SerializedObject(lanDropdownView);
+            foreach (string field in new[] { "paintDropdown", "coinDropdown", "healthDropdown", "aiDropdown" })
+                Assert.That(lanDropdownSo.FindProperty(field).objectReferenceValue, Is.Not.Null, field);
+            var lanSettings = (MatchDifficultySettings)dropdownViewType.GetMethod("GetSettings").Invoke(lanDropdownView, null);
+            Assert.That(lanSettings.paint, Is.EqualTo(PaintDifficulty.Easy));
+            Assert.That(lanSettings.coins, Is.EqualTo(CoinDifficulty.Easy));
+            Assert.That(lanSettings.health, Is.EqualTo(HealthDifficulty.Easy));
+            Assert.That(lanSettings.npcDifficulty, Is.EqualTo(1));
 
             Type lanPaperRefsType = Type.GetType("EachOneCoin.Gameplay.UI.LanRoomPaperViewRefs, Assembly-CSharp");
             Component lanPaperRefs = lanPaperRefsType != null ? lanPrefab.GetComponent(lanPaperRefsType) : null;
@@ -436,7 +537,173 @@ namespace EachOneCoin.Tests
                 RectTransform targetSlot = followerSo.FindProperty("targetSlot")?.objectReferenceValue as RectTransform;
                 Assert.That(targetSlot, Is.Not.Null, "NpcDifficultyButton.BootAnchorFollower.targetSlot 不能为空");
                 Assert.That(targetSlot.IsChildOf(lanPrefab.transform), Is.True, "NpcDifficultyButton.BootAnchorFollower.targetSlot 必须位于 LanRoomPanel 内");
+
+                Transform paramsStrip = FindDescendantByName(lanStageBox, "LanParamsStrip");
+                Assert.That(paramsStrip, Is.Not.Null, "LanRoomPanel 缺少 LanParamsStrip");
+                Component lanAiView = lanDropdownSo.FindProperty("aiView")?.objectReferenceValue as Component;
+                Component lanPaintView = lanDropdownSo.FindProperty("paintView")?.objectReferenceValue as Component;
+                Component lanCoinView = lanDropdownSo.FindProperty("coinView")?.objectReferenceValue as Component;
+                Component lanHealthView = lanDropdownSo.FindProperty("healthView")?.objectReferenceValue as Component;
+                Assert.That(lanAiView, Is.Not.Null, "LanRoomPanel.MatchDifficultyDropdownView 缺少 aiView");
+                Assert.That(lanPaintView, Is.Not.Null, "LanRoomPanel.MatchDifficultyDropdownView 缺少 paintView");
+                Assert.That(lanCoinView, Is.Not.Null, "LanRoomPanel.MatchDifficultyDropdownView 缺少 coinView");
+                Assert.That(lanHealthView, Is.Not.Null, "LanRoomPanel.MatchDifficultyDropdownView 缺少 healthView");
+                Assert.That(paramsStrip.InverseTransformPoint(lanAiView.transform.position).y, Is.GreaterThan(0f),
+                    "LanRoomPanel 的 AI 难度点击控件应上移至 LanParamsStrip 上排");
+                Assert.That(paramsStrip.InverseTransformPoint(lanPaintView.transform.position).y, Is.LessThan(0f));
+                Assert.That(paramsStrip.InverseTransformPoint(lanCoinView.transform.position).y, Is.LessThan(0f));
+                Assert.That(paramsStrip.InverseTransformPoint(lanHealthView.transform.position).y, Is.LessThan(0f));
             }
+        }
+
+        [Test]
+        public void PaperDifficultyAxisView_ColorsAndDiamondFormations_MatchThreeAndFourTierRules()
+        {
+            Type axisType = Type.GetType("EachOneCoin.Gameplay.UI.PaperDifficultyAxisView, Assembly-CSharp", true);
+            MethodInfo resolveColor = axisType.GetMethod("ResolveTierColor", BindingFlags.Public | BindingFlags.Static);
+            MethodInfo getFormation = axisType.GetMethod("GetDiamondFormation", BindingFlags.Public | BindingFlags.Static);
+            Assert.That(resolveColor, Is.Not.Null);
+            Assert.That(getFormation, Is.Not.Null);
+
+            Color emerald = (Color)axisType.GetField("EmeraldColor", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+            Color amber3 = (Color)axisType.GetField("Amber3Color", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+            Color yellow4 = (Color)axisType.GetField("Yellow4Color", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+            Color orange4 = (Color)axisType.GetField("Orange4Color", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+            Color vermilion = (Color)axisType.GetField("VermilionColor", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+
+            // 3 档色板：绿 -> 黄（偏橙） -> 红
+            Assert.That((Color)resolveColor.Invoke(null, new object[] { 0, 3 }), Is.EqualTo(emerald));
+            Assert.That((Color)resolveColor.Invoke(null, new object[] { 1, 3 }), Is.EqualTo(amber3));
+            Assert.That((Color)resolveColor.Invoke(null, new object[] { 2, 3 }), Is.EqualTo(vermilion));
+
+            // 4 档色板：绿 -> 黄 -> 橙 -> 红（两两互异）
+            Color c0 = (Color)resolveColor.Invoke(null, new object[] { 0, 4 });
+            Color c1 = (Color)resolveColor.Invoke(null, new object[] { 1, 4 });
+            Color c2 = (Color)resolveColor.Invoke(null, new object[] { 2, 4 });
+            Color c3 = (Color)resolveColor.Invoke(null, new object[] { 3, 4 });
+            Assert.That(c0, Is.EqualTo(emerald));
+            Assert.That(c1, Is.EqualTo(yellow4));
+            Assert.That(c2, Is.EqualTo(orange4));
+            Assert.That(c3, Is.EqualTo(vermilion));
+            Assert.That(c1, Is.Not.EqualTo(c2));
+
+            // 1 居中 / 2 横排 / 3 三角 / 4 菱形（标准与紧凑两档均校验）
+            var buf = new Vector2[4];
+            foreach (bool compact in new[] { false, true })
+            {
+                object[] args1 = { 1, compact, buf, 0f };
+                Assert.That((int)getFormation.Invoke(null, args1), Is.EqualTo(1));
+                Assert.That(buf[0], Is.EqualTo(Vector2.zero));
+                Assert.That((float)args1[3], Is.GreaterThan(0f));
+
+                object[] args2 = { 2, compact, buf, 0f };
+                Assert.That((int)getFormation.Invoke(null, args2), Is.EqualTo(2));
+                Assert.That(buf[0].y, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(buf[1].y, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(buf[0].x, Is.LessThan(0f));
+                Assert.That(buf[1].x, Is.EqualTo(-buf[0].x).Within(0.001f));
+
+                object[] args3 = { 3, compact, buf, 0f };
+                Assert.That((int)getFormation.Invoke(null, args3), Is.EqualTo(3));
+                Assert.That(buf[0].x, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(buf[0].y, Is.GreaterThan(0f));
+                Assert.That(buf[1].y, Is.LessThan(0f));
+                Assert.That(buf[2].y, Is.EqualTo(buf[1].y).Within(0.001f));
+                Assert.That(buf[1].x, Is.LessThan(0f));
+                Assert.That(buf[2].x, Is.EqualTo(-buf[1].x).Within(0.001f));
+
+                object[] args4 = { 4, compact, buf, 0f };
+                Assert.That((int)getFormation.Invoke(null, args4), Is.EqualTo(4));
+                Assert.That(buf[0].x, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(buf[0].y, Is.GreaterThan(0f));
+                Assert.That(buf[3].x, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(buf[3].y, Is.EqualTo(-buf[0].y).Within(0.001f));
+                Assert.That(buf[1].y, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(buf[1].x, Is.LessThan(0f));
+                Assert.That(buf[2].y, Is.EqualTo(0f).Within(0.001f));
+                Assert.That(buf[2].x, Is.EqualTo(-buf[1].x).Within(0.001f));
+            }
+        }
+
+        [Test]
+        public void PaperDifficultyAxisView_DirectOptionsAndCycleButton_DriveBackingDropdownAndDiamonds()
+        {
+            Type axisType = Type.GetType("EachOneCoin.Gameplay.UI.PaperDifficultyAxisView, Assembly-CSharp", true);
+            Type dropdownType = Type.GetType("TMPro.TMP_Dropdown, Unity.TextMeshPro", true);
+            Type optionDataType = Type.GetType("TMPro.TMP_Dropdown+OptionData, Unity.TextMeshPro", true);
+            PropertyInfo valueProp = dropdownType.GetProperty("value", BindingFlags.Public | BindingFlags.Instance);
+            PropertyInfo optionsProp = dropdownType.GetProperty("options", BindingFlags.Public | BindingFlags.Instance);
+            Color emerald = (Color)axisType.GetField("EmeraldColor", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+            Color orange4 = (Color)axisType.GetField("Orange4Color", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+            Color vermilion = (Color)axisType.GetField("VermilionColor", BindingFlags.Public | BindingFlags.Static).GetValue(null);
+
+            GameObject root = Track(new GameObject("TestPaperDifficultyAxisRoot", typeof(RectTransform)));
+            GameObject dropGo = Track(new GameObject("BackingDrop", typeof(RectTransform), dropdownType));
+            dropGo.transform.SetParent(root.transform, false);
+            Component dropdown = dropGo.GetComponent(dropdownType);
+            var optionsList = (System.Collections.IList)optionsProp.GetValue(dropdown);
+            optionsList.Clear();
+            foreach (string label in new[] { "轻松 0.2 秒", "简单 0.5 秒", "正常 1 秒", "困难 强制连通" })
+                optionsList.Add(Activator.CreateInstance(optionDataType, new object[] { label }));
+            valueProp.SetValue(dropdown, 1);
+
+            // 1. DirectOptions 点选测试
+            GameObject directGo = Track(new GameObject("DirectView", typeof(RectTransform), axisType));
+            directGo.transform.SetParent(root.transform, false);
+            Component directView = directGo.GetComponent(axisType);
+            var directSo = new SerializedObject(directView);
+            directSo.FindProperty("mode").enumValueIndex = 0;
+            directSo.FindProperty("backingDropdown").objectReferenceValue = dropdown;
+            directSo.ApplyModifiedPropertiesWithoutUndo();
+
+            axisType.GetMethod("SelectOption", BindingFlags.Public | BindingFlags.Instance).Invoke(directView, new object[] { 3 });
+            Assert.That((int)valueProp.GetValue(dropdown), Is.EqualTo(3));
+
+            // 2. CycleButton 循环切换 + 菱形显隐与颜色测试
+            valueProp.SetValue(dropdown, 1);
+            GameObject cycleGo = Track(new GameObject("CycleView", typeof(RectTransform), axisType));
+            cycleGo.transform.SetParent(root.transform, false);
+            Component cycleView = cycleGo.GetComponent(axisType);
+            var diamonds = new Image[4];
+            for (int i = 0; i < 4; i++)
+            {
+                var dGo = Track(new GameObject("D" + i, typeof(RectTransform), typeof(Image)));
+                dGo.transform.SetParent(cycleGo.transform, false);
+                diamonds[i] = dGo.GetComponent<Image>();
+            }
+            var cycleSo = new SerializedObject(cycleView);
+            cycleSo.FindProperty("mode").enumValueIndex = 1;
+            cycleSo.FindProperty("backingDropdown").objectReferenceValue = dropdown;
+            cycleSo.FindProperty("compactLayout").boolValue = true;
+            SerializedProperty dArr = cycleSo.FindProperty("diamondImages");
+            dArr.arraySize = 4;
+            for (int i = 0; i < 4; i++) dArr.GetArrayElementAtIndex(i).objectReferenceValue = diamonds[i];
+            cycleSo.ApplyModifiedPropertiesWithoutUndo();
+
+            MethodInfo cycleNext = axisType.GetMethod("CycleNext", BindingFlags.Public | BindingFlags.Instance);
+
+            // 1 -> 2（3 枚三角 + 橙色）
+            cycleNext.Invoke(cycleView, null);
+            Assert.That((int)valueProp.GetValue(dropdown), Is.EqualTo(2));
+            Assert.That(diamonds[0].gameObject.activeSelf, Is.True);
+            Assert.That(diamonds[1].gameObject.activeSelf, Is.True);
+            Assert.That(diamonds[2].gameObject.activeSelf, Is.True);
+            Assert.That(diamonds[3].gameObject.activeSelf, Is.False);
+            Assert.That(diamonds[0].color, Is.EqualTo(orange4));
+
+            // 2 -> 3（4 枚菱形 + 红色）
+            cycleNext.Invoke(cycleView, null);
+            Assert.That((int)valueProp.GetValue(dropdown), Is.EqualTo(3));
+            Assert.That(diamonds[3].gameObject.activeSelf, Is.True);
+            Assert.That(diamonds[0].color, Is.EqualTo(vermilion));
+
+            // 3 -> 0（回绕 1 枚居中 + 绿色）
+            cycleNext.Invoke(cycleView, null);
+            Assert.That((int)valueProp.GetValue(dropdown), Is.EqualTo(0));
+            Assert.That(diamonds[0].gameObject.activeSelf, Is.True);
+            Assert.That(diamonds[1].gameObject.activeSelf, Is.False);
+            Assert.That(diamonds[0].rectTransform.anchoredPosition, Is.EqualTo(Vector2.zero));
+            Assert.That(diamonds[0].color, Is.EqualTo(emerald));
         }
 
         [Test]

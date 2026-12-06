@@ -104,12 +104,20 @@ namespace EachOneCoin.Gameplay.Replay
             if (frames.Count >= MaximumFrames) { Abort("录像帧数过多"); return; }
             var model = match.Model;
             var frame = new ReplayFrame { time = time, remaining = model.RemainingTime, matchStatus = (int)model.Status,
-                participants = new ReplayParticipant[model.Participants.Count], gridOwners = new byte[model.Grid.Width * model.Grid.Height],
+                participants = new ReplayParticipant[model.Participants.Count], paintProgress = new ReplayPaintProgress[model.Participants.Count],
+                gridOwners = new byte[model.Grid.Width * model.Grid.Height],
                 patrolPositions = new Vector3[patrols.Length], spikes = new ReplaySpike[spikes.Length] };
             for (int i = 0; i < frame.participants.Length; i++)
             {
                 var p = model.Participants[i]; var character = match.Characters[i];
                 bool npcAim = match.Npcs.IsWindingUp(i);
+                var paint = character.PaintProgress;
+                if (paint.IsActive)
+                {
+                    float duration = MatchDifficultySettings.PaintDurationFor(model.PaintRule);
+                    frame.paintProgress[i] = new ReplayPaintProgress { active = true, x = paint.Cell.X, y = paint.Cell.Y,
+                        percent = (byte)Mathf.Clamp(Mathf.RoundToInt(paint.Elapsed / duration * 100f), 0, 100) };
+                }
                 bool humanAim = match.TryGetReplayAim(i, out var humanDirection, out var humanCharge);
                 frame.participants[i] = new ReplayParticipant { participating = p.IsParticipating,
                     visible = p.IsParticipating && p.Status == ParticipantStatus.Active && (!networkMatch || match.NetworkController.IsSlotActive(i)),
@@ -147,7 +155,7 @@ namespace EachOneCoin.Gameplay.Replay
             Unsubscribe();
             var data = new ReplayData { formatVersion = ReplayData.CurrentFormat, gameVersion = Application.version, matchId = Guid.NewGuid().ToString("N"),
                 recordedUtc = DateTime.UtcNow.ToString("o"), networkMatch = networkMatch, complete = true, hasRecordedAudio = false, mapFingerprint = mapFingerprint,
-                coinsToWin = match.Model.CoinsToWin, duration = match.InitialDurationSeconds,
+                coinsToWin = match.Model.CoinsToWin, duration = match.InitialDurationSeconds, initialMaxHealth = match.InitialHealth,
                 mapWidth = match.Model.Grid.Width, mapHeight = match.Model.Grid.Height,
                 frames = frames.ToArray(), events = events.ToArray() };
             Action<string> completion = onSaved;

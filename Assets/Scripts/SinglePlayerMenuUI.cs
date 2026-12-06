@@ -35,7 +35,9 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
     private NpcController.Difficulty selectedDifficulty = NpcController.Difficulty.Normal;
     private bool listenersBound;
     private bool optionListenersBound;
+    private bool difficultyDropdownBound;
     private UnityAction[] difficultyOptionCallbacks;
+    private MatchDifficultyDropdownView difficultyView;
 
     public GameObject Panel => panel;
     public bool IsOpen => panel != null && panel.activeSelf;
@@ -56,11 +58,22 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         host = owner;
         mapCatalog = catalog;
         ResolvePaperRefs();
+        difficultyView = panel != null ? panel.GetComponent<MatchDifficultyDropdownView>() : null;
         BindListeners();
         selectedMapIndex = 0;
-        selectedDifficulty = NpcDifficultySelection.Selected.HasValue
-            ? NpcController.SanitizeDifficulty((byte)NpcDifficultySelection.Selected.Value)
-            : NpcController.Difficulty.Normal;
+        if (difficultyView != null && difficultyView.IsConfigured)
+        {
+            EachOneCoin.MatchDifficultySettings initial = MatchDifficultySelection.Selected ?? EachOneCoin.MatchDifficultySettings.Default;
+            difficultyView.SetSettings(initial);
+            difficultyView.SyncPaperViews(true);
+            selectedDifficulty = NpcController.SanitizeDifficulty(initial.npcDifficulty);
+        }
+        else
+        {
+            selectedDifficulty = NpcDifficultySelection.Selected.HasValue
+                ? NpcController.SanitizeDifficulty((byte)NpcDifficultySelection.Selected.Value)
+                : NpcController.Difficulty.Normal;
+        }
         RefreshView();
         if (panel != null) panel.SetActive(false);
     }
@@ -86,7 +99,14 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
     public void Open()
     {
         ResolvePaperRefs();
+        if (difficultyView == null && panel != null)
+            difficultyView = panel.GetComponent<MatchDifficultyDropdownView>();
         BindListeners();
+        if (difficultyView != null && difficultyView.IsConfigured)
+        {
+            difficultyView.SyncPaperViews(true);
+            selectedDifficulty = NpcController.SanitizeDifficulty(difficultyView.GetSettings().npcDifficulty);
+        }
         if (panel != null) panel.SetActive(true);
         if (host != null) host.SetSinglePlayerOpen(true);
         RefreshView();
@@ -138,6 +158,7 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         selectedDifficulty = difficulty == NpcController.Difficulty.Easy || difficulty == NpcController.Difficulty.Hard
             ? difficulty
             : NpcController.Difficulty.Normal;
+        SyncDifficultyDropdownAi();
         RefreshView();
     }
 
@@ -155,7 +176,12 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         }
 
         if (host != null)
-            host.LaunchSinglePlayerMatch(selected, selectedDifficulty);
+        {
+            if (difficultyView != null && difficultyView.IsConfigured)
+                host.LaunchSinglePlayerWithSettings(selected, difficultyView.GetSettings());
+            else
+                host.LaunchSinglePlayerMatch(selected, selectedDifficulty);
+        }
     }
 
     private void ChangeMap(int step)
@@ -173,7 +199,25 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
     private void ChangeDifficulty(int step)
     {
         selectedDifficulty = NpcController.CycleDifficulty(selectedDifficulty, step);
+        SyncDifficultyDropdownAi();
         RefreshView();
+    }
+
+    private void SyncDifficultyDropdownAi()
+    {
+        if (difficultyView == null || !difficultyView.IsConfigured) return;
+        EachOneCoin.MatchDifficultySettings current = difficultyView.GetSettings();
+        current.npcDifficulty = (byte)selectedDifficulty;
+        difficultyView.SetSettings(current);
+    }
+
+    private void OnDifficultyDropdownChanged(int _)
+    {
+        if (difficultyView == null || !difficultyView.IsConfigured) return;
+        selectedDifficulty = NpcController.SanitizeDifficulty(difficultyView.GetSettings().npcDifficulty);
+        if (difficultyText != null)
+            difficultyText.text = NpcController.DifficultyName(selectedDifficulty);
+        RefreshDifficultyOptions();
     }
 
     private ArenaMapDefinition GetSelectedMap(ArenaMapDefinition[] maps)
@@ -243,49 +287,53 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         if (paperRefs == null) return;
 
         int selectedIdx = DifficultyToOptionIndex(selectedDifficulty);
-        Button[] optionButtons = paperRefs.DifficultyOptionButtons;
-        Image[] optionBackgrounds = paperRefs.DifficultyOptionBackgrounds;
-        Image[] optionOutlines = paperRefs.DifficultyOptionOutlines;
-        Image[] optionAccentBars = paperRefs.DifficultyOptionAccentBars;
-        TMP_Text[] optionLabels = paperRefs.DifficultyOptionLabels;
-
-        for (int i = 0; i < 3; i++)
+        bool managedByPaperViews = difficultyView != null && difficultyView.HasPaperViews;
+        if (!managedByPaperViews)
         {
-            bool isSelected = i == selectedIdx;
-            Color accent = OptionAccentColor(i);
+            Button[] optionButtons = paperRefs.DifficultyOptionButtons;
+            Image[] optionBackgrounds = paperRefs.DifficultyOptionBackgrounds;
+            Image[] optionOutlines = paperRefs.DifficultyOptionOutlines;
+            Image[] optionAccentBars = paperRefs.DifficultyOptionAccentBars;
+            TMP_Text[] optionLabels = paperRefs.DifficultyOptionLabels;
 
-            if (optionButtons != null && i < optionButtons.Length && optionButtons[i] != null)
+            for (int i = 0; i < 3; i++)
             {
-                RectTransform btnRt = optionButtons[i].transform as RectTransform;
-                optionButtons[i].transform.localRotation = Quaternion.Euler(0f, 0f, isSelected ? 1f : 0f);
-                if (btnRt != null)
+                bool isSelected = i == selectedIdx;
+                Color accent = OptionAccentColor(i);
+
+                if (optionButtons != null && i < optionButtons.Length && optionButtons[i] != null)
                 {
-                    Vector2 pos = btnRt.anchoredPosition;
-                    pos.y = isSelected ? 2f : 0f;
-                    btnRt.anchoredPosition = pos;
+                    RectTransform btnRt = optionButtons[i].transform as RectTransform;
+                    optionButtons[i].transform.localRotation = Quaternion.Euler(0f, 0f, isSelected ? 1f : 0f);
+                    if (btnRt != null)
+                    {
+                        Vector2 pos = btnRt.anchoredPosition;
+                        pos.y = isSelected ? 2f : 0f;
+                        btnRt.anchoredPosition = pos;
+                    }
                 }
-            }
 
-            if (optionBackgrounds != null && i < optionBackgrounds.Length && optionBackgrounds[i] != null)
-            {
-                optionBackgrounds[i].color = isSelected ? SelectedStampBgColor : UnselectedStampBgColor;
-            }
+                if (optionBackgrounds != null && i < optionBackgrounds.Length && optionBackgrounds[i] != null)
+                {
+                    optionBackgrounds[i].color = isSelected ? SelectedStampBgColor : UnselectedStampBgColor;
+                }
 
-            if (optionOutlines != null && i < optionOutlines.Length && optionOutlines[i] != null)
-            {
-                optionOutlines[i].color = isSelected ? accent : UnselectedOutlineColor;
-            }
+                if (optionOutlines != null && i < optionOutlines.Length && optionOutlines[i] != null)
+                {
+                    optionOutlines[i].color = isSelected ? accent : UnselectedOutlineColor;
+                }
 
-            if (optionAccentBars != null && i < optionAccentBars.Length && optionAccentBars[i] != null)
-            {
-                Image bar = optionAccentBars[i];
-                bar.enabled = isSelected;
-                bar.color = isSelected ? accent : Color.clear;
-            }
+                if (optionAccentBars != null && i < optionAccentBars.Length && optionAccentBars[i] != null)
+                {
+                    Image bar = optionAccentBars[i];
+                    bar.enabled = isSelected;
+                    bar.color = isSelected ? accent : Color.clear;
+                }
 
-            if (optionLabels != null && i < optionLabels.Length && optionLabels[i] != null)
-            {
-                optionLabels[i].color = isSelected ? InkPrimaryColor : InkMutedColor;
+                if (optionLabels != null && i < optionLabels.Length && optionLabels[i] != null)
+                {
+                    optionLabels[i].color = isSelected ? InkPrimaryColor : InkMutedColor;
+                }
             }
         }
 
@@ -350,10 +398,20 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         }
 
         BindDifficultyOptionListeners();
+        BindDifficultyDropdownListener();
+    }
+
+    private void BindDifficultyDropdownListener()
+    {
+        if (difficultyDropdownBound || difficultyView == null || !difficultyView.IsConfigured) return;
+        difficultyDropdownBound = true;
+        difficultyView.RemoveListener(OnDifficultyDropdownChanged);
+        difficultyView.AddListener(OnDifficultyDropdownChanged);
     }
 
     private void BindDifficultyOptionListeners()
     {
+        if (difficultyView != null && difficultyView.HasPaperViews) return;
         if (optionListenersBound || paperRefs == null || paperRefs.DifficultyOptionButtons == null) return;
         Button[] buttons = paperRefs.DifficultyOptionButtons;
         if (buttons.Length == 0) return;
@@ -385,6 +443,15 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         }
 
         UnbindDifficultyOptionListeners();
+        UnbindDifficultyDropdownListener();
+    }
+
+    private void UnbindDifficultyDropdownListener()
+    {
+        if (!difficultyDropdownBound) return;
+        difficultyDropdownBound = false;
+        if (difficultyView != null)
+            difficultyView.RemoveListener(OnDifficultyDropdownChanged);
     }
 
     private void UnbindDifficultyOptionListeners()

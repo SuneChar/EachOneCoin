@@ -15,6 +15,23 @@ namespace EachOneCoin.Tests
             Assert.That(CoinSpawnSchedule.CoinsSpawnedAt(60), Is.EqualTo(26));
         }
 
+        [TestCase(2, 26)]
+        [TestCase(3, 39)]
+        [TestCase(4, 52)]
+        public void Schedule_RespectsConfiguredCoinsPerEvent(int coinsPerEvent, int expected)
+        {
+            Assert.That(CoinSpawnSchedule.CoinsSpawnedAt(60d, coinsPerEvent), Is.EqualTo(expected));
+            Assert.That(CoinSpawnSchedule.CoinsSpawnedAt(5d, coinsPerEvent), Is.EqualTo(coinsPerEvent));
+            Assert.That(CoinSpawnSchedule.CoinsSpawnedAt(4.999d, coinsPerEvent), Is.Zero);
+        }
+
+        [Test]
+        public void Schedule_RejectsInvalidEventCount()
+        {
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => CoinSpawnSchedule.CoinsSpawnedAt(5d, 0));
+            Assert.Throws<System.ArgumentOutOfRangeException>(() => CoinSpawnSchedule.CoinsSpawnedAt(5d, 5));
+        }
+
         [Test]
         public void Schedule_ProducesNothingBeforeTheFirstEvent()
         {
@@ -70,6 +87,18 @@ namespace EachOneCoin.Tests
             Assert.Throws<System.ArgumentOutOfRangeException>(() => CoinSpawnPolicy.SelectMine(4, -1, 4));
             Assert.Throws<System.ArgumentOutOfRangeException>(() => CoinSpawnPolicy.SelectMine(4, -1, -1));
             Assert.Throws<System.ArgumentOutOfRangeException>(() => CoinSpawnPolicy.SelectMine(4, 2, 3), "Only three mines remain after excluding the previous one.");
+        }
+
+        [Test]
+        public void FillAdditionalCells_UsesUniqueSafeCandidatesWithoutInventingCoins()
+        {
+            var candidates = new List<GridPosition> { new GridPosition(0, 0), new GridPosition(1, 0), new GridPosition(4, 0), new GridPosition(4, 0) };
+            var selected = new List<GridPosition> { candidates[0] };
+            CoinSpawnPolicy.FillAdditionalCells(candidates, selected, 4, 2);
+            Assert.That(selected.Count, Is.EqualTo(3));
+            Assert.That(selected[1], Is.EqualTo(new GridPosition(4, 0)));
+            Assert.That(selected[2], Is.EqualTo(new GridPosition(1, 0)));
+            Assert.That(selected, Is.Unique);
         }
 
         [Test]

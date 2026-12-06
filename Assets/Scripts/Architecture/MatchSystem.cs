@@ -57,6 +57,30 @@ namespace EachOneCoin
             return true;
         }
 
+        public bool ConfigurePaintBeforeStart(PaintDifficulty difficulty)
+        {
+            var match = CurrentMatch;
+            if (match.Status != MatchStatus.Waiting || (byte)difficulty > (byte)PaintDifficulty.Normal) return false;
+            match.PaintRule = difficulty;
+            return true;
+        }
+
+        public bool ConfigureHealthBeforeStart(HealthDifficulty difficulty)
+        {
+            var match = CurrentMatch;
+            if (match.Status != MatchStatus.Waiting || (byte)difficulty > (byte)HealthDifficulty.Hard) return false;
+            var settings = MatchDifficultySettings.Default;
+            settings.health = difficulty;
+            foreach (var participant in match.Participants)
+            {
+                participant.MaxHealth = settings.InitialHealth;
+                participant.Health = settings.InitialHealth;
+            }
+            match.AttackDamageOverride = settings.AttackDamage;
+            match.ObstacleHealthLoss = settings.ObstacleHealthLoss;
+            return true;
+        }
+
         public void ConfigureParticipants(byte mask)
         {
             var match = CurrentMatch;
@@ -132,15 +156,20 @@ namespace EachOneCoin
             match.Mines = Array.AsReadOnly(mines);
         }
 
-        public bool TryPaint(int participantId, GridPosition position)
+        public bool CanPaint(int participantId, GridPosition position)
         {
             var match = CurrentMatch;
             var grid = match.Grid;
             if (!IsActive(match, participantId) || !grid.Contains(position) || grid.IsBlocked(position)) return false;
             for (int i = 0; i < match.Participants.Count; i++)
                 if (i != participantId && match.Participants[i].Spawn.Equals(position)) return false;
-            if (grid.OwnerAt(position) == participantId) return false;
-            grid.SetOwner(position, participantId);
+            return grid.OwnerAt(position) != participantId;
+        }
+
+        public bool TryPaint(int participantId, GridPosition position)
+        {
+            if (!CanPaint(participantId, position)) return false;
+            CurrentMatch.Grid.SetOwner(position, participantId);
             return true;
         }
 
@@ -170,7 +199,10 @@ namespace EachOneCoin
         public bool TryCollectCoin(int participantId, GridPosition position)
         {
             var match = CurrentMatch;
-            if (!IsActive(match, participantId) || !match.Grid.IsConnected(participantId, position)) return false;
+            if (!IsActive(match, participantId) || !match.Grid.Contains(position) || match.Grid.IsBlocked(position)) return false;
+            if (match.PaintRule == PaintDifficulty.Connected
+                ? !match.Grid.IsConnected(participantId, position)
+                : match.Grid.OwnerAt(position) != participantId) return false;
             return AwardCoin(match, participantId);
         }
 
@@ -208,16 +240,18 @@ namespace EachOneCoin
         }
 
         // Falling defeats the participant without reducing their current maximum health.
-        // All carried coins are returned to the caller for placement on safe ground.
+        // At most one carried coin is returned to the caller for placement on safe ground.
         public bool TryFall(int participantId, out int droppedCoins)
-            => TryDamage(participantId, int.MaxValue, int.MaxValue, out droppedCoins);
+            => TryDamage(participantId, int.MaxValue, 1, out droppedCoins);
 
-        public bool TryObstacleContact(int participantId)
+        public bool TryObstacleContact(int participantId) => TryObstacleContactWithLoss(participantId, CurrentMatch.ObstacleHealthLoss);
+
+        public bool TryObstacleContactWithLoss(int participantId, int healthLoss)
         {
             var match = CurrentMatch;
-            if (!IsActive(match, participantId)) return false;
+            if (!IsActive(match, participantId) || healthLoss <= 0) return false;
             var participant = match.Participants[participantId];
-            participant.MaxHealth--;
+            participant.MaxHealth = Math.Max(0, participant.MaxHealth - healthLoss);
             participant.Health = Math.Min(participant.Health, participant.MaxHealth);
             if (participant.MaxHealth == 0)
             {

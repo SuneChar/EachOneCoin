@@ -18,6 +18,7 @@ namespace EachOneCoin.Networking
         public string token;
         public byte appearance0, appearance1, appearance2, appearance3;
         public byte npcDifficulty;
+        public byte paintDifficulty, coinDifficulty, healthDifficulty;
         public string name0, name1, name2, name3;
         public string selectedMapId;
         public byte hostSlot;
@@ -60,6 +61,9 @@ namespace EachOneCoin.Networking
                 appearance2 = manager.ServerAppearance(2),
                 appearance3 = manager.ServerAppearance(3),
                 npcDifficulty = manager.CurrentNpcDifficulty,
+                paintDifficulty = (byte)manager.CurrentDifficultySettings.paint,
+                coinDifficulty = (byte)manager.CurrentDifficultySettings.coins,
+                healthDifficulty = (byte)manager.CurrentDifficultySettings.health,
                 name0 = manager.ServerPlayerName(0),
                 name1 = manager.ServerPlayerName(1),
                 name2 = manager.ServerPlayerName(2),
@@ -82,7 +86,8 @@ namespace EachOneCoin.Networking
             manager.OnAuthenticationAccepted(
                 response.slot, response.token, response.resumed, response.occupied, response.fillNpcs, response.secondsRemaining,
                 response.appearance0, response.appearance1, response.appearance2, response.appearance3, response.npcDifficulty,
-                response.name0, response.name1, response.name2, response.name3, response.selectedMapId, response.hostSlot);
+                response.name0, response.name1, response.name2, response.name3, response.selectedMapId,
+                response.paintDifficulty, response.coinDifficulty, response.healthDifficulty, response.hostSlot);
             ClientAccept();
         }
 

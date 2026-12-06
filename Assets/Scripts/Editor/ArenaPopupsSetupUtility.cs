@@ -1218,19 +1218,11 @@ namespace EachOneCoin.Editor
                     3f,
                     14f);
 
-                // 左两行标题与副文
-                TMP_Text titleTmp = BootSetupCommon.CreateTmpChild(
-                    cardRt,
-                    "Title",
-                    "已达成 10 币获胜",
-                    boldFont,
-                    16.5f,
-                    UiPaperKitCommon.InkPrimary,
-                    TextAlignmentOptions.MidlineLeft);
-                titleTmp.characterSpacing = 5f;
-                titleTmp.enableWordWrapping = false;
-                titleTmp.overflowMode = TextOverflowModes.Ellipsis;
-                UiPaperKitCommon.CenterRect(titleTmp.rectTransform, new Vector2(-156f, 10f), new Vector2(344f, 24f));
+                // 左两行标题槽位与副文（Title 保持为 SinglePlayerVictoryPanel 根直接子节点并挂 BootAnchorFollower，满足 PlayMode Find("Title") 契约）
+                var titleSlotGo = new GameObject("Slot_Title", typeof(RectTransform));
+                titleSlotGo.transform.SetParent(cardRt, false);
+                RectTransform titleSlotRt = titleSlotGo.GetComponent<RectTransform>();
+                UiPaperKitCommon.CenterRect(titleSlotRt, new Vector2(-160f, 10f), new Vector2(332f, 24f));
 
                 TMP_Text subTmp = BootSetupCommon.CreateTmpChild(
                     cardRt,
@@ -1242,7 +1234,7 @@ namespace EachOneCoin.Editor
                     TextAlignmentOptions.MidlineLeft);
                 subTmp.enableWordWrapping = false;
                 subTmp.overflowMode = TextOverflowModes.Ellipsis;
-                UiPaperKitCommon.CenterRect(subTmp.rectTransform, new Vector2(-156f, -13f), new Vector2(344f, 20f));
+                UiPaperKitCommon.CenterRect(subTmp.rectTransform, new Vector2(-160f, -13f), new Vector2(332f, 20f));
 
                 // 右侧操作区：纸白描边“继续观战” + 朱红小六边形“立即退出 (5s)”
                 Button spectateBtn = BootSetupCommon.CreateButtonChild(
@@ -1255,7 +1247,7 @@ namespace EachOneCoin.Editor
                     UiPaperKitCommon.InkPrimary,
                     out _,
                     out _);
-                UiPaperKitCommon.CenterRect(spectateBtn.GetComponent<RectTransform>(), new Vector2(106f, 0f), new Vector2(114f, 38f));
+                UiPaperKitCommon.CenterRect(spectateBtn.GetComponent<RectTransform>(), new Vector2(98f, 0f), new Vector2(132f, 38f));
                 EnsureComponent<UIFocusHighlight>(spectateBtn.gameObject);
                 UiPaperKitCommon.StylePaperRowButton(spectateBtn.transform, kit, boldFont, UiPaperKitCommon.SurfacePaper, UiPaperKitCommon.InkPrimary, 13.5f);
 
@@ -1272,6 +1264,25 @@ namespace EachOneCoin.Editor
                 UiPaperKitCommon.CenterRect(exitBtn.GetComponent<RectTransform>(), new Vector2(256f, 0f), new Vector2(166f, 40f));
                 EnsureComponent<UIFocusHighlight>(exitBtn.gameObject);
                 UiPaperKitCommon.StyleHexButton(exitBtn.transform, kit, boldFont, regularFont, "立即退出 (5s)", string.Empty, false, true);
+
+                // 置于 StageBox 之后作为根直接子节点，确保绘于浮条之上并严格对齐 Slot_Title
+                TMP_Text titleTmp = BootSetupCommon.CreateTmpChild(
+                    root.transform,
+                    "Title",
+                    "已达成 10 币获胜",
+                    boldFont,
+                    16.5f,
+                    UiPaperKitCommon.InkPrimary,
+                    TextAlignmentOptions.MidlineLeft);
+                titleTmp.characterSpacing = 5f;
+                titleTmp.enableWordWrapping = false;
+                titleTmp.overflowMode = TextOverflowModes.Ellipsis;
+                UiPaperKitCommon.CenterRect(titleTmp.rectTransform, new Vector2(-160f, -366f), new Vector2(332f, 24f));
+                var titleFollower = EnsureComponent<BootAnchorFollower>(titleTmp.gameObject);
+                var titleFollowerSo = new SerializedObject(titleFollower);
+                BootSetupCommon.AssignObject(titleFollowerSo, "targetSlot", titleSlotRt);
+                titleFollowerSo.ApplyModifiedPropertiesWithoutUndo();
+                titleFollower.SyncNow();
 
                 var victoryRefs = EnsureComponent<ArenaVictoryBarPaperViewRefs>(root);
                 var so = new SerializedObject(victoryRefs);

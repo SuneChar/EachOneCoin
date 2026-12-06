@@ -144,6 +144,8 @@ namespace EachOneCoin.Networking
         private uint mineStatusSequence, lastMineStatusSequence;
         private bool hasMineStatus;
         private float nextMineStatus;
+        private uint paintSequence, lastPaintSequence;
+        private float nextPaintStatus;
         public int AppearanceCatalogCount => match != null ? match.AppearanceCatalogCount : RoomState.DefaultAppearanceCount;
         public int AppearanceIndexAt(int slot) => slot >= 0 && slot < RoomState.Capacity ? appearanceIndices[slot] : 0;
         public int ScoreAt(int slot) => NetworkServer.active ? match.Model.Participants[slot].Coins : hasMatchState ? replicaMatchState.ScoreAt(slot) : replicaScores[slot];
@@ -166,8 +168,11 @@ namespace EachOneCoin.Networking
                 System.Array.Exists(System.Environment.GetCommandLineArgs(), arg => arg == "--attack-diagnostics");
             if (NetworkServer.active && coordinator.NetworkRulesValid)
             {
+                var settings = manager.CurrentDifficultySettings;
                 var rules = new MatchRulesMessage { protocolVersion = MatchRulesProtocol.Version, coinsToWin = coordinator.Model.CoinsToWin,
-                    durationSeconds = coordinator.InitialDurationSeconds, mapFingerprint = coordinator.MapDefinition != null ? ArenaMapFingerprint.Compute(coordinator.MapDefinition) : null };
+                    durationSeconds = coordinator.InitialDurationSeconds, mapFingerprint = coordinator.MapDefinition != null ? ArenaMapFingerprint.Compute(coordinator.MapDefinition) : null,
+                    paintDifficulty = (byte)settings.paint, coinDifficulty = (byte)settings.coins,
+                    healthDifficulty = (byte)settings.health, npcDifficulty = settings.npcDifficulty };
                 if (MatchRulesProtocol.IsValid(rules)) { authoritativeRules = rules; hasAuthoritativeRules = true; }
             }
             gameUI = FindObjectOfType<ArenaGameUI>();
@@ -196,8 +201,13 @@ namespace EachOneCoin.Networking
             { Debug.LogWarning("[LAN] 房主与客户端地图指纹不一致。"); return false; }
             if (hasAuthoritativeRules)
                 return authoritativeRules.protocolVersion == rules.protocolVersion && authoritativeRules.coinsToWin == rules.coinsToWin &&
-                    authoritativeRules.durationSeconds == rules.durationSeconds && authoritativeRules.mapFingerprint == rules.mapFingerprint;
-            if (NetworkServer.active || started || !match.ApplyAuthoritativeRulesBeforeStart(rules.coinsToWin, rules.durationSeconds))
+                    authoritativeRules.durationSeconds == rules.durationSeconds && authoritativeRules.mapFingerprint == rules.mapFingerprint &&
+                    authoritativeRules.paintDifficulty == rules.paintDifficulty && authoritativeRules.coinDifficulty == rules.coinDifficulty &&
+                    authoritativeRules.healthDifficulty == rules.healthDifficulty && authoritativeRules.npcDifficulty == rules.npcDifficulty;
+            var settings = new MatchDifficultySettings { paint = (PaintDifficulty)rules.paintDifficulty, coins = (CoinDifficulty)rules.coinDifficulty,
+                health = (HealthDifficulty)rules.healthDifficulty, npcDifficulty = rules.npcDifficulty };
+            if (NetworkServer.active || started || !match.ApplyAuthoritativeRulesBeforeStart(rules.coinsToWin, rules.durationSeconds) ||
+                !match.ApplyAuthoritativeDifficultyBeforeStart(settings))
             { Debug.LogWarning($"[LAN] 客户端无法应用规则：服务端活动={NetworkServer.active}，对局已启动={started}。"); return false; }
             authoritativeRules = rules;
             hasAuthoritativeRules = true;
@@ -415,6 +425,41 @@ namespace EachOneCoin.Networking
         {
             if (coinResyncPending || !NetworkClient.isConnected) return;
             coinResyncPending = true; NetworkClient.Send(new CoinSnapshotRequest());
+        }
+
+        private PaintProgressEntry CapturePaintProgress(int slot)
+        {
+            var character = match.Characters[slot];
+            var state = character.PaintProgress;
+            if (!IsSlotActive(slot) || !state.IsActive || !match.Model.Grid.Contains(state.Cell)) return default;
+            float duration = MatchDifficultySettings.PaintDurationFor(match.Model.PaintRule);
+            return new PaintProgressEntry { active = true, x = (ushort)state.Cell.X, y = (ushort)state.Cell.Y,
+                percent = (byte)Mathf.Clamp(Mathf.RoundToInt(state.Elapsed / duration * 100f), 0, 100) };
+        }
+
+        public void SendPaintProgress(NetworkConnectionToClient connection = null)
+        {
+            if (!NetworkServer.active || !started || match == null || match.Characters == null) return;
+            var message = new PaintProgressMessage { sequence = ++paintSequence, p0 = CapturePaintProgress(0), p1 = CapturePaintProgress(1),
+                p2 = CapturePaintProgress(2), p3 = CapturePaintProgress(3) };
+            if (connection == null) SendToReadyClients(message); else connection.Send(message);
+        }
+
+        public static bool ValidPaintProgressEntry(PaintProgressEntry entry, int width, int height)
+            => !entry.active || (entry.x < width && entry.y < height && entry.percent <= 100);
+
+        public void ReceivePaintProgress(PaintProgressMessage message)
+        {
+            if (NetworkServer.active || !started || !hasAuthoritativeRules || match == null || match.Model == null ||
+                match.Characters == null || message.sequence == 0 || message.sequence <= lastPaintSequence) return;
+            for (int i = 0; i < RoomState.Capacity; i++)
+                if (!ValidPaintProgressEntry(message.At(i), match.Model.Grid.Width, match.Model.Grid.Height)) return;
+            lastPaintSequence = message.sequence;
+            for (int i = 0; i < RoomState.Capacity; i++)
+            {
+                var entry = message.At(i);
+                match.Characters[i].ApplyPaintProgressReplica(entry.active, new GridPosition(entry.x, entry.y), entry.percent);
+            }
         }
 
         public void SendMineStatus(NetworkConnectionToClient connection = null)
@@ -1037,6 +1082,8 @@ namespace EachOneCoin.Networking
                     }
                     match.Characters[i].TickAttackKnockback(dt);
                 }
+                for (int i = 0; i < RoomState.Capacity && match.Model.Status == MatchStatus.Playing; i++)
+                    if ((visible & (1 << i)) != 0) match.Characters[i].TickPaintProgress(dt);
                 match.Coins.AdvanceMatch(dt);
                 match.Rules.AdvanceTime(dt);
                 }
@@ -1055,6 +1102,7 @@ namespace EachOneCoin.Networking
                 if (Time.unscaledTime >= nextObstacleState) { nextObstacleState = Time.unscaledTime + 0.1f; SendObstacleState(); }
                 if (Time.unscaledTime >= nextCombatState) { nextCombatState = Time.unscaledTime + 0.1f; SendCombatState(); }
                 if (Time.unscaledTime >= nextMineStatus) { nextMineStatus = Time.unscaledTime + 0.25f; SendMineStatus(); }
+                if (Time.unscaledTime >= nextPaintStatus) { nextPaintStatus = Time.unscaledTime + 0.05f; SendPaintProgress(); }
                 if (Time.unscaledTime >= nextSnapshot)
                 {
                     nextSnapshot = Time.unscaledTime + 0.01f;

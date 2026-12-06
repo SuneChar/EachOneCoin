@@ -31,8 +31,8 @@ namespace EachOneCoin.Gameplay
         [SerializeField, Min(0.1f)] private float moveSpeed = 10f;
         [SerializeField, Min(0.1f)] private float movementAcceleration = 35f;
         [SerializeField, Min(0.1f)] private float movementDeceleration = 35f;
-        [SerializeField, Min(0.01f)] private float ownRegionSpeedMultiplier = 1.2f;
-        [SerializeField, Min(0.01f)] private float enemyRegionSpeedMultiplier = 0.8f;
+        [SerializeField, Min(0.01f)] private float ownRegionSpeedMultiplier = 1.05f;
+        [SerializeField, Min(0.01f)] private float enemyRegionSpeedMultiplier = 0.95f;
         [SerializeField, Min(0.1f)] private float maxStamina = 100f;
         [SerializeField, Min(0f)] private float sprintStaminaPerSecond = 25f;
         [SerializeField, Min(0f)] private float staminaRecoveryPerSecond = 20f;
@@ -66,7 +66,8 @@ namespace EachOneCoin.Gameplay
         public float ObstacleInvulnerabilitySeconds => Mathf.Max(0f, obstacleInvulnerabilitySeconds);
         public float ObstacleKnockbackDistance => Mathf.Max(0f, obstacleKnockbackDistance);
         public float ObstacleKnockbackSeconds => Mathf.Max(0.01f, obstacleKnockbackSeconds);
-        public int InitialHealth => Mathf.Max(1, initialHealth);
+        private int configuredInitialHealth;
+        public int InitialHealth => configuredInitialHealth > 0 ? configuredInitialHealth : Mathf.Max(1, initialHealth);
         public event System.Action<int> ObstacleHit;
         public event System.Action<int> CellPainted;
         internal void NotifyCellPainted(int id) => CellPainted?.Invoke(id);
@@ -218,6 +219,15 @@ namespace EachOneCoin.Gameplay
             return true;
         }
 
+        public bool ApplyAuthoritativeDifficultyBeforeStart(MatchDifficultySettings settings)
+        {
+            if (!IsNetworkMovementTest || Mirror.NetworkServer.active || Model == null || Model.Status != MatchStatus.Waiting ||
+                coins == null || !settings.IsValid || !coins.ConfigureCoinsPerEventBeforeStart(settings.CoinsPerEvent)) return false;
+            if (!Rules.ConfigurePaintBeforeStart(settings.paint) || !Rules.ConfigureHealthBeforeStart(settings.health)) return false;
+            configuredInitialHealth = settings.InitialHealth;
+            return true;
+        }
+
         private System.Collections.IEnumerator Start()
         {
             var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
@@ -296,8 +306,19 @@ namespace EachOneCoin.Gameplay
             matchSystem = GameArchitecture.Interface.GetSystem<MatchSystem>();
             NetworkRulesValid = ResolveMatchRules(IsNetworkMovementTest, Mirror.NetworkServer.active, out int coinsToWin, out float durationSeconds);
             if (IsReplay) { coinsToWin = replay.coinsToWin; durationSeconds = replay.duration; }
+            if (IsReplay && replay.initialMaxHealth > 0) configuredInitialHealth = replay.initialMaxHealth;
             InitialDurationSeconds = durationSeconds;
-            Model = session.CreateMatch(grid.Width, grid.Height, Spawns, Mathf.Max(1, initialHealth), Mathf.Max(0.1f, maxStamina), coinsToWin, durationSeconds);
+            Model = session.CreateMatch(grid.Width, grid.Height, Spawns, InitialHealth, Mathf.Max(0.1f, maxStamina), coinsToWin, durationSeconds);
+            MatchDifficultySettings? selectedDifficulty = IsNetworkMovementTest && Mirror.NetworkServer.active
+                ? network.CurrentDifficultySettings
+                : !IsNetworkMovementTest && !IsReplay && !IsTutorial ? MatchDifficultySelection.Selected : null;
+            if (selectedDifficulty.HasValue && selectedDifficulty.Value.IsValid)
+            {
+                var settings = selectedDifficulty.Value;
+                Rules.ConfigurePaintBeforeStart(settings.paint);
+                Rules.ConfigureHealthBeforeStart(settings.health);
+                configuredInitialHealth = settings.InitialHealth;
+            }
             if (mapDefinition != null)
             {
                 var blocked = new System.Collections.Generic.List<GridPosition>();
@@ -354,7 +375,10 @@ namespace EachOneCoin.Gameplay
                 Debug.LogWarning("MatchCoordinator 尚未绑定 DefaultAppearanceCatalog.asset，已回退至角色预制体默认装扮（可能缺少“无配饰”及头像配饰叠层）。请在 Unity 菜单执行 EachOneCoin/Setup/Apply All 4 Tasks Assets (1+4+2+3) 完成装配。", this);
             }
             grid.Refresh(Model.Grid);
-            coins.Initialize(this, mapDefinition != null ? mapDefinition.Mines : null); grid.Refresh(Model.Grid); combat.Initialize(this); npcs.Initialize(this);
+            coins.Initialize(this, mapDefinition != null ? mapDefinition.Mines : null);
+            if (selectedDifficulty.HasValue && selectedDifficulty.Value.IsValid)
+                coins.ConfigureCoinsPerEventBeforeStart(selectedDifficulty.Value.CoinsPerEvent);
+            grid.Refresh(Model.Grid); combat.Initialize(this); npcs.Initialize(this);
             for (int i = 0; i < nearVictoryAnnounced.Length; i++) nearVictoryAnnounced[i] = false;
             for (int i = 0; i < participantNames.Length; i++) participantNames[i] = null;
             for (int i = 0; i < nameplateLabels.Length; i++) nameplateLabels[i] = null;
@@ -747,6 +771,7 @@ namespace EachOneCoin.Gameplay
             }
             if (!IsTutorial) for (int i = 1; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) npcs.Tick(i, Time.deltaTime);
             for (int i = 0; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) Characters[i].TickAttackKnockback(Time.deltaTime);
+            for (int i = 0; i < Characters.Length && Model.Status == MatchStatus.Playing; i++) Characters[i].TickPaintProgress(Time.deltaTime);
             if (!IsTutorial)
             {
                 coins.AdvanceMatch(Time.deltaTime);

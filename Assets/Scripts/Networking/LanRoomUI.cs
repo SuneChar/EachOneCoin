@@ -35,6 +35,7 @@ public sealed class LanRoomUI : MonoBehaviour
     private LanNetworkManager network;
     private LanRoomMapSelectView mapSelectView;
     private LanRoomPaperViewRefs paperRefs;
+    private MatchDifficultyDropdownView difficultyView;
     private ArenaMapDefinition[] compatibleMaps = Array.Empty<ArenaMapDefinition>();
     private int lastNavigationMask = -1;
     private int lastPaneMode = -1;
@@ -94,6 +95,12 @@ public sealed class LanRoomUI : MonoBehaviour
         network.ConfigureMapCatalog(catalog);
         compatibleMaps = CollectCompatibleMaps(catalog);
         SyncLocalAppearanceToNetwork();
+        difficultyView = panel != null ? panel.GetComponent<MatchDifficultyDropdownView>() : null;
+        if (difficultyView != null)
+        {
+            difficultyView.RemoveListener(OnDifficultyChanged);
+            difficultyView.AddListener(OnDifficultyChanged);
+        }
 
         if (wardrobeButton != null)
         {
@@ -128,6 +135,7 @@ public sealed class LanRoomUI : MonoBehaviour
 
     private void OnDestroy()
     {
+        if (difficultyView != null) difficultyView.RemoveListener(OnDifficultyChanged);
         if (wardrobeButton != null)
             wardrobeButton.onClick.RemoveListener(OpenWardrobe);
         if (npcDifficultyButton != null)
@@ -158,6 +166,12 @@ public sealed class LanRoomUI : MonoBehaviour
         NpcController.Difficulty current = NpcController.SanitizeDifficulty(network.Snapshot.npcDifficulty);
         NpcController.Difficulty next = NpcController.CycleDifficulty(current, 1);
         network.SetNpcDifficulty((byte)next);
+    }
+
+    private void OnDifficultyChanged(int ignored)
+    {
+        if (difficultyView == null || network == null || !NetworkServer.active || !network.HasSnapshot || network.MatchStarted) return;
+        network.SetDifficultySettings(difficultyView.GetSettings());
     }
 
     public void CycleSelectedMap()
@@ -354,6 +368,27 @@ public sealed class LanRoomUI : MonoBehaviour
         if (wardrobeButton != null) wardrobeButton.interactable = wardrobe != null && !network.MatchStarted;
         if (npcDifficultyButton != null)
             npcDifficultyButton.interactable = isHosting && network.Snapshot.fillNpcs;
+        bool difficultyEditable = isHosting;
+        if (difficultyView != null && difficultyView.IsConfigured)
+        {
+            difficultyView.SetInteractable(difficultyEditable, network.HasSnapshot && network.Snapshot.fillNpcs);
+            if (network.HasSnapshot)
+            {
+                var roomSnapshot = network.Snapshot;
+                var settings = new EachOneCoin.MatchDifficultySettings
+                {
+                    paint = (EachOneCoin.PaintDifficulty)roomSnapshot.paintDifficulty,
+                    coins = (EachOneCoin.CoinDifficulty)roomSnapshot.coinDifficulty,
+                    health = (EachOneCoin.HealthDifficulty)roomSnapshot.healthDifficulty,
+                    npcDifficulty = roomSnapshot.npcDifficulty
+                };
+                difficultyView.SetSettings(settings);
+            }
+            else
+            {
+                difficultyView.SetSettings(EachOneCoin.MatchDifficultySettings.Default);
+            }
+        }
         var mapView = ResolveMapSelectView();
         if (mapView != null && mapView.Button != null)
             mapView.Button.interactable = isHosting && compatibleMaps != null && compatibleMaps.Length > 1;
@@ -371,7 +406,7 @@ public sealed class LanRoomUI : MonoBehaviour
         {
             NpcController.Difficulty diff = network.HasSnapshot
                 ? NpcController.SanitizeDifficulty(network.Snapshot.npcDifficulty)
-                : NpcController.Difficulty.Normal;
+                : NpcController.SanitizeDifficulty(EachOneCoin.MatchDifficultySettings.Default.npcDifficulty);
             npcDifficultyLabel.text = "AI 难度：" + NpcController.DifficultyName(diff);
         }
         if (mapView != null && mapView.Label != null)
@@ -388,7 +423,9 @@ public sealed class LanRoomUI : MonoBehaviour
             | (wardrobeButton != null && wardrobeButton.interactable ? 32 : 0)
             | (npcDifficultyButton != null && npcDifficultyButton.interactable ? 64 : 0)
             | (mapView != null && mapView.Button != null && mapView.Button.interactable ? 128 : 0)
-            | (paneMode << 8);
+            | (difficultyView != null && difficultyView.IsConfigured && difficultyEditable ? 256 : 0)
+            | (difficultyView != null && difficultyView.IsConfigured && difficultyEditable && network.Snapshot.fillNpcs ? 512 : 0)
+            | (paneMode << 10);
         if (lastNavigationMask != navigationMask)
         {
             lastNavigationMask = navigationMask;
@@ -546,6 +583,7 @@ public sealed class LanRoomUI : MonoBehaviour
 
     private void UpdateDifficultyDiamonds()
     {
+        if (difficultyView != null && difficultyView.HasPaperViews) return;
         if (paperRefs == null || paperRefs.DifficultyDiamondIcons == null) return;
         Image[] icons = paperRefs.DifficultyDiamondIcons;
         if (icons.Length == 0) return;
@@ -553,7 +591,7 @@ public sealed class LanRoomUI : MonoBehaviour
         bool fillEnabled = network.HasSnapshot && network.Snapshot.fillNpcs;
         NpcController.Difficulty diff = network.HasSnapshot
             ? NpcController.SanitizeDifficulty(network.Snapshot.npcDifficulty)
-            : NpcController.Difficulty.Normal;
+            : NpcController.SanitizeDifficulty(EachOneCoin.MatchDifficultySettings.Default.npcDifficulty);
 
         int litCount;
         Color activeColor;

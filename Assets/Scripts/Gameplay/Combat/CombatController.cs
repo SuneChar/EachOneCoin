@@ -203,7 +203,7 @@ namespace EachOneCoin.Gameplay
                     attackerCharacter.PlaySwingImpact(charge);
                     continue;
                 }
-                if (!match.Rules.TryDamage(target, Mathf.Max(1, damage), Mathf.Max(0, droppedCoins), out int dropped))
+                if (!match.Rules.TryDamage(target, match.Model.AttackDamageOverride ?? Mathf.Max(1, damage), Mathf.Max(0, droppedCoins), out int dropped))
                 {
                     if (match.IsNetworkMovementTest && match.NetworkController.AttackDiagnosticsEnabled)
                         match.NetworkController.LogServerAttackTarget(attacker, requestSequence, target, origin, aimDirection, match.Characters[target].transform.position, "damage_rejected");

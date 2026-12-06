@@ -19,6 +19,8 @@ namespace EachOneCoin.Gameplay.Replay
         public bool complete;
         public bool hasRecordedAudio;
         public int coinsToWin;
+        // Optional in format 3 recordings made before difficulty settings were introduced.
+        public int initialMaxHealth;
         public float duration;
         public ReplayFrame[] frames;
         public ReplayEvent[] events;
@@ -39,6 +41,16 @@ namespace EachOneCoin.Gameplay.Replay
         public double mineElapsed;
         public int nextMineEvent, warningMine;
         public ushort[] warningX, warningY;
+        // Null for recordings created before paint-progress visualization was added.
+        public ReplayPaintProgress[] paintProgress;
+    }
+
+    [Serializable]
+    public struct ReplayPaintProgress
+    {
+        public bool active;
+        public int x, y;
+        public byte percent;
     }
 
     [Serializable]

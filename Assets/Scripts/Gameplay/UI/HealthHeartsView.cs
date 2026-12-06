@@ -97,6 +97,8 @@ namespace EachOneCoin.Gameplay
         private bool spritesLoaded;
         private bool initialized;
         private bool hasAppliedState;
+        private float renderedHeartSize, renderedHeartSpacing;
+        private int layoutColumns;
 
         public int Capacity => slots != null ? slots.Length : 0;
         public int CurrentHealth { get; private set; }
@@ -126,12 +128,23 @@ namespace EachOneCoin.Gameplay
             ClearBuiltSlots();
             EnsureSpritesLoaded();
 
-            var rect = transform as RectTransform;
-            if (rect != null)
+            // Preserve the original three-heart footprint regardless of capacity.
+            float width = heartSize * 3f + heartSpacing * 2f;
+            float height = heartSize;
+            float bestScale = 0f;
+            layoutColumns = count;
+            for (int columns = 1; columns <= count; columns++)
             {
-                float totalWidth = count * heartSize + Mathf.Max(0, count - 1) * heartSpacing;
-                rect.sizeDelta = new Vector2(totalWidth, heartSize);
+                int rows = (count + columns - 1) / columns;
+                float requiredWidth = columns * heartSize + (columns - 1) * heartSpacing;
+                float requiredHeight = rows * heartSize + (rows - 1) * heartSpacing;
+                float scale = Mathf.Min(1f, width / requiredWidth, height / requiredHeight);
+                if (scale > bestScale) { bestScale = scale; layoutColumns = columns; }
             }
+            renderedHeartSize = heartSize * bestScale;
+            renderedHeartSpacing = heartSpacing * bestScale;
+            var rect = transform as RectTransform;
+            if (rect != null) rect.sizeDelta = new Vector2(width, height);
 
             slots = new HeartSlot[count];
             for (int i = 0; i < count; i++)
@@ -329,6 +342,14 @@ namespace EachOneCoin.Gameplay
             return created;
         }
 
+        private Vector2 SlotPosition(int index)
+        {
+            int column = index % layoutColumns;
+            int row = index / layoutColumns;
+            return new Vector2(renderedHeartSize * 0.5f + column * (renderedHeartSize + renderedHeartSpacing),
+                -renderedHeartSize * 0.5f - row * (renderedHeartSize + renderedHeartSpacing));
+        }
+
         private HeartSlot CreateSlot(int index)
         {
             if (slotTemplate != null && slotTemplate.HasRequiredLayers)
@@ -340,9 +361,9 @@ namespace EachOneCoin.Gameplay
             slotRect.anchorMin = new Vector2(0f, 1f);
             slotRect.anchorMax = new Vector2(0f, 1f);
             slotRect.pivot = new Vector2(0.5f, 0.5f);
-            slotRect.sizeDelta = new Vector2(heartSize, heartSize);
+            slotRect.sizeDelta = new Vector2(renderedHeartSize, renderedHeartSize);
 
-            Vector2 basePos = new Vector2(heartSize * 0.5f + index * (heartSize + heartSpacing), -heartSize * 0.5f);
+            Vector2 basePos = SlotPosition(index);
             slotRect.anchoredPosition = basePos;
 
             var slot = new HeartSlot
@@ -350,11 +371,11 @@ namespace EachOneCoin.Gameplay
                 State = HeartVisualState.Full,
                 Root = slotRect,
                 BasePosition = basePos,
-                BaseImage = CreateChildImage(slotRect, "Base", heartFullSprite, heartSize),
-                FadeOverlay = CreateChildImage(slotRect, "FadeOverlay", heartFullSprite, heartSize),
-                FlashOverlay = CreateChildImage(slotRect, "FlashOverlay", heartFlashMaskSprite != null ? heartFlashMaskSprite : heartFullSprite, heartSize),
-                CrackOverlay = CreateChildImage(slotRect, "CrackOverlay", GetCrackSprite(0), heartSize),
-                RingOverlay = CreateChildImage(slotRect, "ShatterRing", shatterRingSprite, heartSize),
+                BaseImage = CreateChildImage(slotRect, "Base", heartFullSprite, renderedHeartSize),
+                FadeOverlay = CreateChildImage(slotRect, "FadeOverlay", heartFullSprite, renderedHeartSize),
+                FlashOverlay = CreateChildImage(slotRect, "FlashOverlay", heartFlashMaskSprite != null ? heartFlashMaskSprite : heartFullSprite, renderedHeartSize),
+                CrackOverlay = CreateChildImage(slotRect, "CrackOverlay", GetCrackSprite(0), renderedHeartSize),
+                RingOverlay = CreateChildImage(slotRect, "ShatterRing", shatterRingSprite, renderedHeartSize),
                 ChunkImages = new UnityEngine.UI.Image[ChunkCount],
                 ShardImages = new UnityEngine.UI.Image[MaxPooledShards]
             };
@@ -362,12 +383,12 @@ namespace EachOneCoin.Gameplay
             Sprite[] chunkSprites = { chunkTopLeftSprite, chunkTopRightSprite, chunkBottomSprite };
             for (int c = 0; c < ChunkCount; c++)
             {
-                slot.ChunkImages[c] = CreateChildImage(slotRect, "Chunk_" + c, chunkSprites[c], heartSize);
+                slot.ChunkImages[c] = CreateChildImage(slotRect, "Chunk_" + c, chunkSprites[c], renderedHeartSize);
             }
 
             for (int s = 0; s < MaxPooledShards; s++)
             {
-                slot.ShardImages[s] = CreateChildImage(slotRect, "Shard_" + s, GetShardSprite(s % 2), heartSize * 0.2f);
+                slot.ShardImages[s] = CreateChildImage(slotRect, "Shard_" + s, GetShardSprite(s % 2), renderedHeartSize * 0.2f);
             }
 
             ApplyStaticSlot(slot, HeartVisualState.Full);
@@ -380,14 +401,14 @@ namespace EachOneCoin.Gameplay
             template.name = "HeartSlot_" + index;
             var rect = (RectTransform)template.transform;
             float templateSize = rect.sizeDelta.x;
-            float scale = templateSize > 0.001f ? heartSize / templateSize : 1f;
+            float scale = templateSize > 0.001f ? renderedHeartSize / templateSize : 1f;
             foreach (var image in template.GetComponentsInChildren<UnityEngine.UI.Image>(true))
                 image.rectTransform.sizeDelta *= scale;
             rect.anchorMin = new Vector2(0f, 1f);
             rect.anchorMax = new Vector2(0f, 1f);
             rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(heartSize, heartSize);
-            var basePos = new Vector2(heartSize * 0.5f + index * (heartSize + heartSpacing), -heartSize * 0.5f);
+            rect.sizeDelta = new Vector2(renderedHeartSize, renderedHeartSize);
+            var basePos = SlotPosition(index);
             rect.anchoredPosition = basePos;
 
             var slot = new HeartSlot
@@ -504,7 +525,7 @@ namespace EachOneCoin.Gameplay
             float p = Mathf.Clamp01(progress);
             float blinkPhaseEnd = 0.68f;
 
-            float shake = Mathf.Sin(p * Mathf.PI * (damageBlinkCount * 3f)) * (heartSize * 0.06f) * (1f - p);
+            float shake = Mathf.Sin(p * Mathf.PI * (damageBlinkCount * 3f)) * (renderedHeartSize * 0.06f) * (1f - p);
             float scale = 1f + 0.13f * Mathf.Sin(p * Mathf.PI);
 
             slot.Root.anchoredPosition = slot.BasePosition + new Vector2(shake, 0f);
@@ -582,7 +603,7 @@ namespace EachOneCoin.Gameplay
             slot.RingWarmth = UnityEngine.Random.value;
 
             float dir = slot.VfxFlipX ? -1f : 1f;
-            float scaleFactor = heartSize / 68f;
+            float scaleFactor = renderedHeartSize / 68f;
 
             // 3 distinct burst choreographies (UI Y is positive upward)
             if (style == 0)
@@ -648,8 +669,8 @@ namespace EachOneCoin.Gameplay
             {
                 float p = t / crackDur;
                 float dir = slot.VfxFlipX ? -1f : 1f;
-                float shakeX = Mathf.Sin(p * Mathf.PI * 8f) * (heartSize * 0.075f) * (1f - 0.25f * p) * dir;
-                float shakeY = Mathf.Cos(p * Mathf.PI * 6f) * (heartSize * 0.032f);
+                float shakeX = Mathf.Sin(p * Mathf.PI * 8f) * (renderedHeartSize * 0.075f) * (1f - 0.25f * p) * dir;
+                float shakeY = Mathf.Cos(p * Mathf.PI * 6f) * (renderedHeartSize * 0.032f);
                 float scale = 1f + 0.16f * p;
 
                 slot.Root.anchoredPosition = slot.BasePosition + new Vector2(shakeX, shakeY);
@@ -787,7 +808,7 @@ namespace EachOneCoin.Gameplay
                     img.sprite = shardSprite;
                     img.color = Color.Lerp(sm.BrightSpark ? sparkStart : bodyStart, grayEnd, grayT);
 
-                    float sz = heartSize * sm.SizeRatio * (1.06f - 0.42f * bt);
+                    float sz = renderedHeartSize * sm.SizeRatio * (1.06f - 0.42f * bt);
                     img.rectTransform.sizeDelta = new Vector2(sz, sz);
                     img.rectTransform.anchoredPosition = new Vector2(
                         sm.Velocity.x * fastOut * 0.85f,

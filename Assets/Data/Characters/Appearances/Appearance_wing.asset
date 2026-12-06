@@ -14,9 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   appearanceId: wing
   accessorySlotName: Slot 4
-  displayName: "\u5355\u7FFC"
+  displayName: "\u5929\u4F7F\u7FC5\u8180"
   previewIcon: {fileID: 21300000, guid: 9b994fd6d6ce126489845cffe7d6a292, type: 3}
-  codexLore: 
+  codexLore: "\u5355\u7FFC\u8F7B\u5C55\uFF0C\u5FA1\u98CE\u800C\u884C\uFF0C\u72EC\u4E00\u65E0\u4E8C\u7684\u7FF1\u7FD4\u59FF\u6001\u3002"
   portraitBaseOverride: {fileID: 0}
   portraitFrameOverride: {fileID: 0}
   portraitOverlayLayers:

@@ -108,6 +108,67 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
+        public IEnumerator DelayedPaint_StationaryCharacterCompletesAfterConfiguredTime()
+        {
+            typeof(MatchModel).GetProperty("PaintRule").SetValue(model, PaintDifficulty.Easy);
+            GridPosition? target = null;
+            for (int x = 0; x < model.Grid.Width && !target.HasValue; x++)
+                for (int y = 0; y < model.Grid.Height; y++)
+                {
+                    var candidate = new GridPosition(x, y);
+                    if (rules.CanPaint(0, candidate) && !model.Grid.HasConnectedNeighbor(0, candidate) &&
+                        !(bool)Call(match, "IsHole", candidate) && !(bool)Call(match, "IsObstructed", candidate))
+                    {
+                        target = candidate;
+                        break;
+                    }
+                }
+            Assert.That(target.HasValue, Is.True, "需要一个安全且未连通的测试格。");
+            var cell = target.Value;
+            Call(Character(0), "Teleport", CellToWorld(cell));
+            Assert.That(model.Grid.OwnerAt(cell), Is.Not.EqualTo(0));
+            Call(Character(0), "TickPaintProgress", 0.4f);
+            Assert.That(model.Grid.OwnerAt(cell), Is.Not.EqualTo(0));
+            yield return null;
+            var visualRoot = Character(0).transform.Find("Paint Progress");
+            Assert.That(visualRoot, Is.Not.Null, "角色预制体应静态配置涂色进度框。");
+            var outline = visualRoot.Find("Outline").GetComponent<LineRenderer>();
+            var fill = visualRoot.Find("Fill").GetComponent<LineRenderer>();
+            Assert.That(outline.enabled, Is.True);
+            Assert.That(outline.positionCount, Is.EqualTo(5));
+            Assert.That(fill.enabled, Is.True);
+            Assert.That(fill.positionCount, Is.GreaterThanOrEqualTo(2));
+            Call(Character(0), "TickPaintProgress", 0.1f);
+            Assert.That(model.Grid.OwnerAt(cell), Is.EqualTo(0));
+            yield return null;
+            Assert.That(outline.enabled, Is.False);
+            Assert.That(fill.enabled, Is.False);
+        }
+
+        [UnityTest]
+        public IEnumerator ReplayPaintProgress_ShowsIndependentNestedRectanglesAndClears()
+        {
+            match.GetType().GetField("<IsReplay>k__BackingField", Private).SetValue(match, true);
+            var cell = new GridPosition(10, 10);
+            Call(Character(0), "ApplyPaintProgressReplica", true, cell, (byte)25);
+            Call(Character(1), "ApplyPaintProgressReplica", true, cell, (byte)75);
+            yield return null;
+            var firstOutline = Character(0).transform.Find("Paint Progress/Outline").GetComponent<LineRenderer>();
+            var secondOutline = Character(1).transform.Find("Paint Progress/Outline").GetComponent<LineRenderer>();
+            var firstFill = Character(0).transform.Find("Paint Progress/Fill").GetComponent<LineRenderer>();
+            var secondFill = Character(1).transform.Find("Paint Progress/Fill").GetComponent<LineRenderer>();
+            Assert.That(firstOutline.enabled, Is.True);
+            Assert.That(secondOutline.enabled, Is.True);
+            Assert.That(firstFill.positionCount, Is.EqualTo(3));
+            Assert.That(secondFill.positionCount, Is.EqualTo(5));
+            Assert.That(firstOutline.GetPosition(0).x, Is.LessThan(secondOutline.GetPosition(0).x));
+            Call(Character(0), "ApplyPaintProgressReplica", false, cell, (byte)0);
+            yield return null;
+            Assert.That(firstOutline.enabled, Is.False);
+            Assert.That(secondOutline.enabled, Is.True);
+        }
+
+        [UnityTest]
         public IEnumerator SinglePlayerVictory_OffersSpectatingAndFollowsNextAvailableParticipant()
         {
             var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);
@@ -128,6 +189,37 @@ namespace EachOneCoin.Tests
             Assert.That(rules.Forfeit(2), Is.True);
             yield return null;
             Assert.That((int)Get(match, "CurrentViewSlot"), Is.EqualTo(3));
+        }
+
+        [UnityTest]
+        public IEnumerator SinglePlayerLoss_OffersSpectatingWithoutAutomaticExit()
+        {
+            var uiType = Type.GetType("EachOneCoin.Gameplay.ArenaGameUI, Assembly-CSharp", true);
+            var ui = arena.GetRootGameObjects().SelectMany(r => r.GetComponentsInChildren(uiType, true)).Single();
+            var panel = (GameObject)uiType.GetField("singlePlayerVictoryPanel", Private).GetValue(ui);
+            var spectate = (UnityEngine.UI.Button)uiType.GetField("victorySpectateButton", Private).GetValue(ui);
+            var textType = Type.GetType("TMPro.TMP_Text, Unity.TextMeshPro", true);
+            var exitText = (Component)uiType.GetField("victoryExitText", Private).GetValue(ui);
+            while (model.Participants[0].Status == ParticipantStatus.Active)
+                Assert.That(rules.TryObstacleContact(0), Is.True);
+            Assert.That(model.Participants[0].Status, Is.EqualTo(ParticipantStatus.Lost));
+            yield return null;
+            Assert.That(panel.activeInHierarchy, Is.True);
+            Assert.That((string)Get(panel.transform.Find("Title").GetComponent(textType), "text"), Does.Contain("失败"));
+            Assert.That((string)Get(spectate.GetComponentInChildren(textType, true), "text"), Is.EqualTo("继续观战"));
+            Assert.That((string)Get(exitText, "text"), Is.EqualTo("退出"));
+            uiType.GetField("victoryExitRemaining", Private).SetValue(ui, 0f);
+            yield return null;
+            Assert.That((bool)uiType.GetField("victoryExitRequested", Private).GetValue(ui), Is.False);
+            spectate.onClick.Invoke();
+            Assert.That((int)Get(match, "CurrentViewSlot"), Is.EqualTo(1));
+            Assert.That((string)Get(spectate.GetComponentInChildren(textType, true), "text"), Is.EqualTo("切换跟随视角"));
+            for (int i = 1; i < model.Participants.Count; i++)
+                if (model.Participants[i].IsParticipating) Assert.That(rules.Forfeit(i), Is.True);
+            yield return null;
+            yield return null;
+            Assert.That(panel.activeInHierarchy, Is.False);
+            Assert.That(((GameObject)uiType.GetField("resultPanel", Private).GetValue(ui)).activeInHierarchy, Is.True);
         }
 
         [UnityTest]
@@ -296,7 +388,7 @@ namespace EachOneCoin.Tests
         }
 
         [UnityTest]
-        public IEnumerator Fall_DropsCoinsKeepsCameraHeightAndRespawnsAtCurrentMaximum()
+        public IEnumerator Fall_DropsOneCoinKeepsCameraHeightAndRespawnsAtCurrentMaximum()
         {
             var character = Character(0);
             var camera = character.GetComponentInChildren<Camera>(true);
@@ -307,11 +399,11 @@ namespace EachOneCoin.Tests
             var lastSafe = new GridPosition(2, 1);
             Assert.That((bool)Call(combat, "TryStartFall", 0, lastSafe), Is.True);
             Assert.That(model.Participants[0].Health, Is.Zero);
-            Assert.That(model.Participants[0].Coins, Is.Zero);
+            Assert.That(model.Participants[0].Coins, Is.EqualTo(1));
             Assert.That(model.Participants[0].Status, Is.EqualTo(ParticipantStatus.Respawning));
             var coinsOnGround = new System.Collections.Generic.List<GridPosition>();
             Call(coins, "CopyActiveCoins", coinsOnGround);
-            Assert.That(coinsOnGround.Count, Is.EqualTo(2));
+            Assert.That(coinsOnGround.Count, Is.EqualTo(1));
             Assert.That(coinsOnGround.All(cell => model.Grid.Contains(cell) && !model.Grid.IsBlocked(cell)), Is.True);
             Call(combat, "Tick", 0.3f);
             yield return null;
@@ -1154,7 +1246,7 @@ namespace EachOneCoin.Tests
             // Simulate an attack shove so the character is airborne from a swing.
             Call(target, "StartAttackKnockback", Vector3.right * 2f, 0.5f);
             Assert.That((bool)Get(target, "IsAttackKnockbackFlying"), Is.True);
-            Assert.That((bool)match.GetType().GetMethod("HitObstacleWhileKnockedBack").Invoke(match, new object[] { 1 }), Is.True);
+            Assert.That((bool)match.GetType().GetMethod("HitObstacleWhileKnockedBack").Invoke(match, new object[] { 1, null }), Is.True);
             Assert.That(model.Participants[1].MaxHealth, Is.EqualTo(maxHealth), "the flying rule must not touch the maximum health.");
             Assert.That(model.Participants[1].Health, Is.EqualTo(health - 1));
             yield return null;
@@ -1163,6 +1255,9 @@ namespace EachOneCoin.Tests
         [UnityTest]
         public IEnumerator TimeoutFrame_CollectsWinningCoinBeforeSettlement()
         {
+            match.GetType().GetProperty("SinglePlayerCountdownActive").SetValue(match, false);
+            Assert.That((bool)Get(match, "SinglePlayerCountdownActive"), Is.False);
+            Assert.That(model.Status, Is.EqualTo(MatchStatus.Playing));
             var spawn = model.Participants[0].Spawn;
             for (int i = 0; i < model.CoinsToWin - 1; i++) Assert.That(rules.TryCollectCoin(0, spawn), Is.True);
             var next = new GridPosition(spawn.X + 1, spawn.Y);
@@ -1207,14 +1302,16 @@ namespace EachOneCoin.Tests
         public IEnumerator MineSchedule_WarnsThenDropsTwoDispersedCoins()
         {
             Assert.That(model.Mines.Count, Is.EqualTo(4));
-            Call(coins, "AdvanceMatch", 3.6f);
+            Call(coins, "AdvanceMatch", 3.5f);
             Assert.That(MineCoinCells().Length, Is.Zero, "Coins must not appear before the scheduled event.");
             Assert.That(WarningMarkers().Count(), Is.EqualTo(2), "Both coins of an event are announced in advance.");
             var warnedCells = WarningMarkers().Select(m => (GridPosition)Call(grid, "WorldToCell", m.position)).ToArray();
             int warnedMine = LastMineIndex();
             Assert.That(warnedMine, Is.InRange(0, 3));
             Assert.That(WarningMarkers().All(m => Manhattan((GridPosition)Call(grid, "WorldToCell", m.position), model.Mines[warnedMine]) <= 5), Is.True);
-            Call(coins, "AdvanceMatch", 1.4f);
+            Call(coins, "AdvanceMatch", 1.375f);
+            Assert.That(MineCoinCells().Length, Is.Zero, "Coins must not spawn before the event boundary.");
+            Call(coins, "AdvanceMatch", 0.125f);
             var cells = MineCoinCells();
             Assert.That(cells.Length, Is.EqualTo(2));
             Assert.That(cells, Is.EquivalentTo(warnedCells), "Coins must appear in the announced cells.");
@@ -1228,7 +1325,7 @@ namespace EachOneCoin.Tests
         [UnityTest]
         public IEnumerator MineSchedule_PlayerAndNpcEnteringWarnings_DoesNotMoveEitherCoin()
         {
-            Call(coins, "AdvanceMatch", 3.6f);
+            Call(coins, "AdvanceMatch", 3.5f);
             var warnedCells = WarningMarkers().Select(m => (GridPosition)Call(grid, "WorldToCell", m.position)).ToArray();
             Assert.That(warnedCells.Length, Is.EqualTo(2));
             Call(Character(0), "Teleport", CellToWorld(warnedCells[0]));
@@ -1236,7 +1333,7 @@ namespace EachOneCoin.Tests
             Physics.SyncTransforms();
             Assert.That((bool)Call(match, "IsObstructed", warnedCells[0]), Is.True, "The player must occupy the first warned cell.");
             Assert.That((bool)Call(match, "IsObstructed", warnedCells[1]), Is.True, "The NPC must occupy the second warned cell.");
-            Call(coins, "AdvanceMatch", 1.4f);
+            Call(coins, "AdvanceMatch", 1.5f);
             Assert.That(MineCoinCells(), Is.EquivalentTo(warnedCells));
             yield return null;
         }
@@ -1244,7 +1341,7 @@ namespace EachOneCoin.Tests
         [UnityTest]
         public IEnumerator MineSchedule_ObstacleEnteringWarning_DoesNotMoveEitherCoin()
         {
-            Call(coins, "AdvanceMatch", 3.6f);
+            Call(coins, "AdvanceMatch", 3.5f);
             var warnedCells = WarningMarkers().Select(m => (GridPosition)Call(grid, "WorldToCell", m.position)).ToArray();
             Assert.That(warnedCells.Length, Is.EqualTo(2));
             var obstacle = new GameObject("Test coin warning obstruction", typeof(BoxCollider));
@@ -1253,7 +1350,7 @@ namespace EachOneCoin.Tests
                 obstacle.transform.position = CellToWorld(warnedCells[0]) + Vector3.up * 0.5f;
                 Physics.SyncTransforms();
                 Assert.That((bool)Call(match, "IsObstructed", warnedCells[0]), Is.True, "The obstacle must occupy the warned cell.");
-                Call(coins, "AdvanceMatch", 1.4f);
+                Call(coins, "AdvanceMatch", 1.5f);
                 Assert.That(MineCoinCells(), Is.EquivalentTo(warnedCells));
             }
             finally { UnityEngine.Object.Destroy(obstacle); }
@@ -1741,13 +1838,13 @@ namespace EachOneCoin.Tests
             var cell = new GridPosition(2, 2);
             Call(character, "Teleport", CellToWorld(cell));
             Physics.SyncTransforms();
-            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.2f).Within(0.001f));
+            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f));
             Assert.That(rules.TryPaint(1, cell), Is.True);
-            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(0.8f).Within(0.001f));
+            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(0.95f).Within(0.001f));
             Call(character, "MoveWithVelocity", Vector3.right * 3f, 0.1f);
-            Assert.That(((Vector3)Get(character, "MovementVelocity")).x, Is.EqualTo(2.4f).Within(0.001f));
+            Assert.That(((Vector3)Get(character, "MovementVelocity")).x, Is.EqualTo(2.85f).Within(0.001f));
             Assert.That(rules.TryPaint(0, cell), Is.True);
-            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.2f).Within(0.001f));
+            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f));
 
             var neutral = new GridPosition(4, 2);
             var controller = character.GetComponent<CharacterController>();
@@ -1761,7 +1858,7 @@ namespace EachOneCoin.Tests
             Physics.SyncTransforms();
             Call(character, "MoveWithVelocity", Vector3.right * 2f, 0.05f);
             Assert.That(model.Grid.OwnerAt(neutral), Is.EqualTo(0));
-            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.2f).Within(0.001f));
+            Assert.That((float)Get(character, "RegionSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f));
             yield return null;
         }
 
@@ -2000,9 +2097,9 @@ namespace EachOneCoin.Tests
             var npc = Character(1);
             var cell = new GridPosition(10, 2);
             Call(npc, "Teleport", CellToWorld(cell));
-            Assert.That((float)Get(npc, "RegionSpeedMultiplier"), Is.EqualTo(1.2f).Within(0.001f));
+            Assert.That((float)Get(npc, "RegionSpeedMultiplier"), Is.EqualTo(1.05f).Within(0.001f));
             Assert.That(rules.TryPaint(0, cell), Is.True);
-            Assert.That((float)Get(npc, "RegionSpeedMultiplier"), Is.EqualTo(0.8f).Within(0.001f));
+            Assert.That((float)Get(npc, "RegionSpeedMultiplier"), Is.EqualTo(0.95f).Within(0.001f));
             yield return null;
         }
 
@@ -2032,13 +2129,15 @@ namespace EachOneCoin.Tests
             var npcType = npcs.GetType();
             var codeMethod = npcType.GetMethod("PersonalityCode");
             var nameMethod = npcType.GetMethod("PersonalityName", BindingFlags.Static | BindingFlags.Public);
+            var nameStore = Type.GetType("EachOneCoin.Gameplay.PlayerNameStore, Assembly-CSharp", true);
+            var localName = (string)nameStore.GetMethod("LoadPlayerName").Invoke(null, new object[] { "玩家1" });
             for (int i = 0; i < 4; i++)
             {
                 var character = Character(i);
                 var nameplate = character.GetType().GetField("nameplate", Private).GetValue(character);
                 Assert.That(nameplate, Is.Not.Null);
                 var label = nameplate.GetType().GetField("label", Private).GetValue(nameplate);
-                string expected = i == 0 ? "玩家1" : (string)nameMethod.Invoke(null, new[] { codeMethod.Invoke(npcs, new object[] { i }) });
+                string expected = i == 0 ? localName : (string)nameMethod.Invoke(null, new[] { codeMethod.Invoke(npcs, new object[] { i }) });
                 Assert.That(Get(label, "text"), Is.EqualTo(expected));
                 var font = Get(label, "font");
                 Assert.That(font, Is.Not.Null);

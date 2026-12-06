@@ -1356,7 +1356,7 @@ namespace EachOneCoin.Gameplay
 
         private void EnsureHealthHearts(int initialMaxHealth)
         {
-            if (heartsInitialized && healthHeartsView != null) return;
+            if (heartsInitialized && healthHeartsView != null && healthHeartsView.Capacity == Mathf.Max(1, initialMaxHealth)) return;
             if (healthHeartsView == null && hudPanel != null)
             {
                 var container = new GameObject("HealthHearts", typeof(RectTransform));
@@ -1653,7 +1653,9 @@ namespace EachOneCoin.Gameplay
                 }
                 return;
             }
-            if (model.Status != MatchStatus.Playing || model.Participants.Count == 0 || model.Participants[0].Status != ParticipantStatus.Won) return;
+            if (model.Status != MatchStatus.Playing || model.Participants.Count == 0) return;
+            var localStatus = model.Participants[0].Status;
+            if (localStatus != ParticipantStatus.Won && localStatus != ParticipantStatus.Lost) return;
             if (!modalState.IsSinglePlayerVictoryShown)
             {
                 modalState.SetSinglePlayerVictoryShown(true);
@@ -1661,14 +1663,36 @@ namespace EachOneCoin.Gameplay
                 EnsurePaperViewRefs();
                 if (victoryBarRefs != null && victoryBarRefs.TitleText != null)
                 {
-                    victoryBarRefs.TitleText.text = $"已达成 {model.CoinsToWin} 币获胜";
+                    victoryBarRefs.TitleText.text = localStatus == ParticipantStatus.Lost
+                        ? "游戏失败 · 对局继续"
+                        : $"已达成 {model.CoinsToWin} 币获胜";
                 }
                 if (victoryBarRefs != null && victoryBarRefs.SubtitleText != null)
                 {
-                    victoryBarRefs.SubtitleText.text = "其他玩家仍在激战 · 可切观战或提前离场";
+                    victoryBarRefs.SubtitleText.text = localStatus == ParticipantStatus.Lost
+                        ? "其他玩家仍在激战 · 可继续观战或直接退出"
+                        : "其他玩家仍在激战 · 可切观战或提前离场";
                 }
                 victoryExitRemaining = victoryExitDelay;
                 lastVictoryExitSeconds = -1;
+                if (singlePlayerVictoryPanel != null)
+                {
+                    var title = singlePlayerVictoryPanel.transform.Find("Title");
+                    var titleText = title != null ? title.GetComponent<TMP_Text>() : null;
+                    if (titleText != null)
+                    {
+                        if (localStatus == ParticipantStatus.Lost)
+                            titleText.text = "游戏失败 · 对局继续";
+                        else if (victoryBarRefs == null || titleText != victoryBarRefs.TitleText)
+                            titleText.text = "游戏胜利 · 对局继续";
+                    }
+                }
+                var spectateLabel = victorySpectateButton != null ? victorySpectateButton.GetComponentInChildren<TMP_Text>(true) : null;
+                if (spectateLabel != null) spectateLabel.text = "继续观战";
+                if (localStatus == ParticipantStatus.Lost)
+                {
+                    if (victoryExitText != null) victoryExitText.text = "退出";
+                }
                 RefreshPanels();
             }
             if (singlePlayerSpectating)
@@ -1684,6 +1708,7 @@ namespace EachOneCoin.Gameplay
                 }
                 return;
             }
+            if (localStatus == ParticipantStatus.Lost) return;
             if (!modalState.BlocksVictoryCountdown(match.IsPaused))
                 victoryExitRemaining = Mathf.Max(0f, victoryExitRemaining - Time.deltaTime);
             int seconds = Mathf.CeilToInt(victoryExitRemaining);
@@ -1719,7 +1744,9 @@ namespace EachOneCoin.Gameplay
         {
             if (!singlePlayerVictoryShown || match == null || match.Model.Status != MatchStatus.Playing || victoryExitRequested) return;
             singlePlayerSpectating = true;
-            if (victoryExitText != null) victoryExitText.text = "立即退出";
+            if (victoryExitText != null) victoryExitText.text = "退出";
+            var spectateLabel = victorySpectateButton != null ? victorySpectateButton.GetComponentInChildren<TMP_Text>(true) : null;
+            if (spectateLabel != null) spectateLabel.text = "切换跟随视角";
             SelectNextVictoryView();
             EnsurePaperViewRefs();
             if (victoryBarRefs != null && victoryBarRefs.TitleText != null)
@@ -1728,7 +1755,7 @@ namespace EachOneCoin.Gameplay
             }
             if (victoryBarRefs != null && victoryBarRefs.SubtitleText != null)
             {
-                victoryBarRefs.SubtitleText.text = "点击继续观战可切换视角 · 随时可离场";
+                victoryBarRefs.SubtitleText.text = "点击切换跟随视角 · 随时可退出";
             }
         }
 
@@ -1949,7 +1976,7 @@ namespace EachOneCoin.Gameplay
             if (match != null)
             {
                 var progression = match.GetComponent<MatchProgressionTracker>();
-                if (progression != null) progression.ReportSinglePlayerVictoryBeforeExit();
+                if (progression != null) progression.ReportSinglePlayerOutcomeBeforeExit();
                 match.Resume();
             }
             SceneTransitionOverlay.Load("BootScene");

@@ -20,16 +20,21 @@ public class GameAudio : MonoBehaviour
     [SerializeField] private AudioDefinition[] uiSounds;
     private readonly Dictionary<string, AudioDefinition> definitions = new Dictionary<string, AudioDefinition>();
     private float currentMusicVolume = 1f;
+    private float musicVolume;
 
     private const string VolumePreference = "GameAudio.Volume";
+    private const string MusicVolumePreference = "GameAudio.MusicVolume";
     private int nextSpatialSource;
     private float[] spatialOriginalPitch;
     public float Volume => volume;
+    public float MusicVolume => musicVolume;
 
     private void Awake()
     {
         if (source == null) source = GetComponent<AudioSource>();
         volume = Mathf.Clamp01(PlayerPrefs.GetFloat(VolumePreference, volume));
+        musicVolume = Mathf.Clamp01(PlayerPrefs.GetFloat(MusicVolumePreference, volume));
+        if (!PlayerPrefs.HasKey(MusicVolumePreference)) PlayerPrefs.SetFloat(MusicVolumePreference, musicVolume);
         RegisterDefinition(confirm); RegisterDefinition(coin); RegisterDefinition(win);
         RegisterDefinition(lose); RegisterDefinition(countdown); RegisterDefinition(obstacleHit);
         if (footsteps != null) foreach (var item in footsteps) RegisterDefinition(item);
@@ -66,8 +71,15 @@ public class GameAudio : MonoBehaviour
         if (source != null) source.volume = volume;
         if (spatialSources != null) foreach (var voice in spatialSources) if (voice != null) voice.volume = volume;
         if (chargeSource != null && chargeActive && chargeLoop != null) chargeSource.volume = volume * chargeLoop.Volume;
-        if (musicSource != null && musicSource.clip != null) musicSource.volume = volume * currentMusicVolume;
         PlayerPrefs.SetFloat(VolumePreference, volume);
+        PlayerPrefs.Save();
+    }
+
+    public void SetMusicVolume(float value)
+    {
+        musicVolume = Mathf.Clamp01(value);
+        if (musicSource != null && musicSource.clip != null) musicSource.volume = musicVolume * currentMusicVolume;
+        PlayerPrefs.SetFloat(MusicVolumePreference, musicVolume);
         PlayerPrefs.Save();
     }
 
@@ -113,7 +125,7 @@ public class GameAudio : MonoBehaviour
         }
         currentMusicVolume = definition.Volume;
         musicSource.clip = definition.Clip;
-        musicSource.volume = volume * currentMusicVolume;
+        musicSource.volume = musicVolume * currentMusicVolume;
         musicSource.loop = loop;
         musicSource.Play();
         return true;
