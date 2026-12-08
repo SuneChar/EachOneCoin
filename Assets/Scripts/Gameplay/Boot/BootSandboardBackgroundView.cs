@@ -56,7 +56,7 @@ namespace EachOneCoin.Gameplay.Boot
         private const int FactionCount = 4;
         private const int MaxCols = 64;
         private const int MaxRows = 38;
-        private const int GridLineSubdivisions = 8;
+        private const int GridLineSubdivisions = 4;
         private const int MaxCoins = 3;
         private const int MaxBursts = 8;
         private const int MaxWaves = 4;
@@ -111,20 +111,16 @@ namespace EachOneCoin.Gameplay.Boot
         private float _originY;
         private float _cachedWidth;
         private float _cachedHeight;
+        private const float MinRedrawIntervalSeconds = 1f / 60f;
         private Vector2 _parallaxOffset;
-        private Vector2 _baseAnchoredPos;
-        private bool _basePosCaptured;
+        private bool _parallaxDirty;
+        private float _redrawAccumulator;
 
         public void SetParallaxOffset(Vector2 offset)
         {
-            if (!_basePosCaptured)
-            {
-                _baseAnchoredPos = rectTransform.anchoredPosition;
-                _basePosCaptured = true;
-            }
-            if ((_parallaxOffset - offset).sqrMagnitude < 0.0004f) return;
+            if ((_parallaxOffset - offset).sqrMagnitude < 0.0025f) return;
             _parallaxOffset = offset;
-            rectTransform.anchoredPosition = _baseAnchoredPos + _parallaxOffset;
+            _parallaxDirty = true;
         }
 
 #if UNITY_EDITOR
@@ -499,9 +495,20 @@ namespace EachOneCoin.Gameplay.Boot
                 }
             }
 
+            if (_parallaxDirty)
+            {
+                _parallaxDirty = false;
+                dirty = true;
+            }
+
             if (dirty)
             {
-                SetVerticesDirty();
+                _redrawAccumulator += dt;
+                if (_redrawAccumulator >= MinRedrawIntervalSeconds)
+                {
+                    _redrawAccumulator = 0f;
+                    SetVerticesDirty();
+                }
             }
         }
 
@@ -749,12 +756,19 @@ namespace EachOneCoin.Gameplay.Boot
             SyncGridMetrics(rect);
             float step = Mathf.Max(_gridStep, 12f);
             float masterAlpha = color.a;
+            float savedOriginX = _originX;
+            float savedOriginY = _originY;
+            _originX += _parallaxOffset.x;
+            _originY += _parallaxOffset.y;
 
             DrawEllipticalFeatheredGrid(vh, rect, step, masterAlpha);
             DrawStampedTrailCells(vh, rect, step, masterAlpha);
             DrawMiniCoins(vh, rect, step, masterAlpha);
             DrawStarbursts(vh, rect, step, masterAlpha);
             DrawWaveRings(vh, masterAlpha);
+
+            _originX = savedOriginX;
+            _originY = savedOriginY;
         }
 
         private void DrawEllipticalFeatheredGrid(VertexHelper vh, Rect rect, float step, float masterAlpha)
@@ -957,7 +971,7 @@ namespace EachOneCoin.Gameplay.Boot
                 }
 
                 Color32 baseCol = _waves[i].CobaltBlue ? FactionColors[1] : BurstGold;
-                AddRing(vh, _waves[i].LocalOrigin, _waves[i].Radius, 1.6f, WaveRingSegments, new Color32(baseCol.r, baseCol.g, baseCol.b, a));
+                AddRing(vh, _waves[i].LocalOrigin + _parallaxOffset, _waves[i].Radius, 1.6f, WaveRingSegments, new Color32(baseCol.r, baseCol.g, baseCol.b, a));
             }
         }
 

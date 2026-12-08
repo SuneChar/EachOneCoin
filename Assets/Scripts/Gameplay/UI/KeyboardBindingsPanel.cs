@@ -1,6 +1,8 @@
 using System;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace EachOneCoin.Gameplay
@@ -29,6 +31,7 @@ namespace EachOneCoin.Gameplay
         private int captureAfterFrame;
         private bool gamepadMode;
         private readonly float[] axisRest = new float[GameplayGamepadBindings.HoldAxes.Length];
+        private readonly List<RaycastResult> pointerRaycastResults = new List<RaycastResult>(16);
         private Vector2 navigationRest;
         public bool IsOpen => gameObject.activeSelf;
         public bool IsCapturing => waitingFor >= 0;
@@ -110,6 +113,7 @@ namespace EachOneCoin.Gameplay
                 KeyCode key = Keys[i];
                 // Mouse buttons are valid bindings now that attack defaults to the left button.
                 if (key <= KeyCode.None || key > KeyCode.Mouse2 || key == KeyCode.Escape || !Input.GetKeyDown(key)) continue;
+                if (key >= KeyCode.Mouse0 && key <= KeyCode.Mouse2 && IsPointerOverPanelSelectable()) continue;
                 KeyboardAction action = (KeyboardAction)waitingFor;
                 if (!GameplayKeyBindings.TrySetKey(action, key, out KeyboardAction conflict))
                 {
@@ -121,6 +125,24 @@ namespace EachOneCoin.Gameplay
                 RefreshRows();
                 return;
             }
+        }
+
+        private bool IsPointerOverPanelSelectable()
+        {
+            EventSystem events = EventSystem.current;
+            if (events == null) return false;
+            var pointerData = new PointerEventData(events) { position = Input.mousePosition };
+            pointerRaycastResults.Clear();
+            events.RaycastAll(pointerData, pointerRaycastResults);
+            for (int i = 0; i < pointerRaycastResults.Count; i++)
+            {
+                GameObject hit = pointerRaycastResults[i].gameObject;
+                if (hit == null || !hit.transform.IsChildOf(transform)) continue;
+                var selectable = hit.GetComponentInParent<Selectable>();
+                if (selectable != null && selectable.transform.IsChildOf(transform) && selectable.IsInteractable())
+                    return true;
+            }
+            return false;
         }
 
         private void CaptureGamepad()

@@ -247,13 +247,26 @@ namespace EachOneCoin.Gameplay
                 var slot = slots[i];
                 if (slot.Coin == null) continue;
                 var delta = position - match.Grid.CellToWorld(slot.Position); delta.y = 0f;
-                if (!cell.Equals(slot.Position) && delta.sqrMagnitude > pickupRadiusSquared) continue;
+                if (!cell.Equals(slot.Position) && (delta.sqrMagnitude > pickupRadiusSquared || !CanReachCoinCell(cell, slot.Position))) continue;
                 if (!match.Rules.TryCollectCoin(character.Id, slot.Position)) continue;
                 Destroy(slot.Coin);
                 slots.RemoveAt(i);
                 match.CoinCollected(character.Id);
                 PublishChange(1, slot);
             }
+        }
+
+        private bool CanReachCoinCell(GridPosition from, GridPosition to)
+        {
+            if (from.Equals(to)) return true;
+            if (Mathf.Abs(from.X - to.X) == 1 && Mathf.Abs(from.Y - to.Y) == 1)
+            {
+                var cornerX = new GridPosition(to.X, from.Y);
+                var cornerY = new GridPosition(from.X, to.Y);
+                return (match.CanTraverse(from, cornerX) && match.CanTraverse(cornerX, to)) ||
+                       (match.CanTraverse(from, cornerY) && match.CanTraverse(cornerY, to));
+            }
+            return match.CanTraverse(from, to);
         }
 
         public void Drop(GridPosition origin, int count)

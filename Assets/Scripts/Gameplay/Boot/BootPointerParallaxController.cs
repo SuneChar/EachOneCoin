@@ -17,6 +17,9 @@ namespace EachOneCoin.Gameplay.Boot
         private readonly List<RaycastResult> _raycastScratch = new List<RaycastResult>(12);
         private IBootUiAudioService _audioService;
         private Vector2 _smoothPointer;
+        private Vector2 _targetPointer;
+        private Vector3 _lastMousePos;
+        private bool _hasMousePos;
         private Vector2 _bgBasePos;
         private bool _bgBaseCaptured;
         private bool _hasAppliedParallax;
@@ -34,6 +37,8 @@ namespace EachOneCoin.Gameplay.Boot
             if (!visible)
             {
                 _smoothPointer = Vector2.zero;
+                _targetPointer = Vector2.zero;
+                _hasMousePos = false;
                 ApplyParallax(Vector2.zero);
                 _hasAppliedParallax = true;
             }
@@ -60,34 +65,46 @@ namespace EachOneCoin.Gameplay.Boot
             if (!_mainVisible || !Application.isFocused) return;
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
 
-            Vector2 target = Vector2.zero;
             if (Screen.width > 0 && Screen.height > 0)
             {
                 Vector3 mp = Input.mousePosition;
-                if (mp.x >= 0f && mp.x <= Screen.width && mp.y >= 0f && mp.y <= Screen.height)
+                if (!_hasMousePos || (mp - _lastMousePos).sqrMagnitude >= 2.25f)
                 {
-                    target.x = Mathf.Clamp((mp.x / Screen.width - 0.5f) * 2f, -1f, 1f);
-                    // Unity 屏幕 Y 向上，翻转使其与 CSS pointer.y (向下为正) 对齐便于直觉倾斜
-                    target.y = Mathf.Clamp((0.5f - mp.y / Screen.height) * 2f, -1f, 1f);
+                    _lastMousePos = mp;
+                    _hasMousePos = true;
+                    if (mp.x >= 0f && mp.x <= Screen.width && mp.y >= 0f && mp.y <= Screen.height)
+                    {
+                        _targetPointer.x = Mathf.Clamp((mp.x / Screen.width - 0.5f) * 2f, -1f, 1f);
+                        // Unity 屏幕 Y 向上，翻转使其与 CSS pointer.y (向下为正) 对齐便于直觉倾斜
+                        _targetPointer.y = Mathf.Clamp((0.5f - mp.y / Screen.height) * 2f, -1f, 1f);
+                    }
+                    else
+                    {
+                        _targetPointer = Vector2.zero;
+                    }
                 }
+            }
+            else
+            {
+                _targetPointer = Vector2.zero;
             }
 
             Vector2 prevPointer = _smoothPointer;
-            if ((_smoothPointer - target).sqrMagnitude < 1e-6f)
+            if ((_smoothPointer - _targetPointer).sqrMagnitude < 2.5e-5f)
             {
-                _smoothPointer = target;
+                _smoothPointer = _targetPointer;
             }
             else
             {
                 float k = Mathf.Min(1f, dt * 6.5f);
-                _smoothPointer = Vector2.Lerp(_smoothPointer, target, k);
-                if ((_smoothPointer - target).sqrMagnitude < 1e-6f)
+                _smoothPointer = Vector2.Lerp(_smoothPointer, _targetPointer, k);
+                if ((_smoothPointer - _targetPointer).sqrMagnitude < 2.5e-5f)
                 {
-                    _smoothPointer = target;
+                    _smoothPointer = _targetPointer;
                 }
             }
 
-            if (!_hasAppliedParallax || (_smoothPointer - prevPointer).sqrMagnitude > 1e-8f)
+            if (!_hasAppliedParallax || (_smoothPointer - prevPointer).sqrMagnitude > 1e-5f)
             {
                 ApplyParallax(_smoothPointer);
                 _hasAppliedParallax = true;

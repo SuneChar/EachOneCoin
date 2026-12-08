@@ -61,6 +61,7 @@ namespace EachOneCoin.Networking
         private bool leaving;
         private float connectDeadline;
         private float oldConnectionRetryDeadline;
+        private Coroutine oldConnectionRetryCoroutine;
         private readonly HashSet<int> movementReady = new HashSet<int>();
         private readonly HashSet<int> revealReady = new HashSet<int>();
         private bool revealStarted;
@@ -117,7 +118,7 @@ namespace EachOneCoin.Networking
         {
             if (NetworkClient.active || NetworkServer.active) return;
             leaving = false;
-            IsReconnectAttempt = false; ClientResuming = false;
+            ClearRecoverySession();
             if (transport is kcp2k.KcpTransport hostTransport) hostTransport.port = defaultPort;
             Status = "正在创建房间…";
             StartHost();
@@ -132,8 +133,7 @@ namespace EachOneCoin.Networking
             if (port == 0) { Status = "无效的端口"; return; }
             if (transport is kcp2k.KcpTransport clientTransport) clientTransport.port = port;
             leaving = false;
-            IsReconnectAttempt = false;
-            ClientResuming = false;
+            ClearRecoverySession();
             networkAddress = address.Trim();
             Status = "正在连接…";
             connectDeadline = Time.realtimeSinceStartup + 12f;
@@ -144,6 +144,11 @@ namespace EachOneCoin.Networking
         public void Reconnect()
         {
             if (NetworkClient.active || NetworkServer.active || !HasRecoverySession) return;
+            if (oldConnectionRetryCoroutine != null)
+            {
+                StopCoroutine(oldConnectionRetryCoroutine);
+                oldConnectionRetryCoroutine = null;
+            }
             leaving = false; IsReconnectAttempt = true; ClientResuming = false;
             networkAddress = savedAddress;
             if (transport is kcp2k.KcpTransport reconnectTransport) reconnectTransport.port = savedPort;
@@ -239,7 +244,7 @@ namespace EachOneCoin.Networking
                 selectedMapId = selectedMapId ?? string.Empty
             };
             HasSnapshot = true; ClientResuming = resumed;
-            oldConnectionRetryDeadline = 0f;
+            StopOldConnectionRetry();
             clientResumeDeadline = Time.realtimeSinceStartup + (resumed && !float.IsNaN(secondsRemaining) && !float.IsInfinity(secondsRemaining) ? Mathf.Clamp(secondsRemaining, 0f, (float)RoomState.ReconnectSeconds) : 0f);
             if (!NetworkServer.active)
             {
@@ -249,13 +254,24 @@ namespace EachOneCoin.Networking
             }
         }
 
+        private void StopOldConnectionRetry()
+        {
+            if (oldConnectionRetryCoroutine != null)
+            {
+                StopCoroutine(oldConnectionRetryCoroutine);
+                oldConnectionRetryCoroutine = null;
+            }
+            oldConnectionRetryDeadline = 0f;
+        }
+
         public void OnAuthenticationRejected(byte code)
         {
             if (code == 3)
             {
                 Status = "旧连接尚未释放，正在重试…";
                 if (oldConnectionRetryDeadline <= 0f) oldConnectionRetryDeadline = Time.realtimeSinceStartup + (float)RoomState.ReconnectSeconds;
-                StartCoroutine(RetryAfterOldConnection());
+                if (oldConnectionRetryCoroutine != null) StopCoroutine(oldConnectionRetryCoroutine);
+                oldConnectionRetryCoroutine = StartCoroutine(RetryAfterOldConnection());
                 return;
             }
             Status = code == 2 ? "重连已失效、超时或对局已结束" : "房间已满或正在对局";
@@ -266,14 +282,16 @@ namespace EachOneCoin.Networking
         {
             yield return new WaitForSecondsRealtime(1f);
             while (NetworkClient.active && !leaving && Time.realtimeSinceStartup < oldConnectionRetryDeadline) yield return null;
+            oldConnectionRetryCoroutine = null;
             if (leaving || !HasRecoverySession) yield break;
-            if (Time.realtimeSinceStartup >= oldConnectionRetryDeadline) { Status = "旧连接未及时释放，请重新加入房间"; yield break; }
+            if (Time.realtimeSinceStartup >= oldConnectionRetryDeadline) { oldConnectionRetryDeadline = 0f; Status = "旧连接未及时释放，请重新加入房间"; yield break; }
             if (!NetworkClient.active && !NetworkServer.active) Reconnect();
         }
 
         public void ClearRecoverySession()
         {
-            savedAddress = null; ReconnectToken = null; IsReconnectAttempt = false; ClientResuming = false; oldConnectionRetryDeadline = 0f;
+            StopOldConnectionRetry();
+            savedAddress = null; ReconnectToken = null; IsReconnectAttempt = false; ClientResuming = false;
             ReconnectSessionStore.Clear();
         }
 
@@ -320,7 +338,16 @@ namespace EachOneCoin.Networking
             HasSnapshot = false;
             MatchStarted = false;
             MovementRunning = false;
-            movementReady.Clear(); pendingRules.Clear(); reconnecting.Clear();
+            MatchFinished = false;
+            ReturnedMask = 0;
+            revealStarted = false;
+            returningToRoom = false;
+            movementReady.Clear();
+            revealReady.Clear();
+            returnedConnections.Clear();
+            voluntaryLeaving.Clear();
+            pendingRules.Clear();
+            reconnecting.Clear();
             Status = "已退出房间";
         }
 
@@ -650,6 +677,12 @@ namespace EachOneCoin.Networking
             Debug.LogWarning($"[LAN] 客户端断开：场景={SceneManager.GetActiveScene().name}，主动离开={leaving}，状态={Status}。");
             if (replayTransfer != null) replayTransfer.ResetReceive();
             HasSnapshot = false;
+            ReturnedMask = 0;
+            MatchFinished = false;
+            revealStarted = false;
+            revealReady.Clear();
+            returnedConnections.Clear();
+            voluntaryLeaving.Clear();
             selectedMapId = null; selectedMapFingerprint = null;
             if (!leaving)
             {
@@ -704,14 +737,14 @@ namespace EachOneCoin.Networking
         private System.Collections.IEnumerator ReturnEveryoneToRoom()
         {
             yield return new WaitForSecondsRealtime(.2f);
-            if (!NetworkServer.active || room == null) { returningToRoom = false; yield break; }
+            if (leaving || !NetworkServer.active || room == null) { returningToRoom = false; yield break; }
             NetworkServer.SendToAll(new MovementCover { enteringArena = false });
             yield return new WaitForSecondsRealtime(SceneTransitionOverlay.CoverSeconds + .1f);
-            if (!NetworkServer.active || room == null) { returningToRoom = false; yield break; }
+            if (leaving || !NetworkServer.active || room == null) { returningToRoom = false; yield break; }
             for (int slot = 0; slot < RoomState.Capacity; slot++) if (slot != room.HostSlot && room.IsReserved(slot)) room.Release(slot);
             MatchStarted = false; MovementRunning = false; MatchFinished = false;
             MatchOccupied = 0; MatchFillNpcs = false; ReturnedMask = 0;
-            returnedConnections.Clear(); movementReady.Clear(); pendingRules.Clear(); reconnecting.Clear(); returningToRoom = false;
+            returnedConnections.Clear(); movementReady.Clear(); revealReady.Clear(); revealStarted = false; pendingRules.Clear(); reconnecting.Clear(); returningToRoom = false;
             ServerChangeScene("BootScene");
             BroadcastSnapshot();
         }
@@ -748,7 +781,7 @@ namespace EachOneCoin.Networking
         {
             NetworkServer.SendToAll(new MovementCover { enteringArena = true });
             yield return new WaitForSecondsRealtime(SceneTransitionOverlay.CoverSeconds + .1f);
-            if (!NetworkServer.active || !MatchStarted) yield break;
+            if (leaving || !NetworkServer.active || !MatchStarted) yield break;
             ServerChangeScene("ArenaScene");
             StartCoroutine(LoadingTimeout());
         }
@@ -964,6 +997,7 @@ namespace EachOneCoin.Networking
         private void RejectResume(NetworkConnectionToClient connection)
         {
             if (connection == null) return;
+            voluntaryLeaving.Add(connection.connectionId);
             connection.Send(new ResumeRejected());
             StartCoroutine(DisconnectRejectedResume(connection));
         }
@@ -987,9 +1021,11 @@ namespace EachOneCoin.Networking
                         int pendingSlot = ServerSlot(id);
                         if (pendingSlot < 0 || !room.IsReclaimExpired(pendingSlot, now)) continue;
                         room.Release(pendingSlot); reconnecting.Remove(id); movementReady.Remove(id);
+                        pendingRules.Remove(id); revealReady.Remove(id);
                         var pendingController = FindObjectOfType<NetworkMatchController>();
                         if (pendingController != null) pendingController.RemovePlayer(pendingSlot);
                         if (NetworkServer.connections.TryGetValue(id, out var pendingConnection)) RejectResume(pendingConnection);
+                        BroadcastSnapshot();
                     }
                 }
                 for (int slot = 0; slot < RoomState.Capacity; slot++)

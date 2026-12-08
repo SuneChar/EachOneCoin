@@ -26,7 +26,7 @@ namespace EachOneCoin.Gameplay.Codex
         [SerializeField] private Sprite lockedImage;
         [SerializeField] private Sprite missingArtImage;
 
-        [Header("机关与障碍图鉴（5 类）")]
+        [Header("机关与障碍图鉴（10 类）")]
         [SerializeField] private CodexHazardEntry[] hazards = Array.Empty<CodexHazardEntry>();
 
         public AchievementCatalog AchievementCatalog => achievementCatalog;
@@ -67,41 +67,81 @@ namespace EachOneCoin.Gameplay.Codex
                 new CodexHazardEntry
                 {
                     id = "hazard_spike_trap",
-                    title = "尖刺陷阱",
-                    subtitle = "周期升降 · 接触扣血",
-                    description = "按节拍弹出金属尖刺，踩踏后会损失生命并掉落部分持有金币，注意观察地面预警。",
+                    title = "定时尖刺陷阱",
+                    subtitle = "周期升降 · 削减上限",
+                    description = "按固定节拍在地面升降的折纸尖刺。伸出超过警戒高度后具备杀伤力，触碰会削减最大生命上限，注意观察地面倒计时边框。",
                     accentColor = new Color(0.878f, 0.196f, 0.275f, 1f)
                 },
                 new CodexHazardEntry
                 {
+                    id = "hazard_static_hazard",
+                    title = "常驻致命尖刺",
+                    subtitle = "固定机关 · 永续致伤",
+                    description = "顶部尖刺常年外露的红色危险基座，不会随周期缩回地面。触碰即扣除最大生命上限，生命上限归零将直接淘汰，走位与冲刺务必绕行。",
+                    accentColor = new Color(0.769f, 0.145f, 0.227f, 1f)
+                },
+                new CodexHazardEntry
+                {
                     id = "hazard_moving_obstacle",
-                    title = "巡航推板",
-                    subtitle = "往返位移 · 撞击击退",
-                    description = "沿固定轨道往返移动的硬质滑块，可阻断追击路线，也能把走位失误的对手逼入死角。",
+                    title = "巡航危险块",
+                    subtitle = "往返巡逻 · 阻挡致伤",
+                    description = "沿固定轨道往返移动的硬质立体纸块，兼具实体阻挡与致伤效果。可借位封锁追击路线，也能把走位失误的对手逼入死角。",
                     accentColor = new Color(0.110f, 0.369f, 0.890f, 1f)
                 },
                 new CodexHazardEntry
                 {
                     id = "hazard_static_wall",
-                    title = "折纸掩体",
-                    subtitle = "固定阻挡 · 拐角博弈",
-                    description = "不可穿越的立体纸墙，用于隔断冲刺路径与制造视野盲区。",
-                    accentColor = new Color(0.122f, 0.133f, 0.157f, 1f)
+                    title = "折纸掩体墙",
+                    subtitle = "固定阻挡 · 掩体隔断",
+                    description = "不可穿越的立体折纸掩体，本身不会造成伤害，可用于阻断路线、遮挡挥击判定与拐角博弈，并会在对手冲撞击退时截停位移。",
+                    accentColor = new Color(0.243f, 0.259f, 0.294f, 1f)
+                },
+                new CodexHazardEntry
+                {
+                    id = "hazard_hole_abyss",
+                    title = "撕纸断边深渊",
+                    subtitle = "悬空缺口 · 坠落掉币",
+                    description = "板面撕裂形成的悬空缺口与窄桥边缘。失足坠落或被冲撞推下深渊会立即倒地等待复活，并在安全地面掉落最多 1 枚持有金币（不扣最大生命上限）。",
+                    accentColor = new Color(0.322f, 0.247f, 0.431f, 1f)
+                },
+                new CodexHazardEntry
+                {
+                    id = "hazard_slow_mat",
+                    title = "粗纤维减速垫",
+                    subtitle = "高阻地表 · 移速减半",
+                    description = "铺设于局部通道的粗糙纤维纸垫，踏入期间移动速度降至 50%。虽不直接造成伤害，但极易陷入对手的冲撞追击或抢币截胡。",
+                    accentColor = new Color(0.231f, 0.510f, 0.769f, 1f)
+                },
+                new CodexHazardEntry
+                {
+                    id = "hazard_folded_ramp",
+                    title = "折纸斜坡",
+                    subtitle = "跨层通道 · 侧面阻隔",
+                    description = "连接不同高度板面的折叠纸坡，可顺坡平滑通行高低层区域。斜坡两侧受高度落差限制，无法从侧方直接横穿切入。",
+                    accentColor = new Color(0.796f, 0.494f, 0.200f, 1f)
+                },
+                new CodexHazardEntry
+                {
+                    id = "hazard_high_step",
+                    title = "高台台阶",
+                    subtitle = "单级攀爬 · 高差阻断",
+                    description = "构成多层立体赛场的高台角块与阶梯地形。角色可直接跨越 1 级高度差；垂直落差超过 1 级时无法通行，需绕行斜坡或逐级攀登。",
+                    accentColor = new Color(0.569f, 0.427f, 0.267f, 1f)
                 },
                 new CodexHazardEntry
                 {
                     id = "hazard_coin_crate",
-                    title = "金币刷新点",
-                    subtitle = "周期投放 · 核心争夺",
-                    description = "地图定时投放金币的高价值区域，率先抵达或趁对手抢币后冲撞截胡均可建立优势。",
+                    title = "金币矿点",
+                    subtitle = "预警刷新 · 核心争夺",
+                    description = "地图中周期投放金币的高价值矿点与托盘。刷新前地面会提前给出预警提示，率先抢占或趁对手拾币后冲撞截胡均可建立优势。",
                     accentColor = new Color(0.925f, 0.627f, 0.078f, 1f)
                 },
                 new CodexHazardEntry
                 {
                     id = "hazard_arena_edge",
-                    title = "赛场边界",
-                    subtitle = "围栏限位 · 防出界",
-                    description = "限定对局空间的四周边框，被连续冲撞压制到角落时极易丢失身位。",
+                    title = "赛场围栏边界",
+                    subtitle = "外周限位 · 边角博弈",
+                    description = "环绕赛场四周的纸艺围栏，限定有效作战空间并阻挡冲出板面，本身不会造成伤害。被压制到角落时活动空间受限，需注意借位脱身。",
                     accentColor = new Color(0.078f, 0.651f, 0.451f, 1f)
                 }
             };

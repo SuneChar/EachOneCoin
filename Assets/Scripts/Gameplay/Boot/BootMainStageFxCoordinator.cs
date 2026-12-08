@@ -25,6 +25,8 @@ namespace EachOneCoin.Gameplay.Boot
         private IBootUiAudioService audioService;
         private BootHoverAction lastHoverAction = BootHoverAction.None;
         private bool bound;
+        private bool mainVisible = true;
+        private bool flipFrozen;
 
         public event Action WardrobeFoldClicked;
         public event Action CodexFoldClicked;
@@ -120,10 +122,12 @@ namespace EachOneCoin.Gameplay.Boot
         public void SetMainVisible(bool isMainVisible)
         {
             lastHoverAction = BootHoverAction.None;
-            if (sandboardBackground != null) sandboardBackground.SetPaused(!isMainVisible);
-            if (dynamicBackdropExtras != null) dynamicBackdropExtras.SetPaused(!isMainVisible);
-            if (parallaxController != null) parallaxController.SetMainVisible(isMainVisible);
-            if (orbitApparatus != null) orbitApparatus.SetPaused(!isMainVisible);
+            mainVisible = isMainVisible;
+            if (isMainVisible && (pageFlipTransition == null || !pageFlipTransition.IsPlaying))
+            {
+                flipFrozen = false;
+            }
+            ApplyAnimationPauseState();
             if (wardrobeCornerFold != null) wardrobeCornerFold.gameObject.SetActive(isMainVisible);
             if (codexCornerFold != null) codexCornerFold.gameObject.SetActive(isMainVisible);
             if (versionStampObject != null) versionStampObject.SetActive(isMainVisible);
@@ -138,6 +142,22 @@ namespace EachOneCoin.Gameplay.Boot
                     orbitApparatus.RefreshRosterImmediate(false);
                 }
             }
+        }
+
+        public void SetFlipPerformanceFreeze(bool frozen)
+        {
+            if (flipFrozen == frozen) return;
+            flipFrozen = frozen;
+            ApplyAnimationPauseState();
+        }
+
+        private void ApplyAnimationPauseState()
+        {
+            bool pauseStage = !mainVisible || flipFrozen;
+            if (sandboardBackground != null) sandboardBackground.SetPaused(pauseStage);
+            if (dynamicBackdropExtras != null) dynamicBackdropExtras.SetPaused(pauseStage);
+            if (parallaxController != null) parallaxController.SetMainVisible(!pauseStage);
+            if (orbitApparatus != null) orbitApparatus.SetPaused(pauseStage);
         }
 
         public void SetHoverAction(BootHoverAction action)
@@ -230,13 +250,14 @@ namespace EachOneCoin.Gameplay.Boot
                 Color dotCol = isGold ? new Color(0.122f, 0.133f, 0.157f, 0.12f) : new Color(1f, 0.93f, 0.94f, 0.16f);
                 float dur = themeConfig != null ? themeConfig.pageFlipDuration : 0.62f;
                 // 点击左上角 -> 严格从左上向右下翻开
+                SetFlipPerformanceFreeze(true);
                 pageFlipTransition.PlayFlip(
                     BootPageFlipGraphic.FlipCorner.TopLeft,
                     factionColor,
                     dotCol,
                     true,
                     onMidpoint,
-                    null,
+                    () => SetFlipPerformanceFreeze(false),
                     dur);
             }
             else
@@ -253,13 +274,14 @@ namespace EachOneCoin.Gameplay.Boot
                 Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
                 float dur = themeConfig != null ? themeConfig.pageFlipDuration : 0.62f;
                 // 点击换装页右下角返回 -> 严格从右下向左上翻回主界面
+                SetFlipPerformanceFreeze(true);
                 pageFlipTransition.PlayFlip(
                     BootPageFlipGraphic.FlipCorner.BottomRight,
                     paper,
                     Color.clear,
                     false,
                     onMidpoint,
-                    null,
+                    () => SetFlipPerformanceFreeze(false),
                     dur);
             }
             else
@@ -277,13 +299,14 @@ namespace EachOneCoin.Gameplay.Boot
                 Color cobalt = themeConfig != null ? themeConfig.factionBlue : new Color(0.110f, 0.369f, 0.890f, 1f);
                 float dur = themeConfig != null ? themeConfig.pageFlipDuration : 0.62f;
                 // 点击右下角 -> 严格从右下向左上翻开
+                SetFlipPerformanceFreeze(true);
                 pageFlipTransition.PlayFlip(
                     BootPageFlipGraphic.FlipCorner.BottomRight,
                     cobalt,
                     new Color(1f, 1f, 1f, 0.16f),
                     true,
                     onMidpoint,
-                    null,
+                    () => SetFlipPerformanceFreeze(false),
                     dur);
             }
             else
@@ -300,13 +323,14 @@ namespace EachOneCoin.Gameplay.Boot
                 Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
                 float dur = themeConfig != null ? themeConfig.pageFlipDuration : 0.62f;
                 // 点击图鉴页左上角返回 -> 严格从左上向右下翻回主界面
+                SetFlipPerformanceFreeze(true);
                 pageFlipTransition.PlayFlip(
                     BootPageFlipGraphic.FlipCorner.TopLeft,
                     paper,
                     Color.clear,
                     false,
                     onMidpoint,
-                    null,
+                    () => SetFlipPerformanceFreeze(false),
                     dur);
             }
             else

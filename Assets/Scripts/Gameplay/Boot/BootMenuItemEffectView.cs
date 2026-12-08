@@ -35,6 +35,8 @@ namespace EachOneCoin.Gameplay.Boot
         private float hoverBlend;
         private Vector2 baseTextPos;
         private Vector2 baseAnimPos;
+        private float baseNavDashWidth = 14f;
+        private Vector3 baseNavDashScale = Vector3.one;
         private bool baseCaptured;
 
         public void ConfigureHoverSink(IBootHoverSink sink)
@@ -114,6 +116,11 @@ namespace EachOneCoin.Gameplay.Boot
             if (anchorFollower == null) anchorFollower = GetComponent<BootAnchorFollower>();
             if (textPairRoot != null) baseTextPos = textPairRoot.anchoredPosition;
             if (animRoot != null) baseAnimPos = animRoot.anchoredPosition;
+            if (navDash != null)
+            {
+                baseNavDashWidth = navDash.sizeDelta.x > 0.1f ? navDash.sizeDelta.x : 14f;
+                baseNavDashScale = navDash.localScale;
+            }
         }
 
         private void ApplyVisuals(float t)
@@ -150,7 +157,8 @@ namespace EachOneCoin.Gameplay.Boot
 
             if (navDash != null)
             {
-                navDash.sizeDelta = new Vector2(Mathf.Lerp(14f, 26f, t), navDash.sizeDelta.y);
+                float widthScale = Mathf.Lerp(1f, 26f / baseNavDashWidth, t);
+                navDash.localScale = new Vector3(baseNavDashScale.x * widthScale, baseNavDashScale.y, baseNavDashScale.z);
             }
             if (navDashImage != null) navDashImage.color = Color.Lerp(DashRest, Vermilion, t);
 

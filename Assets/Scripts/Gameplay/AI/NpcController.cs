@@ -131,6 +131,8 @@ namespace EachOneCoin.Gameplay
         // Present the same actual held-time ratio that CombatController receives.
         public float WindupCharge(int id) => IsWindingUp(id) ? CombatController.NormalizeCharge(chargeHeld[id], FullChargeSeconds) : 1f;
         internal bool HasWaypoint(int id) => pathIndices[id] < paths[id].Count;
+        private bool NeedsReconnectReturn(int id, GridPosition cell)
+            => match.Model.PaintRule == PaintDifficulty.Connected && !match.Model.Grid.IsConnected(id, cell);
 
         public void Tick(int id, float deltaTime)
         {
@@ -143,8 +145,16 @@ namespace EachOneCoin.Gameplay
             avoidRemaining[id] = Mathf.Max(0f, avoidRemaining[id] - Mathf.Max(0f, deltaTime));
             if (escapeRemaining[id] > 0f) { TickAttack(id, deltaTime); TickEscape(id, deltaTime); return; }
             var cell = match.Grid.WorldToCell(character.transform.position);
-            bool returning = !match.Model.Grid.IsConnected(id, cell);
+            bool returning = NeedsReconnectReturn(id, cell);
             TickAttack(id, deltaTime);
+            if (match.Model.PaintRule != PaintDifficulty.Connected &&
+                character.PaintProgress.IsActive &&
+                character.PaintProgress.Cell.Equals(cell) &&
+                match.Coins.IsCoinTarget(cell))
+            {
+                character.MoveWithVelocity(Vector3.zero, deltaTime);
+                return;
+            }
             UpdateChase(id, returning, deltaTime);
             retries[id] = Mathf.Max(0f, retries[id] - deltaTime);
             var path = paths[id];
@@ -213,7 +223,7 @@ namespace EachOneCoin.Gameplay
                         explorationPaths[id] = false;
                         continuedExploration = true;
                         cell = match.Grid.WorldToCell(character.transform.position);
-                        returning = !match.Model.Grid.IsConnected(id, cell);
+                        returning = NeedsReconnectReturn(id, cell);
                         goto ChoosePath;
                     }
                     character.MoveWithVelocity(Vector3.zero, deltaTime); return;

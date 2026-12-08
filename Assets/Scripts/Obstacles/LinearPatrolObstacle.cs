@@ -17,12 +17,13 @@ public class LinearPatrolObstacle : ObstacleBehaviour
     public Vector3 ConfiguredEndOffset => endOffset;
     public float ConfiguredSpeed => speed;
 
-    public void ApplyNetworkPosition(Vector3 position)
+    public void ApplyNetworkPosition(Vector3 position, bool snap = false)
     {
         replicaPosition = position;
-        if (!hasReplicaPosition)
+        if (!hasReplicaPosition || snap)
         {
-            body.position = position;
+            if (body != null) body.position = position;
+            transform.position = position;
             hasReplicaPosition = true;
         }
     }

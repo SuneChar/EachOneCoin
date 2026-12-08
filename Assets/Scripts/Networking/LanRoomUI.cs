@@ -121,6 +121,8 @@ public sealed class LanRoomUI : MonoBehaviour
         if (qrUI != null)
         {
             qrUI.Initialize(network);
+            qrUI.ScanError -= OnQrScanError;
+            qrUI.ScanError += OnQrScanError;
             if (paperRefs != null) qrUI.BindPaperViews(paperRefs.ScanCameraRawImage, paperRefs.ScanStatusText);
         }
         BindPaperListeners();
@@ -130,11 +132,12 @@ public sealed class LanRoomUI : MonoBehaviour
         }
 
         if (panel != null) panel.SetActive(false);
-        if ((network.HasRecoverySession && !NetworkClient.active && !NetworkServer.active) || (network.HasSnapshot && NetworkClient.isConnected)) Open();
+        if ((network.HasRecoverySession && !EachOneCoin.Gameplay.Replay.ReplaySelection.ReturnToList && !NetworkClient.active && !NetworkServer.active) || (network.HasSnapshot && NetworkClient.isConnected)) Open();
     }
 
     private void OnDestroy()
     {
+        if (qrUI != null) qrUI.ScanError -= OnQrScanError;
         if (difficultyView != null) difficultyView.RemoveListener(OnDifficultyChanged);
         if (wardrobeButton != null)
             wardrobeButton.onClick.RemoveListener(OpenWardrobe);
@@ -147,11 +150,13 @@ public sealed class LanRoomUI : MonoBehaviour
 
     public void Host()
     {
+        if (SceneTransitionOverlay.BlocksGameplay) return;
         if (network != null) network.HostRoom();
     }
 
     public void Join()
     {
+        if (SceneTransitionOverlay.BlocksGameplay) return;
         if (network != null && address != null) network.JoinRoom(address.text);
     }
 
@@ -235,11 +240,13 @@ public sealed class LanRoomUI : MonoBehaviour
 
     public void StartMatch()
     {
+        if (SceneTransitionOverlay.BlocksGameplay) return;
         if (network != null) network.StartMovementTest();
     }
 
     public void Reconnect()
     {
+        if (SceneTransitionOverlay.BlocksGameplay) return;
         if (network != null) network.Reconnect();
     }
 
@@ -296,6 +303,7 @@ public sealed class LanRoomUI : MonoBehaviour
 
     public void Close()
     {
+        if (SceneTransitionOverlay.BlocksGameplay || (network != null && network.MatchStarted)) return;
         if (host != null && host.IsTransitionLocked) return;
         if (panel == null) return;
 
@@ -321,6 +329,7 @@ public sealed class LanRoomUI : MonoBehaviour
 
     public void LeaveCurrentRoomToIdle()
     {
+        if (SceneTransitionOverlay.BlocksGameplay || (network != null && network.MatchStarted)) return;
         if (network == null) return;
         if (NetworkClient.active || NetworkServer.active)
         {
@@ -348,7 +357,8 @@ public sealed class LanRoomUI : MonoBehaviour
         if (status != null) status.text = network.Status;
 
         bool active = NetworkClient.active || NetworkServer.active;
-        bool isHosting = NetworkServer.active && network.HasSnapshot && !network.MatchStarted;
+        bool isHostPane = NetworkServer.active && network.HasSnapshot;
+        bool isHosting = isHostPane && !network.MatchStarted;
         bool isGuest = !NetworkServer.active && NetworkClient.isConnected && network.HasSnapshot;
         bool isScanning = qrUI != null && qrUI.IsScanning;
 
@@ -360,9 +370,9 @@ public sealed class LanRoomUI : MonoBehaviour
         if (startButton != null)
         {
             startButton.interactable = isHosting;
-            if (paperRefs != null && startButton.gameObject.activeSelf != isHosting)
+            if (paperRefs != null && startButton.gameObject.activeSelf != isHostPane)
             {
-                startButton.gameObject.SetActive(isHosting);
+                startButton.gameObject.SetActive(isHostPane);
             }
         }
         if (wardrobeButton != null) wardrobeButton.interactable = wardrobe != null && !network.MatchStarted;
@@ -393,7 +403,7 @@ public sealed class LanRoomUI : MonoBehaviour
         if (mapView != null && mapView.Button != null)
             mapView.Button.interactable = isHosting && compatibleMaps != null && compatibleMaps.Length > 1;
 
-        int paneMode = isHosting ? PaneHost : (isGuest ? PaneGuest : (isScanning ? PaneScan : PaneIdle));
+        int paneMode = isHostPane ? PaneHost : (isGuest ? PaneGuest : (isScanning ? PaneScan : PaneIdle));
         UpdatePaperPanes(paneMode, active, isScanning);
         UpdateStatusDot(paneMode, active, isScanning);
         UpdateStampNotice();
@@ -548,6 +558,14 @@ public sealed class LanRoomUI : MonoBehaviour
             || statusText.IndexOf("不匹配", StringComparison.Ordinal) >= 0
             || statusText.IndexOf("无效", StringComparison.Ordinal) >= 0
             || statusText.IndexOf("失效", StringComparison.Ordinal) >= 0;
+    }
+
+    private void OnQrScanError(string errorMessage)
+    {
+        if (!string.IsNullOrEmpty(errorMessage))
+        {
+            ShowStampNotice(errorMessage);
+        }
     }
 
     private void ShowStampNotice(string message)

@@ -11,7 +11,7 @@ namespace EachOneCoin.Gameplay.Boot
             BottomRight = 1
         }
 
-        private const int CurveSteps = 10;
+        private const int CurveSteps = 8;
         private const float InvSqrt2 = 0.70710678f;
 
         // 温润厚卡纸背色板（克制不刺眼，带真实纸张弯曲明暗梯度）
@@ -167,14 +167,14 @@ namespace EachOneCoin.Gameplay.Boot
                 vh.AddTriangle(baseIdx, baseIdx + i, baseIdx + i + 1);
             }
 
-            // 细腻点阵网屏（收紧步长与顶点上限，避免移动端翻页顶点尖峰）
+            // 细腻点阵网屏（放宽网格步长大幅压低 CPU 顶点量，避免翻页期间顶点尖峰）
             if (_drawRevealDots && _revealDotColor.a > 0.004f)
             {
                 Color dc = _revealDotColor;
                 dc.a *= alphaScale;
                 Color32 dotCol = dc;
-                float step = Mathf.Max(40f, Mathf.Min(w, h) / 18f);
-                float dotR = step * 0.085f;
+                float step = Mathf.Max(96f, Mathf.Min(w, h) / 8f);
+                float dotR = Mathf.Min(5.5f, step * 0.055f);
                 float maxU = Mathf.Min(w, d - dotR);
                 for (float u = step * 0.5f; u < maxU; u += step)
                 {

@@ -70,6 +70,8 @@ namespace EachOneCoin.Gameplay.Replay
         private int page;
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
+        public bool IsDeleteConfirmOpen => deleteConfirmation != null && deleteConfirmation.activeSelf;
+        public GameObject DeleteConfirmationPanel => deleteConfirmation;
 
         public void Initialize(IBootReplayHost owner)
         {
@@ -159,7 +161,6 @@ namespace EachOneCoin.Gameplay.Replay
         {
             if (Mirror.NetworkClient.active || Mirror.NetworkServer.active) return;
             page = 0;
-            summaries.Clear();
             if (panel != null) panel.SetActive(true);
             if (host != null) host.SetReplayOpen(true);
             Reload(ReplayStorage.LastSaveWarning);
@@ -167,6 +168,11 @@ namespace EachOneCoin.Gameplay.Replay
 
         public void Close()
         {
+            if (IsDeleteConfirmOpen)
+            {
+                CancelDelete();
+                return;
+            }
             if (host != null && Application.isPlaying)
             {
                 host.RequestCloseReplay(CloseImmediate);
@@ -267,7 +273,10 @@ namespace EachOneCoin.Gameplay.Replay
                     favoriteLabels[i].color = favorite ? FavoriteActiveColor : InkMutedColor;
                 }
             }
-            if (panel != null) GamepadNavigation.Configure(panel);
+            if (panel != null && !IsDeleteConfirmOpen && (InputDeviceTracker.Instance == null || InputDeviceTracker.Instance.UsingGamepad))
+            {
+                GamepadNavigation.Configure(panel);
+            }
         }
 
         private RowSummary GetSummary(string path)
@@ -460,14 +469,20 @@ namespace EachOneCoin.Gameplay.Replay
 
         private void Select(int row)
         {
+            if (SceneTransitionOverlay.BlocksGameplay) return;
             int index = RowIndex(row);
             ArenaMapDefinition[] maps = host != null ? host.ReplayMaps : null;
             if (index < 0 || index >= paths.Length || !ReplayStorage.TryLoad(paths[index], out var data, out _) || !ReplayStorage.TryResolveMap(data, maps, out var map, out _)) return;
-            var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
-            ProjectProgression.RecordReplayWatched(progression);
             ReplaySelection.Pending = data;
             ReplaySelection.PendingMap = map;
-            SceneTransitionOverlay.Load("ArenaScene");
+            if (!SceneTransitionOverlay.Load("ArenaScene"))
+            {
+                ReplaySelection.Pending = null;
+                ReplaySelection.PendingMap = null;
+                return;
+            }
+            var progression = GameArchitecture.Interface.GetSystem<ProgressionSystem>();
+            ProjectProgression.RecordReplayWatched(progression);
         }
     }
 }

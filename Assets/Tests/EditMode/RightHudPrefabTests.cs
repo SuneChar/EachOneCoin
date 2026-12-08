@@ -40,7 +40,10 @@ namespace EachOneCoin.Tests
             int count = instance.transform.childCount;
             init.Invoke(view, new object[] { grid, spawns, new GridPosition[0], null });
             Assert.That(instance.transform.childCount, Is.EqualTo(count));
-            Assert.That(((RectTransform)instance.transform).anchoredPosition, Is.EqualTo(new Vector2(-35f, 27f)));
+            var rect = (RectTransform)instance.transform;
+            Assert.That(rect.anchorMin, Is.EqualTo(new Vector2(0f, 1f)));
+            Assert.That(rect.anchorMax, Is.EqualTo(new Vector2(0f, 1f)));
+            Assert.That(rect.anchoredPosition, Is.EqualTo(new Vector2(35f, -27f)));
             Assert.That(instance.transform.Find("GridLayer"), Is.Not.Null);
             var markerType = Type.GetType("EachOneCoin.Gameplay.MinimapPlayerMarkerView, Assembly-CSharp", true);
             Assert.That(instance.transform.Find("PlayerMarker_0").GetComponent(markerType), Is.Not.Null);

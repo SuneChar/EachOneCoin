@@ -31,9 +31,20 @@ namespace EachOneCoin.Gameplay.Codex
                 return false;
             }
 
+            string json;
             try
             {
-                string json = File.ReadAllText(filePath, Encoding.UTF8);
+                json = File.ReadAllText(filePath, Encoding.UTF8);
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"[JsonProgressionStorage] Failed to read progression file '{filePath}': {ex.Message}");
+                data = null;
+                return false;
+            }
+
+            try
+            {
                 if (string.IsNullOrWhiteSpace(json))
                 {
                     BackupCorruptFile();
@@ -67,6 +78,7 @@ namespace EachOneCoin.Gameplay.Codex
         {
             if (data == null || string.IsNullOrWhiteSpace(filePath)) return;
 
+            string tempPath = null;
             try
             {
                 string dir = Path.GetDirectoryName(filePath);
@@ -76,17 +88,40 @@ namespace EachOneCoin.Gameplay.Codex
                 }
 
                 string json = JsonUtility.ToJson(data, true);
-                string tempPath = filePath + ".tmp";
+                tempPath = filePath + ".tmp";
                 File.WriteAllText(tempPath, json, Encoding.UTF8);
                 if (File.Exists(filePath))
                 {
-                    File.Delete(filePath);
+                    // Windows can transiently deny replacement while another process inspects the file.
+                    // Retry only while the temporary file still exists; never fall back to delete-then-move.
+                    for (int attempt = 0; ; attempt++)
+                    {
+                        try
+                        {
+                            File.Replace(tempPath, filePath, null);
+                            break;
+                        }
+                        catch (IOException) when (attempt < 3 && File.Exists(tempPath))
+                        {
+                            System.Threading.Thread.Sleep(10 * (attempt + 1));
+                        }
+                    }
                 }
-                File.Move(tempPath, filePath);
+                else
+                {
+                    File.Move(tempPath, filePath);
+                }
             }
             catch (Exception ex)
             {
                 Debug.LogWarning($"[JsonProgressionStorage] Failed to save progression file '{filePath}': {ex.Message}");
+            }
+            finally
+            {
+                if (!string.IsNullOrEmpty(tempPath) && File.Exists(tempPath))
+                {
+                    try { File.Delete(tempPath); } catch { }
+                }
             }
         }
 

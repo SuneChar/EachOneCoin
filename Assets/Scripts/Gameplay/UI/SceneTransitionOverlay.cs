@@ -9,6 +9,7 @@ namespace EachOneCoin.Gameplay
     public sealed class SceneTransitionOverlay : MonoBehaviour
     {
         private const string ResourcePath = "UI/SceneTransitionOverlay";
+        private const float MaxNetworkRevealWaitSeconds = 6f;
         private static SceneTransitionOverlay instance;
         [SerializeField] private RectTransform paper;
         [SerializeField] private RectTransform scrollViewport;
@@ -26,6 +27,9 @@ namespace EachOneCoin.Gameplay
         private bool networkManaged;
         private bool networkPrepared;
         private bool revealing;
+        private bool restoreTimeScaleSubscribed;
+        private Coroutine coverCoroutine;
+        private Coroutine revealCoroutine;
         private int lastPercent = -1;
         private string lastStatus;
         public static bool BlocksGameplay => instance != null;
@@ -80,7 +84,7 @@ namespace EachOneCoin.Gameplay
             instance.enteringArena = sceneName == "ArenaScene";
             instance.SetUnrolled(animateCover ? 0f : 1f);
             instance.SetStatus("正在加载", 0f);
-            if (animateCover) instance.StartCoroutine(instance.AnimateScroll(0f, 1f, instance.coverDuration));
+            if (animateCover) instance.coverCoroutine = instance.StartCoroutine(instance.NetworkCoverRoutine());
         }
 
         public static IEnumerator PrepareNetworkReveal()
@@ -98,8 +102,14 @@ namespace EachOneCoin.Gameplay
         public static void RevealNetworkAt(double revealAt, System.Action onComplete = null)
         {
             if (instance == null || !instance.networkManaged) { onComplete?.Invoke(); return; }
-            if (double.IsNaN(revealAt) || double.IsInfinity(revealAt)) { Debug.LogWarning("无效的联机揭幕时间。"); return; }
-            if (!instance.revealing) instance.StartCoroutine(instance.NetworkRevealRoutine(revealAt, onComplete));
+            if (double.IsNaN(revealAt) || double.IsInfinity(revealAt))
+            {
+                Debug.LogWarning("无效的联机揭幕时间，立即执行安全撤幕。");
+                revealAt = 0d;
+            }
+            if (instance.revealing) return;
+            instance.StopCoverCoroutine();
+            instance.revealCoroutine = instance.StartCoroutine(instance.NetworkRevealRoutine(revealAt, onComplete));
         }
 
         public static void CancelNetwork()
@@ -112,6 +122,7 @@ namespace EachOneCoin.Gameplay
             if (instance == null) return;
             var previous = instance;
             instance = null;
+            previous.StopActiveTransitionCoroutines();
             Destroy(previous.gameObject);
         }
 
@@ -124,9 +135,37 @@ namespace EachOneCoin.Gameplay
             }
         }
 
+        private void StopCoverCoroutine()
+        {
+            if (coverCoroutine != null)
+            {
+                StopCoroutine(coverCoroutine);
+                coverCoroutine = null;
+            }
+        }
+
+        private void StopActiveTransitionCoroutines()
+        {
+            StopCoverCoroutine();
+            if (revealCoroutine != null)
+            {
+                StopCoroutine(revealCoroutine);
+                revealCoroutine = null;
+            }
+            revealing = false;
+        }
+
+        private IEnumerator NetworkCoverRoutine()
+        {
+            yield return AnimateScroll(0f, 1f, coverDuration);
+            coverCoroutine = null;
+        }
+
         private IEnumerator NetworkRevealRoutine(double revealAt, System.Action onComplete)
         {
             revealing = true;
+            if (double.IsNaN(revealAt) || double.IsInfinity(revealAt)) revealAt = 0d;
+            SetUnrolled(1f);
             float deadline = Time.realtimeSinceStartup + 20f;
             while (enteringArena && !arenaInitialized && Time.realtimeSinceStartup < deadline) yield return null;
             if (!networkPrepared)
@@ -134,12 +173,29 @@ namespace EachOneCoin.Gameplay
                 yield return WaitForStableFrames();
                 if (enteringArena && arenaInitialized) PrepareCameraIntro();
             }
-            while (revealAt > 0d && Mirror.NetworkTime.time < revealAt && Mirror.NetworkClient.isConnected) yield return null;
+            if (revealAt > 0d)
+            {
+                float syncDeadline = Time.realtimeSinceStartup + MaxNetworkRevealWaitSeconds;
+                while (Mirror.NetworkTime.time < revealAt && Mirror.NetworkClient.isConnected && Time.realtimeSinceStartup < syncDeadline) yield return null;
+                if (Mirror.NetworkTime.time < revealAt && Mirror.NetworkClient.isConnected)
+                    Debug.LogWarning("联机揭幕时间等待超时，自动揭幕。");
+            }
             yield return AnimateScroll(1f, 0f, revealDuration);
             if (introCamera != null) yield return AnimateCameraIntro();
+            revealCoroutine = null;
             if (instance == this) instance = null;
             Destroy(gameObject);
             onComplete?.Invoke();
+        }
+
+        private void OnSceneLoadedRestoreTimeScale(Scene _, LoadSceneMode __)
+        {
+            if (restoreTimeScaleSubscribed)
+            {
+                SceneManager.sceneLoaded -= OnSceneLoadedRestoreTimeScale;
+                restoreTimeScaleSubscribed = false;
+            }
+            if (Time.timeScale == 0f) Time.timeScale = 1f;
         }
 
         private IEnumerator LoadRoutine(string sceneName)
@@ -147,14 +203,33 @@ namespace EachOneCoin.Gameplay
             enteringArena = sceneName == "ArenaScene";
             SetStatus("正在加载", 0f);
             yield return AnimateScroll(0f, 1f, coverDuration);
+            if (!restoreTimeScaleSubscribed)
+            {
+                SceneManager.sceneLoaded += OnSceneLoadedRestoreTimeScale;
+                restoreTimeScaleSubscribed = true;
+            }
             AsyncOperation operation = null;
             try { operation = SceneManager.LoadSceneAsync(sceneName); }
             catch (System.Exception error) { Debug.LogException(error); }
-            if (operation == null) { Destroy(gameObject); yield break; }
+            if (operation == null)
+            {
+                if (restoreTimeScaleSubscribed)
+                {
+                    SceneManager.sceneLoaded -= OnSceneLoadedRestoreTimeScale;
+                    restoreTimeScaleSubscribed = false;
+                }
+                Destroy(gameObject);
+                yield break;
+            }
             while (!operation.isDone)
             {
                 SetStatus("正在加载", Mathf.Clamp01(operation.progress / 0.9f));
                 yield return null;
+            }
+            if (restoreTimeScaleSubscribed)
+            {
+                SceneManager.sceneLoaded -= OnSceneLoadedRestoreTimeScale;
+                restoreTimeScaleSubscribed = false;
             }
             SetStatus("正在准备", 1f);
             float deadline = Time.realtimeSinceStartup + 20f;
@@ -284,6 +359,11 @@ namespace EachOneCoin.Gameplay
 
         private void OnDestroy()
         {
+            if (restoreTimeScaleSubscribed)
+            {
+                SceneManager.sceneLoaded -= OnSceneLoadedRestoreTimeScale;
+                restoreTimeScaleSubscribed = false;
+            }
             if (introCamera != null) introCamera.localPosition = cameraRestPosition;
             if (instance == this) instance = null;
         }

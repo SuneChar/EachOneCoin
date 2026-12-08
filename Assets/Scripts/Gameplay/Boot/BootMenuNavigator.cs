@@ -45,6 +45,9 @@ namespace EachOneCoin.Gameplay.Boot
             ? stageFx.CurrentPlayMode
             : (startModeToggle != null ? startModeToggle.CurrentMode : BootPlayMode.Solo);
         public bool IsTransitionLocked => transitionGate != null && transitionGate.IsLocked;
+        private bool HasActiveTransition => modeLaunchCoroutine != null
+            || menuTransitionCoroutine != null
+            || (pageFlipTransition != null && pageFlipTransition.IsPlaying);
 
         private void Awake()
         {
@@ -107,7 +110,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         public void NotifyMainMenuVisibility(bool isMainVisible)
         {
-            if (isMainVisible && transitionGate != null)
+            if (isMainVisible && transitionGate != null && !HasActiveTransition)
             {
                 transitionGate.ForceUnlock();
             }
@@ -138,7 +141,12 @@ namespace EachOneCoin.Gameplay.Boot
 
             stageFx?.PlayStartBurst(mode);
 
-            if (modeLaunchCoroutine != null) StopCoroutine(modeLaunchCoroutine);
+            if (modeLaunchCoroutine != null)
+            {
+                StopCoroutine(modeLaunchCoroutine);
+                modeLaunchCoroutine = null;
+                if (transitionGate != null) transitionGate.Release();
+            }
             modeLaunchCoroutine = StartCoroutine(LaunchModeAfterBriefBeat(mode));
         }
 
@@ -212,7 +220,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         public void RequestCloseWardrobe(Action closeAction)
         {
-            if (closeAction == null) return;
+            if (IsTransitionLocked || closeAction == null) return;
             if (stageFx != null)
             {
                 stageFx.PlayWardrobeCloseFlip(closeAction);
@@ -240,7 +248,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         public void RequestCloseCodex(Action closeAction)
         {
-            if (closeAction == null) return;
+            if (IsTransitionLocked || closeAction == null) return;
             if (stageFx != null)
             {
                 stageFx.PlayCodexCloseFlip(closeAction);
@@ -253,7 +261,12 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void StartMenuTransition(float delaySeconds, Action openAction, bool resetFoldsAfter)
         {
-            if (menuTransitionCoroutine != null) StopCoroutine(menuTransitionCoroutine);
+            if (menuTransitionCoroutine != null)
+            {
+                StopCoroutine(menuTransitionCoroutine);
+                menuTransitionCoroutine = null;
+                if (transitionGate != null) transitionGate.Release();
+            }
             menuTransitionCoroutine = StartCoroutine(RunMenuTransitionAfterBeat(delaySeconds, openAction, resetFoldsAfter));
         }
 
@@ -319,13 +332,14 @@ namespace EachOneCoin.Gameplay.Boot
 
             ResolveAudioService()?.PlayUiSound(BootAudioKeys.PageTurnOpen);
             Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
+            stageFx?.SetFlipPerformanceFreeze(true);
             pageFlipTransition.PlayFlip(
                 BootPageFlipGraphic.FlipCorner.BottomRight,
                 paper,
                 Color.clear,
                 false,
                 onSwapTargetPage,
-                null,
+                () => stageFx?.SetFlipPerformanceFreeze(false),
                 0.54f);
         }
 
@@ -340,13 +354,14 @@ namespace EachOneCoin.Gameplay.Boot
 
             ResolveAudioService()?.PlayUiSound(BootAudioKeys.PageTurnClose);
             Color paper = themeConfig != null ? themeConfig.paperBackground : new Color(0.937f, 0.925f, 0.886f, 1f);
+            stageFx?.SetFlipPerformanceFreeze(true);
             pageFlipTransition.PlayFlip(
                 BootPageFlipGraphic.FlipCorner.TopLeft,
                 paper,
                 Color.clear,
                 false,
                 onSwapTargetPage,
-                null,
+                () => stageFx?.SetFlipPerformanceFreeze(false),
                 0.50f);
         }
 

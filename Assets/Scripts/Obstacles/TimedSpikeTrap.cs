@@ -40,6 +40,7 @@ public class TimedSpikeTrap : ObstacleBehaviour
     private float tintFraction = -1f;
     private Vector3 spikeRestScale = Vector3.one;
     private float scaleFraction = -1f;
+    private bool spikesInitialized;
     private const float ReplicaTimeout = 0.35f;
     public float NetworkSpikeHeight => spikes != null ? spikes.localPosition.y : 0f;
     public float ConfiguredVisibleDuration => visibleDuration;
@@ -51,15 +52,16 @@ public class TimedSpikeTrap : ObstacleBehaviour
     public float ConfiguredRaisedLengthScale => raisedLengthScale;
     public float ConfiguredRetractedLengthScale => retractedLengthScale;
 
-    public void ApplyNetworkState(bool active, float fraction, float spikeHeight)
+    public void ApplyNetworkState(bool active, float fraction, float spikeHeight, bool snap = false)
     {
+        EnsureInitialized();
         bool stateChanged = !hasReplica || isVisible != active;
         isVisible = active;
         replicaRemaining = Mathf.Clamp01(fraction) * Duration;
-        if (stateChanged) remaining = replicaRemaining;
+        if (stateChanged || snap) remaining = replicaRemaining;
         lastReplicaTime = Time.unscaledTime;
         replicaSpikeHeight = spikeHeight;
-        if (!hasReplica && spikes != null)
+        if ((!hasReplica || snap) && spikes != null)
         {
             var position = spikes.localPosition;
             position.y = spikeHeight;
@@ -99,17 +101,30 @@ public class TimedSpikeTrap : ObstacleBehaviour
         SyncSpikeTint(RaiseFraction);
     }
 
+    private void Awake()
+    {
+        EnsureInitialized();
+    }
+
+    private void EnsureInitialized()
+    {
+        if (visual != null && !visual.activeSelf) visual.SetActive(true);
+        if (spikesInitialized || spikes == null) return;
+        spikesInitialized = true;
+        basePosition = spikes.localPosition;
+        spikeRestScale = spikes.localScale;
+        spikeRenderer = spikes.GetComponent<MeshRenderer>();
+    }
+
     private void Start()
     {
+        EnsureInitialized();
+        if (hasReplica) return;
         isVisible = initiallyVisible;
         remaining = Duration;
-        if (visual != null) visual.SetActive(true);
         if (spikes != null)
         {
-            basePosition = spikes.localPosition;
-            spikeRestScale = spikes.localScale;
             spikes.localPosition = PositionForState(isVisible);
-            spikeRenderer = spikes.GetComponent<MeshRenderer>();
             SyncSpikeVisuals();
         }
     }

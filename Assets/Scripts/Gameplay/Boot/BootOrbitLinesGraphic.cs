@@ -67,6 +67,9 @@ namespace EachOneCoin.Gameplay.Boot
         private float _rotMid = -26f;
         private int _pulseCursor;
         private int _lastDirtyFrame = -1;
+        private bool _paused;
+
+        public void SetPaused(bool paused) => _paused = paused;
 
         private void MarkVerticesDirtyOnce()
         {
@@ -182,6 +185,11 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void Update()
         {
+            if (_paused)
+            {
+                return;
+            }
+
             float dt = Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.05f);
             if (dt <= 0f)
             {

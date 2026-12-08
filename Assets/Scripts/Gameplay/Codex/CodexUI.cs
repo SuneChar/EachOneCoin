@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections;
 using EachOneCoin.Gameplay.Boot;
+using EachOneCoin.Gameplay.UI;
 using QFramework;
 using TMPro;
 using UnityEngine;
@@ -24,6 +25,7 @@ namespace EachOneCoin.Gameplay.Codex
             public string Badge;
             public Color Accent;
             public Sprite Icon;
+            public ArenaMapDefinition MapDefinition;
             public bool Unlocked;
             public bool PendingReveal;
         }
@@ -51,11 +53,16 @@ namespace EachOneCoin.Gameplay.Codex
         [SerializeField] private TMP_Text achievementDescText;
         [SerializeField] private TMP_Text achievementStatsText;
         [SerializeField] private TMP_Text achievementLoreText;
+        [SerializeField] private GameObject mapBlueprintSheetRoot;
+        [SerializeField] private ArenaMapBlueprintView mapBlueprintView;
+        [SerializeField] private TMP_Text mapLoreText;
+        [SerializeField] private TMP_Text mapStatsText;
         [SerializeField, Min(0.1f)] private float achievementRevealSeconds = 1.15f;
         [SerializeField] private BootCornerFoldView returnCornerFold;
         [SerializeField] private Button fallbackBackButton;
 
         private readonly List<CodexEntryCardView> spawnedCards = new List<CodexEntryCardView>();
+        private readonly List<CodexEntryCardView> pooledCards = new List<CodexEntryCardView>();
         private readonly List<EntryRecord> currentEntries = new List<EntryRecord>();
         private IBootUiAudioService audioService;
         private IBootTransitionHost transitionHost;
@@ -71,9 +78,12 @@ namespace EachOneCoin.Gameplay.Codex
         private Coroutine revealRoutine;
         private string revealingId;
         private GameObject focusBeforeZoom;
+        private ArenaMapDefinition lastRenderedCodexMap;
 
         public GameObject Panel => panel;
         public bool IsOpen => panel != null && panel.activeSelf;
+        public bool IsAchievementZoomOpen => achievementZoomPanel != null && achievementZoomPanel.activeSelf;
+        public GameObject AchievementZoomPanel => achievementZoomPanel;
 
         public void Initialize(
             IBootUiAudioService audio,
@@ -132,6 +142,16 @@ namespace EachOneCoin.Gameplay.Codex
             UnbindListeners();
         }
 
+        private void LateUpdate()
+        {
+            if (!IsOpen) return;
+            bool usingGamepad = usingGamepadProvider != null && usingGamepadProvider();
+            GameObject activeRoot = achievementZoomPanel != null && achievementZoomPanel.activeSelf
+                ? achievementZoomPanel
+                : panel;
+            GamepadNavigation.EnsureFocus(activeRoot, usingGamepad);
+        }
+
         public void Open()
         {
             if (panel == null) return;
@@ -140,7 +160,6 @@ namespace EachOneCoin.Gameplay.Codex
             panel.SetActive(true);
             onOpenChanged?.Invoke(true);
             SelectCategory(activeCategory);
-            GamepadNavigation.Configure(panel);
             GamepadNavigation.EnsureFocus(panel, usingGamepadProvider != null && usingGamepadProvider());
         }
 
@@ -228,9 +247,8 @@ namespace EachOneCoin.Gameplay.Codex
                     }
                 }
             }
-            ClearCards();
             currentEntries.Clear();
-            if (contentRoot == null || cardPrefab == null) { ClearDetail(); return; }
+            if (contentRoot == null || cardPrefab == null) { ClearCards(); ClearDetail(); return; }
 
             var model = GameArchitecture.Interface.GetModel<ProgressionModel>();
             Color cobalt = theme != null ? theme.factionBlue : new Color(0.110f, 0.369f, 0.890f, 1f);
@@ -251,12 +269,24 @@ namespace EachOneCoin.Gameplay.Codex
                     break;
             }
 
+            while (spawnedCards.Count > currentEntries.Count)
+            {
+                int last = spawnedCards.Count - 1;
+                var extra = spawnedCards[last];
+                spawnedCards.RemoveAt(last);
+                if (extra != null)
+                {
+                    extra.gameObject.SetActive(false);
+                    pooledCards.Add(extra);
+                }
+            }
+
             int selectedIndex = -1;
             GameObject restoredFocus = null;
             for (int i = 0; i < currentEntries.Count; i++)
             {
                 var entry = currentEntries[i];
-                var card = SpawnCard();
+                var card = AcquireCardAt(i);
                 card.Bind(entry.Id, entry.Title, entry.Subtitle, entry.Description, entry.Badge, entry.Accent, entry.PendingReveal && catalog != null ? catalog.LockedImage : entry.Icon, entry.Unlocked, HandleCardSelected, entry.PendingReveal);
                 if (entry.Id == selectedEntryId) selectedIndex = i;
                 if (!string.IsNullOrEmpty(focusedEntryId) && entry.Id == focusedEntryId) restoredFocus = card.gameObject;
@@ -273,7 +303,10 @@ namespace EachOneCoin.Gameplay.Codex
                 selectedEntryId = null;
                 ClearDetail();
             }
-            if (panel != null && panel.activeInHierarchy) GamepadNavigation.Configure(panel);
+            if (panel != null && panel.activeInHierarchy && usingGamepadProvider != null && usingGamepadProvider())
+            {
+                GamepadNavigation.Configure(panel);
+            }
             if (restoredFocus != null && eventSystem != null) eventSystem.SetSelectedGameObject(restoredFocus);
         }
 
@@ -396,7 +429,8 @@ namespace EachOneCoin.Gameplay.Codex
                     Description = $"尺寸 {map.Width}×{map.Height} 的竞技场地，{(lanOk ? "完整支持单人 AI 与局域网联机对战。" : "为单人模式专属场地，联机大厅选图时自动跳过。")}",
                     Stats = $"地图标识：{map.MapId}\n网格尺寸：{map.Width} × {map.Height}\n联机支持：{(lanOk ? "支持" : "不支持")}",
                     Badge = lanOk ? "单人+联机" : "单人专属",
-                    Icon = map.CodexImage != null ? map.CodexImage : catalog != null ? catalog.MissingArtImage : null,
+                    Icon = null,
+                    MapDefinition = map,
                     Lore = map.CodexLore,
                     Accent = accent,
                     Unlocked = true
@@ -413,6 +447,7 @@ namespace EachOneCoin.Gameplay.Codex
             focusBeforeZoom = EventSystem.current != null ? EventSystem.current.currentSelectedGameObject : null;
             achievementZoomImage.sprite = selected.Icon;
             achievementZoomPanel.SetActive(true);
+            GamepadNavigation.Configure(achievementZoomPanel);
             if (EventSystem.current != null && achievementZoomCloseButton != null) EventSystem.current.SetSelectedGameObject(achievementZoomCloseButton.gameObject);
         }
 
@@ -433,13 +468,20 @@ namespace EachOneCoin.Gameplay.Codex
         private void ApplyDetailLayout()
         {
             bool achievement = activeCategory == CodexCategory.Achievements && achievementLargeImage != null;
-            if (detailDescText != null) detailDescText.gameObject.SetActive(!achievement);
-            if (detailStatsText != null) detailStatsText.gameObject.SetActive(!achievement);
-            if (detailLoreText != null) detailLoreText.gameObject.SetActive(!achievement);
+            bool mapPreview = activeCategory == CodexCategory.Maps && mapBlueprintView != null;
+            bool standard = !achievement && !mapPreview;
+
+            if (detailDescText != null) detailDescText.gameObject.SetActive(standard);
+            if (detailStatsText != null) detailStatsText.gameObject.SetActive(standard);
+            if (detailLoreText != null) detailLoreText.gameObject.SetActive(standard);
             if (achievementDescText != null) achievementDescText.gameObject.SetActive(achievement);
             if (achievementStatsText != null) achievementStatsText.gameObject.SetActive(achievement);
             if (achievementLoreText != null) achievementLoreText.gameObject.SetActive(achievement);
             if (achievementLargeImage != null) achievementLargeImage.gameObject.SetActive(achievement);
+            if (mapBlueprintSheetRoot != null) mapBlueprintSheetRoot.SetActive(mapPreview);
+            if (mapLoreText != null) mapLoreText.gameObject.SetActive(mapPreview);
+            if (mapStatsText != null) mapStatsText.gameObject.SetActive(mapPreview);
+            if (!mapPreview) lastRenderedCodexMap = null;
         }
 
         private void CancelReveal()
@@ -484,12 +526,35 @@ namespace EachOneCoin.Gameplay.Codex
             if (detailStatsText != null) detailStatsText.text = entry.Stats;
             if (achievementDescText != null) achievementDescText.text = entry.Description;
             if (achievementStatsText != null) achievementStatsText.text = entry.Stats;
+            if (mapStatsText != null) mapStatsText.text = entry.Stats;
             bool achievement = activeCategory == CodexCategory.Achievements && achievementLargeImage != null;
+            bool mapPreview = activeCategory == CodexCategory.Maps && mapBlueprintView != null;
             bool revealing = achievement && revealingId == entry.Id;
             if (detailLoreText != null) detailLoreText.text = entry.PendingReveal || revealing ? string.Empty : entry.Lore ?? string.Empty;
             if (achievementLoreText != null) achievementLoreText.text = entry.PendingReveal || revealing ? string.Empty : entry.Lore ?? string.Empty;
+            if (mapLoreText != null) mapLoreText.text = entry.Lore ?? string.Empty;
             if (achievementImageButton != null) achievementImageButton.interactable = achievement && entry.Unlocked && !entry.PendingReveal && !revealing && entry.Icon != null;
-            if (detailImage != null) { detailImage.sprite = entry.Icon; detailImage.enabled = !achievement && entry.Icon != null; }
+            if (detailImage != null) { detailImage.sprite = entry.Icon; detailImage.enabled = !achievement && !mapPreview && entry.Icon != null; }
+            if (mapPreview)
+            {
+                bool hasMap = entry.MapDefinition != null;
+                if (mapBlueprintSheetRoot != null && mapBlueprintSheetRoot.activeSelf != hasMap)
+                {
+                    mapBlueprintSheetRoot.SetActive(hasMap);
+                }
+                if (hasMap)
+                {
+                    if (!ReferenceEquals(lastRenderedCodexMap, entry.MapDefinition))
+                    {
+                        mapBlueprintView.Render(entry.MapDefinition);
+                        lastRenderedCodexMap = entry.MapDefinition;
+                    }
+                }
+                else
+                {
+                    lastRenderedCodexMap = null;
+                }
+            }
             if (achievement && !revealing)
             {
                 achievementLargeImage.sprite = entry.PendingReveal ? (catalog != null ? catalog.LockedImage : null) : entry.Icon;
@@ -509,16 +574,47 @@ namespace EachOneCoin.Gameplay.Codex
             if (achievementStatsText != null) achievementStatsText.text = string.Empty;
             if (detailLoreText != null) detailLoreText.text = string.Empty;
             if (achievementLoreText != null) achievementLoreText.text = string.Empty;
+            if (mapLoreText != null) mapLoreText.text = string.Empty;
+            if (mapStatsText != null) mapStatsText.text = string.Empty;
+            if (mapBlueprintSheetRoot != null) mapBlueprintSheetRoot.SetActive(false);
+            lastRenderedCodexMap = null;
             if (achievementImageButton != null) achievementImageButton.interactable = false;
             if (achievementLargeImage != null) achievementLargeImage.enabled = false;
             if (detailImage != null) { detailImage.sprite = null; detailImage.enabled = false; }
         }
 
-        private CodexEntryCardView SpawnCard()
+        private CodexEntryCardView AcquireCardAt(int index)
         {
-            var instance = Instantiate(cardPrefab, contentRoot);
+            if (index < spawnedCards.Count && spawnedCards[index] != null)
+            {
+                var existing = spawnedCards[index];
+                if (!existing.gameObject.activeSelf) existing.gameObject.SetActive(true);
+                return existing;
+            }
+
+            CodexEntryCardView instance = null;
+            while (pooledCards.Count > 0 && instance == null)
+            {
+                int last = pooledCards.Count - 1;
+                instance = pooledCards[last];
+                pooledCards.RemoveAt(last);
+            }
+
+            if (instance == null)
+            {
+                instance = Instantiate(cardPrefab, contentRoot);
+            }
+
+            instance.transform.SetAsLastSibling();
             instance.gameObject.SetActive(true);
-            spawnedCards.Add(instance);
+            if (index < spawnedCards.Count)
+            {
+                spawnedCards[index] = instance;
+            }
+            else
+            {
+                spawnedCards.Add(instance);
+            }
             return instance;
         }
 
@@ -529,7 +625,7 @@ namespace EachOneCoin.Gameplay.Codex
                 if (spawnedCards[i] != null)
                 {
                     spawnedCards[i].gameObject.SetActive(false);
-                    Destroy(spawnedCards[i].gameObject);
+                    pooledCards.Add(spawnedCards[i]);
                 }
             }
             spawnedCards.Clear();
@@ -538,13 +634,31 @@ namespace EachOneCoin.Gameplay.Codex
         private void HandleCardSelected(string entryId)
         {
             if (IsOpen) audioService?.PlayUiSound(BootAudioKeys.TabSwitch);
+            int previousIndex = -1;
+            if (!string.IsNullOrEmpty(selectedEntryId))
+            {
+                for (int i = 0; i < currentEntries.Count; i++)
+                {
+                    if (currentEntries[i].Id == selectedEntryId)
+                    {
+                        previousIndex = i;
+                        break;
+                    }
+                }
+            }
+
             for (int i = 0; i < currentEntries.Count; i++)
             {
                 if (currentEntries[i].Id == entryId)
                 {
                     if (revealingId != entryId) CancelReveal();
+                    bool switched = previousIndex >= 0 && previousIndex != i;
                     selectedEntryId = entryId;
                     ShowDetail(currentEntries[i]);
+                    if (switched && activeCategory == CodexCategory.Maps && mapBlueprintView != null && currentEntries[i].MapDefinition != null)
+                    {
+                        mapBlueprintView.PlaySwapFlick(i > previousIndex ? 1 : -1);
+                    }
                     if (currentEntries[i].PendingReveal && revealRoutine == null) revealRoutine = StartCoroutine(RevealAchievement(currentEntries[i]));
                     break;
                 }

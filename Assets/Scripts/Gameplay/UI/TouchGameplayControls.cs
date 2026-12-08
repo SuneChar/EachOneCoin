@@ -154,7 +154,7 @@ namespace EachOneCoin.Gameplay
         {
             if (layoutInitialized && (lastSafeArea != Screen.safeArea || lastScreenSize.x != Screen.width || lastScreenSize.y != Screen.height)) RefreshLayout();
             if (match == null || input == null || ui == null || match.Model == null) { SetVisible(false, false); return; }
-            bool available = (Application.isFocused || Application.isEditor) && !match.IsPaused && !ui.NetworkMenuOpen;
+            bool available = (Application.isFocused || Application.isEditor) && !match.IsPaused && !ui.NetworkMenuOpen && !SceneTransitionOverlay.BlocksGameplay;
             var tracker = InputDeviceTracker.Instance;
             if (tracker != null && tracker.UsingGamepad) available = false;
             bool spectating = false;
@@ -170,7 +170,7 @@ namespace EachOneCoin.Gameplay
                 }
             }
             else available = available && match.Model.Status == MatchStatus.Playing && match.Model.Participants[0].Status == ParticipantStatus.Active;
-            SetVisible(available && !spectating && !match.IsReplay, false);
+            SetVisible(available && !match.IsReplay, spectating);
         }
 
         private void SetVisible(bool visible, bool spectating)

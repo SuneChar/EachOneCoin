@@ -19,6 +19,15 @@ namespace EachOneCoin.Gameplay.Boot
         }
 
         private const int FlapCurveSteps = 6;
+        private static readonly Vector2[] HexUnitOffsets =
+        {
+            new Vector2(1f, 0f),
+            new Vector2(0.5f, 0.8660254f),
+            new Vector2(-0.5f, 0.8660254f),
+            new Vector2(-1f, 0f),
+            new Vector2(-0.5f, -0.8660254f),
+            new Vector2(0.5f, -0.8660254f)
+        };
 
         [SerializeField] private CornerPlacement corner = CornerPlacement.TopLeft;
         [SerializeField] private RenderLayerMode layerMode = RenderLayerMode.Combined;
@@ -135,19 +144,24 @@ namespace EachOneCoin.Gameplay.Boot
                 Color32 baseC = MultiplyAlpha(underpageColor);
                 AddTriangle(vh, o, a, b, baseC, baseC, baseC);
 
-                // 2. 内页印刷点阵（步长与点径严格锁定基准 baseLeg，确保背景点阵静止不缩放，仅随覆盖区域扩大平滑露出）
+                // 2. 内页印刷点阵（步长与点径严格锁定基准 baseLeg，采用奇偶行交错半调排布，悬停扩张时背景点阵静止不缩放）
                 if (drawHalftoneDots && dotColor.a > 0.005f)
                 {
                     Color32 dc = MultiplyAlpha(dotColor);
-                    float step = Mathf.Max(9f, baseLeg / 15f);
-                    float radius = step * 0.14f;
+                    float step = Mathf.Max(5.5f, baseLeg / 25f);
+                    float radius = step * 0.185f;
                     float fadeBand = step * 0.75f;
-                    for (float u = step * 0.5f; u < leg - radius; u += step)
+                    float limit = leg - radius;
+                    for (int row = 0; ; row++)
                     {
-                        for (float v = step * 0.5f; u + v < leg - radius; v += step)
+                        float u = (row + 0.5f) * step;
+                        if (u >= limit) break;
+                        float rowOffset = (row & 1) != 0 ? step * 0.5f : 0f;
+                        for (int col = 0; ; col++)
                         {
+                            float v = (col + 0.5f) * step + rowOffset;
                             float distFromCrease = leg - (u + v);
-                            if (distFromCrease <= radius) continue;
+                            if (distFromCrease <= radius) break;
                             float revealAlpha = Mathf.Clamp01((distFromCrease - radius) / fadeBand);
                             byte aByte = (byte)Mathf.RoundToInt(dc.a * revealAlpha);
                             if (aByte == 0) continue;
@@ -289,15 +303,14 @@ namespace EachOneCoin.Gameplay.Boot
         {
             int centerIdx = vh.currentVertCount;
             vh.AddVert(center, c, Vector2.zero);
-            const int segs = 6;
-            for (int i = 0; i < segs; i++)
+            for (int i = 0; i < 6; i++)
             {
-                float rad = i * (Mathf.PI * 2f / segs);
-                vh.AddVert(center + new Vector2(Mathf.Cos(rad) * radius, Mathf.Sin(rad) * radius), c, Vector2.zero);
+                Vector2 dir = HexUnitOffsets[i];
+                vh.AddVert(new Vector3(center.x + dir.x * radius, center.y + dir.y * radius, 0f), c, Vector2.zero);
             }
-            for (int i = 0; i < segs; i++)
+            for (int i = 0; i < 6; i++)
             {
-                vh.AddTriangle(centerIdx, centerIdx + 1 + i, centerIdx + 1 + ((i + 1) % segs));
+                vh.AddTriangle(centerIdx, centerIdx + 1 + i, centerIdx + 1 + ((i + 1) % 6));
             }
         }
     }

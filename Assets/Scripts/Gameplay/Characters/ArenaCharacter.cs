@@ -548,7 +548,7 @@ namespace EachOneCoin.Gameplay
             }
             var from = match.Grid.WorldToCellUnclamped(before);
             var intended = match.Grid.WorldToCellUnclamped(before + delta);
-            if (!match.Model.Grid.Contains(intended) || (!from.Equals(intended) && !match.CanTraverse(from, intended, true))) return CollisionFlags.Sides;
+            if (!match.Model.Grid.Contains(intended) || !CanTraverseStep(from, intended, true)) return CollisionFlags.Sides;
             float offset = controller.height * 0.5f - controller.center.y + controller.skinWidth;
             float desiredHeight = match.IsHole(intended) ? before.y : match.Grid.SurfaceHeightAt(before + delta) + offset;
             if (desiredHeight > before.y) transform.position = new Vector3(before.x, desiredHeight, before.z);
@@ -558,6 +558,19 @@ namespace EachOneCoin.Gameplay
             float groundHeight = match.IsHole(afterCell) ? before.y : match.Grid.SurfaceHeightAt(after) + offset;
             transform.position = new Vector3(after.x, groundHeight, after.z);
             return flags;
+        }
+
+        private bool CanTraverseStep(GridPosition from, GridPosition intended, bool allowHole)
+        {
+            if (from.Equals(intended)) return true;
+            if (from.X != intended.X && from.Y != intended.Y)
+            {
+                var cornerX = new GridPosition(intended.X, from.Y);
+                var cornerY = new GridPosition(from.X, intended.Y);
+                return (match.CanTraverse(from, cornerX, allowHole) && match.CanTraverse(cornerX, intended, allowHole)) ||
+                       (match.CanTraverse(from, cornerY, allowHole) && match.CanTraverse(cornerY, intended, allowHole));
+            }
+            return match.CanTraverse(from, intended, allowHole);
         }
 
         private void CheckFallDuringKnockback()
@@ -754,9 +767,16 @@ namespace EachOneCoin.Gameplay
                 Vector3 knockback = pendingKnockback * (stepTime / knockbackTime);
                 pendingKnockback -= knockback;
                 knockbackTime -= stepTime;
-                MoveOnPlane(knockback);
-                ReportCell();
-                if (!match.IsNetworkMovementTest || Mirror.NetworkServer.active) match.Coins.TryCollect(this);
+                int steps = Mathf.Max(1, Mathf.CeilToInt(knockback.magnitude / 0.2f));
+                Vector3 step = knockback / steps;
+                for (int i = 0; i < steps; i++)
+                {
+                    MoveOnPlane(step);
+                    ReportCell();
+                    if (match.Model.Participants[Id].Status != ParticipantStatus.Active || !controller.enabled) break;
+                    if (!match.IsNetworkMovementTest || Mirror.NetworkServer.active) match.Coins.TryCollect(this);
+                    if (match.Model.Participants[Id].Status != ParticipantStatus.Active || !controller.enabled) break;
+                }
             }
             if (controller == null || !controller.enabled || touching.Count == 0) return;
             var center = transform.TransformPoint(controller.center);

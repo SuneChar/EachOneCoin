@@ -45,6 +45,11 @@ namespace EachOneCoin.Gameplay.Boot
         private Vector2 hintLabelBasePos;
         private Vector3 hintLabelBaseScale = Vector3.one;
         private bool hintOnFlap;
+        private float lastAppliedExpand = float.NaN;
+        private float lastAppliedLift = float.NaN;
+        private float lastAppliedHoverProgress = float.NaN;
+        private float lastAppliedMascotProgress = float.NaN;
+        private float lastAppliedMascotHop = float.NaN;
 
         public Button Button => button;
         public event Action Clicked;
@@ -108,30 +113,50 @@ namespace EachOneCoin.Gameplay.Boot
             float lift = Mathf.Clamp01(hoverProgress + hopBoost * 2.2f);
             ApplyPeelVisual(expand, lift);
 
-            if (hintLabelGroup != null)
+            if (float.IsNaN(lastAppliedHoverProgress) || Mathf.Abs(hoverProgress - lastAppliedHoverProgress) > 0.0005f)
             {
-                hintLabelGroup.alpha = alwaysShowHint ? Mathf.Lerp(0.86f, 1f, hoverProgress) : hoverProgress * 0.94f;
-            }
-            if (stampIconImage != null)
-            {
-                Color c = stampIconImage.color;
-                c.a = Mathf.Lerp(0.52f, 0.82f, hoverProgress);
-                stampIconImage.color = c;
+                lastAppliedHoverProgress = hoverProgress;
+                if (hintLabelGroup != null)
+                {
+                    hintLabelGroup.alpha = alwaysShowHint ? Mathf.Lerp(0.86f, 1f, hoverProgress) : hoverProgress * 0.94f;
+                }
+                if (stampIconImage != null)
+                {
+                    Color c = stampIconImage.color;
+                    c.a = Mathf.Lerp(0.52f, 0.82f, hoverProgress);
+                    stampIconImage.color = c;
+                }
+                if (peekMascotGroup != null)
+                {
+                    peekMascotGroup.alpha = hoverProgress;
+                }
             }
 
             if (peekMascot != null && mascotCaptured)
             {
-                swayTime += dt * 3.6f;
-                float swayDeg = (hovered && !closedVisual) ? Mathf.Sin(swayTime) * 5.5f : 0f;
-                peekMascot.anchoredPosition = Vector2.Lerp(mascotShownPos + mascotHiddenOffset, mascotShownPos, hoverProgress);
-                float ms = Mathf.Lerp(0.84f, 1f, hoverProgress) + hopBoost * 1.5f;
-                peekMascot.localScale = new Vector3(ms, ms, 1f);
-                // 严格以设定朝向（左上 -135° / 右下 +45°）为基准轻晃
-                peekMascot.localRotation = Quaternion.Euler(0f, 0f, mascotBaseRotDeg + swayDeg);
-            }
-            if (peekMascotGroup != null)
-            {
-                peekMascotGroup.alpha = hoverProgress;
+                bool posScaleChanged = float.IsNaN(lastAppliedMascotProgress)
+                    || Mathf.Abs(hoverProgress - lastAppliedMascotProgress) > 0.0005f
+                    || Mathf.Abs(hopBoost - lastAppliedMascotHop) > 0.0005f;
+                if (posScaleChanged)
+                {
+                    lastAppliedMascotProgress = hoverProgress;
+                    lastAppliedMascotHop = hopBoost;
+                    peekMascot.anchoredPosition = Vector2.Lerp(mascotShownPos + mascotHiddenOffset, mascotShownPos, hoverProgress);
+                    float ms = Mathf.Lerp(0.84f, 1f, hoverProgress) + hopBoost * 1.5f;
+                    peekMascot.localScale = new Vector3(ms, ms, 1f);
+                }
+
+                if (hovered && !closedVisual)
+                {
+                    swayTime += dt * 3.6f;
+                    float swayDeg = Mathf.Sin(swayTime) * 5.5f;
+                    // 严格以设定朝向（左上 -135° / 右下 +45°）为基准轻晃
+                    peekMascot.localRotation = Quaternion.Euler(0f, 0f, mascotBaseRotDeg + swayDeg);
+                }
+                else if (posScaleChanged)
+                {
+                    peekMascot.localRotation = Quaternion.Euler(0f, 0f, mascotBaseRotDeg);
+                }
             }
 
             if (!hovered && hoverProgress <= 0f && Mathf.Approximately(closedProgress, closedTarget) && hopTimer <= 0f)
@@ -168,7 +193,12 @@ namespace EachOneCoin.Gameplay.Boot
         private void ApplyImmediate(float t)
         {
             EnsureVisualBindingsCaptured();
+            lastAppliedExpand = float.NaN;
+            lastAppliedLift = float.NaN;
             float clampedT = Mathf.Clamp01(t);
+            lastAppliedHoverProgress = clampedT;
+            lastAppliedMascotProgress = clampedT;
+            lastAppliedMascotHop = 0f;
             float expand = Mathf.Lerp(restScale, hoverScale, clampedT);
             ApplyPeelVisual(expand, clampedT);
             if (hintLabelGroup != null) hintLabelGroup.alpha = alwaysShowHint ? Mathf.Lerp(0.86f, 1f, clampedT) : clampedT * 0.94f;
@@ -246,6 +276,14 @@ namespace EachOneCoin.Gameplay.Boot
         private void ApplyPeelVisual(float expand, float lift)
         {
             EnsureVisualBindingsCaptured();
+            if (!float.IsNaN(lastAppliedExpand)
+                && Mathf.Abs(expand - lastAppliedExpand) < 0.0005f
+                && Mathf.Abs(lift - lastAppliedLift) < 0.0005f)
+            {
+                return;
+            }
+            lastAppliedExpand = expand;
+            lastAppliedLift = lift;
 
             bool hasDogEar = dogEarGraphic != null || flapGraphic != null;
             if (!hasDogEar)

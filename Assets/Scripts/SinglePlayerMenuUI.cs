@@ -38,6 +38,8 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
     private bool difficultyDropdownBound;
     private UnityAction[] difficultyOptionCallbacks;
     private MatchDifficultyDropdownView difficultyView;
+    private ArenaMapDefinition lastRenderedBlueprintMap;
+    private bool hasRenderedBlueprint;
 
     public GameObject Panel => panel;
     public bool IsOpen => panel != null && panel.activeSelf;
@@ -85,7 +87,7 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
 
     private void Update()
     {
-        if (!IsOpen || !Application.isFocused || (host != null && host.IsTransitionLocked)) return;
+        if (!IsOpen || !Application.isFocused || SceneTransitionOverlay.BlocksGameplay || (host != null && host.IsTransitionLocked)) return;
         if (Input.GetKeyDown(KeyCode.LeftArrow))
         {
             PreviousMap();
@@ -110,10 +112,10 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
         if (panel != null) panel.SetActive(true);
         if (host != null) host.SetSinglePlayerOpen(true);
         RefreshView();
-        if (panel != null)
+        if (panel != null && UsingGamepad)
         {
-            GamepadNavigation.Configure(panel);
-            GamepadNavigation.EnsureFocus(panel, UsingGamepad);
+            if (host == null) GamepadNavigation.Configure(panel);
+            GamepadNavigation.EnsureFocus(panel, true);
         }
     }
 
@@ -164,6 +166,7 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
 
     public void StartMatch()
     {
+        if (SceneTransitionOverlay.BlocksGameplay) return;
         ArenaMapDefinition[] maps = Maps;
         bool hasCatalogMaps = maps != null && maps.Length > 0;
         ArenaMapDefinition selected = GetSelectedMap(maps);
@@ -276,7 +279,12 @@ public sealed class SinglePlayerMenuUI : MonoBehaviour
 
         if (paperRefs != null && paperRefs.BlueprintView != null)
         {
-            paperRefs.BlueprintView.Render(selected);
+            if (!hasRenderedBlueprint || !ReferenceEquals(lastRenderedBlueprintMap, selected))
+            {
+                paperRefs.BlueprintView.Render(selected);
+                lastRenderedBlueprintMap = selected;
+                hasRenderedBlueprint = true;
+            }
         }
 
         RefreshDifficultyOptions();

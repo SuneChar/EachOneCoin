@@ -161,6 +161,7 @@ namespace EachOneCoin.Editor
 
             var coinRoot = new GameObject("BootCoinWidget", typeof(RectTransform), typeof(Button), typeof(BootCoinWidgetView));
             coinRoot.transform.SetParent(root.transform, false);
+            BootSetupCommon.EnsureSubCanvas(coinRoot, true, false);
             var coinRt = coinRoot.GetComponent<RectTransform>();
             coinRt.anchorMin = new Vector2(0.5f, 0.5f);
             coinRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -291,6 +292,7 @@ namespace EachOneCoin.Editor
             TMP_FontAsset boldFont)
         {
             var root = new GameObject(name, typeof(RectTransform), typeof(BootProportionalStageFitter), typeof(BootCornerFoldView));
+            BootSetupCommon.EnsureSubCanvas(root, true, true);
             var rt = root.GetComponent<RectTransform>();
             Vector2 cornerVec = placement == BootDogEarGraphic.CornerPlacement.TopLeft ? new Vector2(0f, 1f) : new Vector2(1f, 0f);
             rt.anchorMin = cornerVec;
@@ -547,6 +549,7 @@ namespace EachOneCoin.Editor
                 // ===== 3. 右核：六边形开始游戏主按钮（含上下折线与点装饰）+ 右上模式胶囊 + 3 项无边框竖排菜单 =====
                 var menuColumn = new GameObject("MenuColumn", typeof(RectTransform));
                 menuColumn.transform.SetParent(stageGo.transform, false);
+                BootSetupCommon.EnsureSubCanvas(menuColumn, true, true);
                 var colRt = menuColumn.GetComponent<RectTransform>();
                 colRt.anchorMin = new Vector2(0.5f, 0.5f);
                 colRt.anchorMax = new Vector2(0.5f, 0.5f);
@@ -648,6 +651,7 @@ namespace EachOneCoin.Editor
                 if (replayBtnTr != null)
                 {
                     replayBtnTr.SetParent(root.transform, false);
+                    BootSetupCommon.EnsureSubCanvas(replayBtnTr.gameObject, true, true);
                     StyleBorderlessMenuItem(replayBtnTr, "录像", "REPLAY", BootHoverAction.Replay, boldFont, regularFont);
                     var rrt = replayBtnTr as RectTransform;
                     rrt.pivot = new Vector2(0f, 1f);
@@ -822,7 +826,7 @@ namespace EachOneCoin.Editor
             Transform gateTr = canvasTr.Find("BootTransitionGateOverlay");
             if (gateTr == null)
             {
-                var go = new GameObject("BootTransitionGateOverlay", typeof(RectTransform), typeof(CanvasGroup), typeof(BootTransitionGate));
+                var go = new GameObject("BootTransitionGateOverlay", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(CanvasGroup), typeof(BootTransitionGate));
                 go.transform.SetParent(canvasTr, false);
                 BootSetupCommon.StretchFull(go.GetComponent<RectTransform>());
                 var cg = go.GetComponent<CanvasGroup>();
@@ -831,6 +835,12 @@ namespace EachOneCoin.Editor
                 cg.interactable = true;
                 gateTr = go.transform;
             }
+            var gateImg = gateTr.GetComponent<Image>() ?? gateTr.gameObject.AddComponent<Image>();
+            gateImg.color = Color.clear;
+            gateImg.raycastTarget = true;
+            gateImg.maskable = false;
+            var gateRenderer = gateTr.GetComponent<CanvasRenderer>();
+            if (gateRenderer != null) gateRenderer.cullTransparentMesh = true;
             var gate = gateTr.GetComponent<BootTransitionGate>();
             var gateSo = new SerializedObject(gate);
             BootSetupCommon.AssignObject(gateSo, "inputBlocker", gateTr.GetComponent<CanvasGroup>());
