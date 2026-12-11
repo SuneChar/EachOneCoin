@@ -782,8 +782,8 @@ namespace EachOneCoin.Editor
             codexInst.name = "CodexPanel";
             codexInst.SetActive(false);
 
-            // Layer 3: Corner Folds + 左下角版本号（SafeArea）
-            var cornerRootGo = new GameObject("BootCornerFoldsRoot", typeof(RectTransform), typeof(BootSafeAreaFitter));
+            // Layer 3: Corner Folds + 左下角版本号（全屏贴边，与二级菜单返回折角保持一致）
+            var cornerRootGo = new GameObject("BootCornerFoldsRoot", typeof(RectTransform));
             cornerRootGo.transform.SetParent(canvasTr, false);
             BootSetupCommon.StretchFull(cornerRootGo.GetComponent<RectTransform>());
             GameObject foldWardrobe = (GameObject)PrefabUtility.InstantiatePrefab(cornerWardrobePrefab, cornerRootGo.transform);
