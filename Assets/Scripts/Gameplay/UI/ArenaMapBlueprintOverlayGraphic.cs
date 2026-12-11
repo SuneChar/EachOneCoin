@@ -17,11 +17,13 @@ namespace EachOneCoin.Gameplay.UI
         private int gridHeight;
         private float cellSize;
 
+#if UNITY_EDITOR
         protected override void Reset()
         {
             base.Reset();
             raycastTarget = false;
         }
+#endif
 
         protected override void Awake()
         {
