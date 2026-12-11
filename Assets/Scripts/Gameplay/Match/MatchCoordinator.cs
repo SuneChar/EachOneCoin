@@ -150,6 +150,16 @@ namespace EachOneCoin.Gameplay
             catch (System.Exception e) { Debug.LogWarning("录像初始化失败：" + e.Message); Destroy(Recorder); Recorder = null; }
         }
 
+        public void FlushReplayBeforeExit()
+        {
+            if (Recorder == null || IsReplay || IsTutorial || IsNetworkMovementTest || Model == null) return;
+            bool finished = Model.Status == MatchStatus.Finished;
+            bool playerDone = Model.Status == MatchStatus.Playing && Model.Participants.Count > 0 &&
+                (Model.Participants[0].Status == ParticipantStatus.Won || Model.Participants[0].Status == ParticipantStatus.Lost);
+            if (!finished && !playerDone) return;
+            Recorder.ForceFinishAndSave();
+        }
+
         public void Pause()
         {
             if (IsPaused || Model == null || (Model.Status != MatchStatus.Playing && !SinglePlayerCountdownActive)) return;
@@ -263,13 +273,13 @@ namespace EachOneCoin.Gameplay
             if (IsReplay && !Replay.ReplayStorage.MatchesMap(replay, mapDefinition, out string replayMapError))
             {
                 Debug.LogWarning("无法播放录像：" + replayMapError, this);
-                enabled = false;
+                AbortStartToBootScene(network);
                 yield break;
             }
             if (mapDefinition != null && !ArenaMapValidator.TryValidate(mapDefinition, out var mapError))
             {
                 Debug.LogError("竞技场地图无效或尺寸尚不受支持：" + mapError, mapDefinition);
-                enabled = false;
+                AbortStartToBootScene(network);
                 yield break;
             }
             if (mapDefinition != null)
@@ -277,7 +287,7 @@ namespace EachOneCoin.Gameplay
                 if (mapDefinition.Width > SystemInfo.maxTextureSize || mapDefinition.Height > SystemInfo.maxTextureSize)
                 {
                     Debug.LogError("地图尺寸超出当前设备小地图纹理限制。", mapDefinition);
-                    enabled = false;
+                    AbortStartToBootScene(network);
                     yield break;
                 }
                 bool built = true;
@@ -291,10 +301,13 @@ namespace EachOneCoin.Gameplay
                 catch (System.Exception exception)
                 {
                     Debug.LogException(exception, mapDefinition);
-                    enabled = false;
                     built = false;
                 }
-                if (!built) yield break;
+                if (!built)
+                {
+                    AbortStartToBootScene(network);
+                    yield break;
+                }
             }
             if (mapDefinition != null) grid.ConfigureMap(mapDefinition);
             var paperInk = paperView != null && paperView.isActiveAndEnabled ? paperView.Apply(mapDefinition) : null;
@@ -444,6 +457,26 @@ namespace EachOneCoin.Gameplay
             {
                 Telemetry = gameObject.AddComponent<MovementTelemetry>();
                 Telemetry.Initialize(this, localInput);
+            }
+        }
+
+        private void AbortStartToBootScene(EachOneCoin.Networking.LanNetworkManager network)
+        {
+            enabled = false;
+            if (IsNetworkMovementTest && network != null)
+            {
+                network.ExitMovementTest();
+                return;
+            }
+            SceneTransitionOverlay.Cancel();
+            if (!Application.isPlaying) return;
+            // Do not replace an additive test runner host scene during automated PlayMode tests.
+            if (UnityEngine.SceneManagement.SceneManager.sceneCount == 1 &&
+                gameObject.scene == UnityEngine.SceneManagement.SceneManager.GetActiveScene() &&
+                Application.CanStreamedLevelBeLoaded("BootScene"))
+            {
+                if (!SceneTransitionOverlay.Load("BootScene"))
+                    UnityEngine.SceneManagement.SceneManager.LoadScene("BootScene");
             }
         }
 
@@ -839,8 +872,8 @@ namespace EachOneCoin.Gameplay
             if (aimUsesTouch ? !localInput.TouchAttackHeld : !localInput.AttackHeld(aimUsesGamepad))
             {
                 bool attack = !aimUsesTouch || localInput.TouchAttackReleaseCount != touchReleaseAtStart;
-                // A release over HUD buttons belongs to the UI; the windup is dropped instead of swinging.
-                if (attack && !aimUsesTouch && LocalPlayerInput.PointerOverGameplayUI()) attack = false;
+                // A release over HUD buttons belongs to the UI when attacking with a mouse button; the windup is dropped instead of swinging.
+                if (attack && !aimUsesTouch && !aimUsesGamepad && LocalPlayerInput.IsMouseAttackBinding() && LocalPlayerInput.PointerOverGameplayUI()) attack = false;
                 float charge = CombatController.NormalizeCharge(attackChargeHeld, combat.FullChargeSeconds);
                 CancelAim();
                 if (attack) combat.TrySwing(0, aimDirection, charge);

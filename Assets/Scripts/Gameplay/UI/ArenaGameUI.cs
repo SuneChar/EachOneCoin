@@ -18,6 +18,7 @@ namespace EachOneCoin.Gameplay
         private static readonly Color ResultDefeatAccentColor = new Color(0.8784314f, 0.19607843f, 0.27450982f, 1f);
         private static readonly Color ResultLanAccentColor = new Color(0.10980392f, 0.36862746f, 0.8901961f, 1f);
         private const float MinimapStripGap = 8f;
+        private const float LanWaitingExitCooldownSeconds = 0.6f;
 
         [SerializeField] private MatchCoordinator match;
         [SerializeField] private GameAudio gameAudio;
@@ -74,6 +75,8 @@ namespace EachOneCoin.Gameplay
         private int lastWaitingReturnedMask = -1;
         private int lastWaitingOccupiedMask = -1;
         private bool lanWaitingViewApplied;
+        private float lanExitCooldownUntil;
+        private Tutorial.TutorialController tutorialController;
         private bool suppressingSubModalCloseRefresh;
         private readonly StringBuilder waitingBuilder = new StringBuilder(128);
         private readonly List<int> rankingSlotBuffer = new List<int>(4);
@@ -284,6 +287,27 @@ namespace EachOneCoin.Gameplay
             }
         }
 
+        private void SetResultMainMenuInteractable(bool interactable)
+        {
+            Button button = resultPaperRefs != null ? resultPaperRefs.MainMenuButton : null;
+            if (button == null && resultPanel != null)
+            {
+                var tr = resultPanel.transform.Find("MainMenuButton");
+                if (tr != null) button = tr.GetComponent<Button>();
+            }
+            if (button != null && button.interactable != interactable)
+            {
+                button.interactable = interactable;
+            }
+        }
+
+        private bool IsTutorialModalOpen()
+        {
+            if (match == null || !match.IsTutorial) return false;
+            if (tutorialController == null) tutorialController = FindObjectOfType<Tutorial.TutorialController>();
+            return tutorialController != null && tutorialController.IsModalOpen;
+        }
+
         private void SetResultMainMenuLabel(string labelText)
         {
             if (resultPaperRefs != null)
@@ -357,7 +381,7 @@ namespace EachOneCoin.Gameplay
 
         private void HandleMinimapToggleInput()
         {
-            bool available = Application.isFocused && !IsMinimapToggleBlocked();
+            bool available = Application.isFocused && !SceneTransitionOverlay.BlocksGameplay && !IsMinimapToggleBlocked();
             bool toggle = available && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.MinimapToggle))
                 || (enableGamepadMinimapToggle && Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.MinimapToggle))));
             bool hold = available && (Input.GetKey(GameplayKeyBindings.GetKey(KeyboardAction.MinimapHold))
@@ -699,9 +723,11 @@ namespace EachOneCoin.Gameplay
         {
             if (match == null || match.Model == null) return;
             SyncModalStateFromFields();
-            bool focused = Application.isFocused;
-            bool escapeOrBack = focused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1));
-            bool pausePressed = focused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause))
+            bool transitionBlocked = SceneTransitionOverlay.BlocksGameplay;
+            bool tutorialModalOpen = IsTutorialModalOpen();
+            bool focused = Application.isFocused && !transitionBlocked;
+            bool escapeOrBack = focused && !tutorialModalOpen && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1));
+            bool pausePressed = focused && !tutorialModalOpen && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause))
                 || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)));
             if (modalState.IsSettingsSubModalOpen)
             {
@@ -711,12 +737,15 @@ namespace EachOneCoin.Gameplay
                     && match.NetworkController.CurrentMatchStatus == MatchStatus.Finished;
                 if (!lanFinishedWhileSubModalOpen)
                 {
-                    ExecuteCancelAction(modalState.ResolveCancelAction(
-                        match.IsPaused,
-                        match.IsNetworkMovementTest,
-                        match.IsReplay,
-                        pausePressed,
-                        escapeOrBack));
+                    if (!transitionBlocked)
+                    {
+                        ExecuteCancelAction(modalState.ResolveCancelAction(
+                            match.IsPaused,
+                            match.IsNetworkMovementTest,
+                            match.IsReplay,
+                            pausePressed,
+                            escapeOrBack));
+                    }
                     return;
                 }
             }
@@ -733,12 +762,15 @@ namespace EachOneCoin.Gameplay
                 UpdateNetworkUI();
                 return;
             }
-            ExecuteCancelAction(modalState.ResolveCancelAction(
-                match.IsPaused,
-                false,
-                match.IsReplay,
-                pausePressed,
-                escapeOrBack));
+            if (!transitionBlocked && !tutorialModalOpen)
+            {
+                ExecuteCancelAction(modalState.ResolveCancelAction(
+                    match.IsPaused,
+                    false,
+                    match.IsReplay,
+                    pausePressed,
+                    escapeOrBack));
+            }
             var model = match.Model;
             int focusSlot = match.IsReplay ? Mathf.Clamp(match.CurrentViewSlot, 0, model.Participants.Count - 1) : 0;
             bool focusChanged = lastLocalSlot != focusSlot;
@@ -790,6 +822,8 @@ namespace EachOneCoin.Gameplay
                     if (resultPaperRefs.LanWaitingContainer != null) resultPaperRefs.LanWaitingContainer.SetActive(false);
                     resultPaperRefs.ApplyFooterMode(ArenaResultPaperViewRefs.FooterModeSinglePlayer);
                 }
+                lanExitCooldownUntil = 0f;
+                SetResultMainMenuInteractable(true);
                 if (gameAudio != null) { if (won) gameAudio.PlayWin(); else gameAudio.PlayLose(); }
                 RefreshPanels();
             }
@@ -940,16 +974,20 @@ namespace EachOneCoin.Gameplay
                 if (clockAndMineView != null) clockAndMineView.SetNetworkLatency(false, false, false, 0d);
                 return;
             }
-            bool focused = Application.isFocused;
+            bool transitionBlocked = SceneTransitionOverlay.BlocksGameplay;
+            bool focused = Application.isFocused && !transitionBlocked;
             bool escapeOrBack = focused && (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton1));
             bool pausePressed = focused && (Input.GetKeyDown(GameplayKeyBindings.GetKey(KeyboardAction.Pause))
                 || Input.GetKeyDown(GameplayGamepadBindings.GetButton(GamepadAction.Pause)));
-            ExecuteCancelAction(modalState.ResolveCancelAction(
-                match.IsPaused,
-                true,
-                match.IsReplay,
-                pausePressed,
-                escapeOrBack));
+            if (!transitionBlocked)
+            {
+                ExecuteCancelAction(modalState.ResolveCancelAction(
+                    match.IsPaused,
+                    true,
+                    match.IsReplay,
+                    pausePressed,
+                    escapeOrBack));
+            }
 
             int slot = network.LocalSlot;
             if (!networkSpectatingInitialized || networkSpectating != state.IsSpectating)
@@ -957,7 +995,7 @@ namespace EachOneCoin.Gameplay
                 networkSpectatingInitialized = true;
                 networkSpectating = state.IsSpectating;
                 var pauseButton = hudPanel != null ? hudPanel.transform.Find("PauseButton") : null;
-                if (pauseButton != null) pauseButton.gameObject.SetActive(!networkSpectating);
+                if (pauseButton != null) pauseButton.gameObject.SetActive(!networkSpectating || WantsTouchControls());
                 RefreshPanels();
             }
             EnsureHudViews(true);
@@ -1094,6 +1132,8 @@ namespace EachOneCoin.Gameplay
                 lastWaitingReturnedMask = -1;
                 lastWaitingOccupiedMask = -1;
                 lanWaitingViewApplied = false;
+                lanExitCooldownUntil = 0f;
+                SetResultMainMenuInteractable(true);
                 if (centerBannerView != null) centerBannerView.Clear();
                 SetResultTitleText(localStatus == ParticipantStatus.Won ? "游戏胜利" : "游戏结束");
                 string rankingText = BuildNetworkRanking(state, slot);
@@ -1127,6 +1167,7 @@ namespace EachOneCoin.Gameplay
                 int occupiedMask = network.Snapshot.occupiedMask;
                 if (!lanWaitingViewApplied || lastWaitingReturnedMask != returnedMask || lastWaitingOccupiedMask != occupiedMask)
                 {
+                    bool enteringLanWaiting = !lanWaitingViewApplied;
                     EnsurePaperViewRefs();
                     lanWaitingViewApplied = true;
                     lastWaitingReturnedMask = returnedMask;
@@ -1163,6 +1204,23 @@ namespace EachOneCoin.Gameplay
                             }
                         }
                         SetResultSummaryText(waitingBuilder.ToString(), true);
+                    }
+                    if (enteringLanWaiting)
+                    {
+                        lanExitCooldownUntil = Time.unscaledTime + LanWaitingExitCooldownSeconds;
+                        SetResultMainMenuInteractable(false);
+                    }
+                }
+                if (lanExitCooldownUntil > 0f)
+                {
+                    if (Time.unscaledTime >= lanExitCooldownUntil)
+                    {
+                        lanExitCooldownUntil = 0f;
+                        SetResultMainMenuInteractable(true);
+                    }
+                    else
+                    {
+                        SetResultMainMenuInteractable(false);
                     }
                 }
             }
@@ -1761,7 +1819,7 @@ namespace EachOneCoin.Gameplay
 
         public void ExitAfterVictory()
         {
-            if (!singlePlayerVictoryShown || victoryExitRequested || match == null || match.Model.Status != MatchStatus.Playing) return;
+            if (SceneTransitionOverlay.BlocksGameplay || !singlePlayerVictoryShown || victoryExitRequested || match == null || match.Model.Status != MatchStatus.Playing) return;
             victoryExitRequested = true;
             MainMenu();
         }
@@ -1769,7 +1827,7 @@ namespace EachOneCoin.Gameplay
         private GameObject CurrentNavigationPanel()
         {
             SyncModalStateFromFields();
-            switch (modalState.ResolveActivePanel(match != null && match.IsPaused))
+            switch (modalState.ResolveActivePanel(match != null && match.IsPaused && !IsTutorialModalOpen()))
             {
                 case ArenaActivePanel.TouchLayout:
                     return touchLayoutPanel != null ? touchLayoutPanel.gameObject : null;
@@ -1792,7 +1850,8 @@ namespace EachOneCoin.Gameplay
         {
             SyncModalStateFromFields();
             EnsurePaperViewRefs();
-            bool paused = match != null && (match.IsPaused || modalState.IsNetworkMenuOpen);
+            bool tutorialModalOpen = IsTutorialModalOpen();
+            bool paused = match != null && ((match.IsPaused && !tutorialModalOpen) || modalState.IsNetworkMenuOpen);
             bool network = match != null && match.IsNetworkMovementTest;
             if (pausePaperRefs != null)
             {
@@ -1828,6 +1887,8 @@ namespace EachOneCoin.Gameplay
                 else
                 {
                     resultPaperRefs.ApplyFooterMode(ArenaResultPaperViewRefs.FooterModeLanWaiting);
+                    if (lanExitCooldownUntil > 0f && Time.unscaledTime < lanExitCooldownUntil)
+                        SetResultMainMenuInteractable(false);
                 }
             }
             else if (resultPanel != null)
@@ -1865,6 +1926,7 @@ namespace EachOneCoin.Gameplay
 
         public void Pause()
         {
+            if (SceneTransitionOverlay.BlocksGameplay || IsTutorialModalOpen()) return;
             SyncModalStateFromFields();
             if (match == null || modalState.IsResultShown) return;
             if (touchControls != null) touchControls.Cancel();
@@ -1883,7 +1945,7 @@ namespace EachOneCoin.Gameplay
 
         public void Resume()
         {
-            if (match == null) return;
+            if (match == null || SceneTransitionOverlay.BlocksGameplay || IsTutorialModalOpen()) return;
             match.SuppressGamepadActionsUntilReleased();
             SyncModalStateFromFields();
             modalState.CloseSettings();
@@ -1951,8 +2013,16 @@ namespace EachOneCoin.Gameplay
             MirrorFieldsFromModalState();
             RefreshPanels();
         }
-        public void SetVolume(float value) { gameAudio.SetVolume(value); UpdateVolumeLabel(gameAudio.Volume); }
-        private void UpdateVolumeLabel(float value) { volumeValueText.text = $"{Mathf.RoundToInt(value * 100f)}%"; }
+        public void SetVolume(float value)
+        {
+            if (gameAudio == null) return;
+            gameAudio.SetVolume(value);
+            UpdateVolumeLabel(gameAudio.Volume);
+        }
+        private void UpdateVolumeLabel(float value)
+        {
+            if (volumeValueText != null) volumeValueText.text = $"{Mathf.RoundToInt(value * 100f)}%";
+        }
         public void SetPromptsVisible(bool value)
         {
             showPrompts = value;
@@ -1960,15 +2030,37 @@ namespace EachOneCoin.Gameplay
             PlayerPrefs.Save();
             RefreshPanels();
         }
-        public void Restart() { if (match != null && match.IsNetworkMovementTest) { MainMenu(); return; } if (match != null) match.Resume(); if (gameAudio != null) gameAudio.PlayRestart(); SceneTransitionOverlay.Load(SceneManager.GetActiveScene().name); }
+        public void Restart()
+        {
+            if (SceneTransitionOverlay.BlocksGameplay) return;
+            if (match != null && match.IsNetworkMovementTest) { MainMenu(); return; }
+            bool wasTutorial = match != null && match.IsTutorial;
+            if (match != null)
+            {
+                var progression = match.GetComponent<MatchProgressionTracker>();
+                if (progression != null) progression.ReportSinglePlayerOutcomeBeforeExit();
+                match.FlushReplayBeforeExit();
+                if (wasTutorial) Tutorial.TutorialSession.Pending = true;
+            }
+            if (gameAudio != null) gameAudio.PlayRestart();
+            if (!SceneTransitionOverlay.Load(SceneManager.GetActiveScene().name))
+            {
+                if (wasTutorial) Tutorial.TutorialSession.Pending = false;
+                return;
+            }
+            if (pausePanel != null) pausePanel.SetActive(false);
+            if (settingsPanel != null) settingsPanel.SetActive(false);
+        }
         public void MainMenu()
         {
+            if (SceneTransitionOverlay.BlocksGameplay) return;
             if (match != null && match.IsNetworkMovementTest)
             {
                 var network = Mirror.NetworkManager.singleton as EachOneCoin.Networking.LanNetworkManager;
                 if (network != null)
                 {
                     if (resultShown && !network.LocalReturned) { network.RequestReturnToRoom(); return; }
+                    if (resultShown && network.LocalReturned && Time.unscaledTime < lanExitCooldownUntil) return;
                     network.ExitMovementTest();
                     return;
                 }
@@ -1977,9 +2069,13 @@ namespace EachOneCoin.Gameplay
             {
                 var progression = match.GetComponent<MatchProgressionTracker>();
                 if (progression != null) progression.ReportSinglePlayerOutcomeBeforeExit();
-                match.Resume();
+                match.FlushReplayBeforeExit();
             }
-            SceneTransitionOverlay.Load("BootScene");
+            if (SceneTransitionOverlay.Load("BootScene"))
+            {
+                if (pausePanel != null) pausePanel.SetActive(false);
+                if (settingsPanel != null) settingsPanel.SetActive(false);
+            }
         }
     }
 }

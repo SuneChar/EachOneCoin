@@ -9,12 +9,24 @@ namespace EachOneCoin.Gameplay.Boot
         // 严格收紧到金币内盘金属区，绝不压脏外圈深棕描边
         [SerializeField] private float coinRadiusRatio = 0.382f;
 
-        private static readonly float[] RadialRFracs = { 0f, 0.25f, 0.50f, 0.75f, 1.0f };
-        private static readonly float[] RadialAFracs = { 1f, 0.72f, 0.36f, 0.11f, 0f };
+        private static readonly float[] RadialRFracs = { 0f, 0.34f, 0.68f, 1.0f };
+        private static readonly float[] RadialAFracs = { 1f, 0.58f, 0.22f, 0f };
         private static readonly float[] BandVFracs = { -1f, -0.72f, 0f, 0.72f, 1f };
         private static readonly float[] BandVFeather = { 0f, 0.78f, 1f, 0.78f, 0f };
+        private static readonly Vector2[] UnitCircle16 = BuildUnitCircle(16);
 
-        private readonly int[] _ringStarts = new int[5];
+        private readonly int[] _ringStarts = new int[4];
+
+        private static Vector2[] BuildUnitCircle(int segs)
+        {
+            var pts = new Vector2[segs];
+            for (int i = 0; i < segs; i++)
+            {
+                float ang = (i / (float)segs) * Mathf.PI * 2f;
+                pts[i] = new Vector2(Mathf.Cos(ang), Mathf.Sin(ang));
+            }
+            return pts;
+        }
         private Vector2 _parallaxOffset;
         private float _autoSweepT = -1f; // [0..1] during 4s sweep, <0 when idle
 
@@ -28,12 +40,12 @@ namespace EachOneCoin.Gameplay.Boot
         {
             bool wasSweeping = _autoSweepT >= 0f && _autoSweepT <= 1f;
             bool isSweeping = autoSweepProgress >= 0f && autoSweepProgress <= 1f;
-            bool parallaxUnchanged = (_parallaxOffset - parallaxOffset).sqrMagnitude < 1e-6f;
+            bool parallaxUnchanged = (_parallaxOffset - parallaxOffset).sqrMagnitude < 2.5e-4f;
             if (!wasSweeping && !isSweeping && parallaxUnchanged)
             {
                 return;
             }
-            if (wasSweeping == isSweeping && Mathf.Abs(_autoSweepT - autoSweepProgress) < 1e-4f && parallaxUnchanged)
+            if (wasSweeping == isSweeping && Mathf.Abs(_autoSweepT - autoSweepProgress) < 5e-3f && parallaxUnchanged)
             {
                 return;
             }
@@ -117,8 +129,8 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (peakColor.a <= 0.003f || spotRadius <= 1f) return;
 
-            const int rings = 5;
-            const int segs = 24;
+            const int rings = 4;
+            const int segs = 16;
 
             int centerIdx = vh.currentVertCount;
             Vector2 clampedCenter = ClampToDisk(spotCenter, diskCenter, diskRadius * 0.96f);
@@ -135,8 +147,7 @@ namespace EachOneCoin.Gameplay.Boot
                 float rad = spotRadius * RadialRFracs[ri];
                 for (int si = 0; si < segs; si++)
                 {
-                    float ang = (si / (float)segs) * Mathf.PI * 2f;
-                    Vector2 rawPt = spotCenter + new Vector2(Mathf.Cos(ang) * rad, Mathf.Sin(ang) * rad);
+                    Vector2 rawPt = spotCenter + UnitCircle16[si] * rad;
                     Vector2 pt = ClampToDisk(rawPt, diskCenter, diskRadius);
                     float edgeAtten = EvaluateDiskFeather(pt, diskCenter, diskRadius);
                     Color c = peakColor;
@@ -176,7 +187,7 @@ namespace EachOneCoin.Gameplay.Boot
             Color peakColor)
         {
             if (peakColor.a <= 0.003f) return;
-            const int segs = 18;
+            const int segs = 12;
             float rOut = radius + thickness * 0.5f;
             float rIn = Mathf.Max(0.5f, radius - thickness * 0.5f);
             float startDeg = centerDeg - arcSpanDeg * 0.5f;

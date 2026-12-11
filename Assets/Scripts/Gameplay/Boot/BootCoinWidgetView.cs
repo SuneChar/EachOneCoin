@@ -152,7 +152,7 @@ namespace EachOneCoin.Gameplay.Boot
         public void SetPointerParallax(Vector2 normalizedPointer)
         {
             CaptureBase();
-            if ((pointerParallax - normalizedPointer).sqrMagnitude < 1e-6f) return;
+            if ((pointerParallax - normalizedPointer).sqrMagnitude < 1e-4f) return;
             pointerParallax = normalizedPointer;
             if (coinTiltRoot != null)
             {

@@ -94,28 +94,43 @@ namespace EachOneCoin.Gameplay.Boot
         {
             if (gate != null) gate.Acquire();
             bool swapped = false;
+            float swapT = 0.80f;
             float elapsed = 0f;
+
+            Color initialCol = flipGraphic.color;
+            if (Mathf.Abs(initialCol.a - 1f) > 0.001f)
+            {
+                initialCol.a = 1f;
+                flipGraphic.color = initialCol;
+            }
 
             // 永远从点击的角落 0 -> 1 推进到对面角（点左上=左上->右下，点右下=右下->左上）
             while (elapsed < duration)
             {
-                elapsed += Time.unscaledDeltaTime;
+                // 限制单帧最大步长，避免切页同步尖峰吞掉尾段淡出动画
+                elapsed += Mathf.Clamp(Time.unscaledDeltaTime, 0f, 0.033f);
                 float t = Mathf.Clamp01(elapsed / duration);
                 // 柔和阻尼曲线：起手有物理掀起感，后半段舒展平滑
                 float eased = 1f - Mathf.Pow(1f - t, 2.65f);
 
-                // 当翻页覆盖达到 92% 时无痕切换底层面板，彻底消灭中途闪屏硬切
-                if (!swapped && eased >= 0.92f)
+                // 当翻页覆盖达到 98% 时再切换底层面板，彻底隐藏切页帧并避免提前透底
+                if (!swapped && eased >= 0.98f)
                 {
                     swapped = true;
+                    swapT = Mathf.Min(t, 0.92f);
                     onSwapTargetPage?.Invoke();
                 }
 
-                // 最后 8% 随翻页完成顺滑淡出覆盖层，露出完整交互态新页面
-                float fadeOut = eased > 0.90f ? Mathf.Clamp01((1f - eased) / 0.10f) : 1f;
+                // 切页完成后的尾段按线性进度顺滑淡出覆盖层；切页前保持不透明避免重复触发脏标
+                float fadeOut = swapped
+                    ? Mathf.Clamp01((1f - t) / Mathf.Max(0.05f, 1f - swapT))
+                    : 1f;
                 Color c = flipGraphic.color;
-                c.a = fadeOut;
-                flipGraphic.color = c;
+                if (Mathf.Abs(c.a - fadeOut) > 0.001f)
+                {
+                    c.a = fadeOut;
+                    flipGraphic.color = c;
+                }
                 flipGraphic.SetFlipProgress(originCorner, eased, true);
 
                 yield return null;
@@ -127,8 +142,11 @@ namespace EachOneCoin.Gameplay.Boot
             }
 
             Color resetCol = flipGraphic.color;
-            resetCol.a = 1f;
-            flipGraphic.color = resetCol;
+            if (Mathf.Abs(resetCol.a - 1f) > 0.001f)
+            {
+                resetCol.a = 1f;
+                flipGraphic.color = resetCol;
+            }
             flipGraphic.SetFlipProgress(originCorner, 1f, false);
 
             runningCoroutine = null;

@@ -105,6 +105,7 @@ namespace EachOneCoin.Gameplay
         public bool TryStartFall(int participantId, GridPosition lastSafeCell)
         {
             if (match == null || match.IsReplay || participantId < 0 || participantId >= respawns.Length ||
+                falling[participantId] ||
                 (match.IsNetworkMovementTest && (!Mirror.NetworkServer.active || match.NetworkController == null || !match.NetworkController.IsSlotActive(participantId))) ||
                 !match.Rules.TryFall(participantId, out int dropped)) return false;
             if (dropped > 0) match.Coins.Drop(lastSafeCell, dropped);
@@ -115,9 +116,9 @@ namespace EachOneCoin.Gameplay
             match.Characters[participantId].BeginFall();
             match.Npcs.ResetPath(participantId);
             match.BeginKnockoutView(participantId, KnockoutReason.Hole);
+            match.NotifyFall(participantId, dropped);
             if (match.IsNetworkMovementTest)
             {
-                match.NotifyFall(participantId, dropped);
                 match.NetworkController.SendCombatState();
             }
             return true;

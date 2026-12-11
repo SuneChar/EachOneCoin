@@ -145,6 +145,11 @@ namespace EachOneCoin.Gameplay
                     return FormatPlayer(evt.PrimarySlot, nameResolver, colorResolver) + " 获得了 " + evt.Value + " 枚金币";
 
                 case MatchFeedEventType.PlayerKnockedDown:
+                    if (evt.SecondarySlot < 0)
+                    {
+                        return FormatPlayer(evt.PrimarySlot, nameResolver, colorResolver) + " 被地形机关击倒了";
+                    }
+
                     return FormatPlayer(evt.PrimarySlot, nameResolver, colorResolver)
                         + " 被 "
                         + FormatPlayer(evt.SecondarySlot, nameResolver, colorResolver)

@@ -44,7 +44,8 @@ namespace EachOneCoin.Gameplay
         private readonly float[] emberPhase = new float[8];
         private float elapsed;
         private float totalSeconds;
-        private float baseY;
+        private float authoredBaseY;
+        private float activeStartY;
         private float currentValue;
         private bool showing;
         private bool deathMessage;
@@ -55,7 +56,11 @@ namespace EachOneCoin.Gameplay
             if (group == null) group = GetComponent<CanvasGroup>();
             if (valueRoot == null && valueLabel != null) valueRoot = valueLabel.rectTransform;
             if (shakeRoot == null) shakeRoot = valueRoot;
-            if (valueRoot != null) baseY = valueRoot.anchoredPosition.y;
+            if (valueRoot != null)
+            {
+                authoredBaseY = valueRoot.anchoredPosition.y;
+                activeStartY = authoredBaseY;
+            }
             if (valueLabel != null) baseFontSize = valueLabel.fontSize;
             CaptureAnchors(flames, flameAnchors);
             CaptureAnchors(embers, emberAnchors);
@@ -123,9 +128,9 @@ namespace EachOneCoin.Gameplay
             if (valueRoot != null)
             {
                 var position = valueRoot.anchoredPosition;
-                position.y = baseY + Random.Range(-verticalJitter, verticalJitter);
+                activeStartY = authoredBaseY + Random.Range(-verticalJitter, verticalJitter);
+                position.y = activeStartY;
                 valueRoot.anchoredPosition = position;
-                baseY = position.y;
                 valueRoot.localScale = Vector3.one * 0.4f;
             }
             totalSeconds = popInSeconds + settleSeconds + holdSeconds + fadeSeconds;
@@ -177,9 +182,10 @@ namespace EachOneCoin.Gameplay
             {
                 valueRoot.localScale = Vector3.one;
                 var position = valueRoot.anchoredPosition;
-                position.y = baseY;
+                position.y = authoredBaseY;
                 valueRoot.anchoredPosition = position;
             }
+            activeStartY = authoredBaseY;
             if (shakeRoot != null) shakeRoot.anchoredPosition = Vector2.zero;
             SetBurning(false, 0f);
         }
@@ -231,7 +237,7 @@ namespace EachOneCoin.Gameplay
             if (valueRoot == null) return;
             float afterPop = Mathf.Max(0f, elapsed - popInSeconds - settleSeconds);
             var position = valueRoot.anchoredPosition;
-            position.y = baseY + Mathf.Clamp01(afterPop / Mathf.Max(0.01f, holdSeconds + fadeSeconds)) * riseDistance;
+            position.y = activeStartY + Mathf.Clamp01(afterPop / Mathf.Max(0.01f, holdSeconds + fadeSeconds)) * riseDistance;
             valueRoot.anchoredPosition = position;
         }
 

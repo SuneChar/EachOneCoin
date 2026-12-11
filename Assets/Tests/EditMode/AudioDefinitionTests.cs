@@ -24,7 +24,7 @@ namespace EachOneCoin.Tests
                 Assert.That(keys.Add(key), Is.True, key);
                 var clip = data.FindProperty("clip").objectReferenceValue;
                 var volume = data.FindProperty("volume").floatValue;
-                if (key == "BgmPlaceholder") Assert.That(clip, Is.Null);
+                if (key == "ChargeLoop") Assert.That(clip, Is.Null, key);
                 else Assert.That(clip, Is.Not.Null, key);
                 Assert.That(volume, Is.InRange(0f, 1f), key);
             }

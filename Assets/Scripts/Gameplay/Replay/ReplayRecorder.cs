@@ -55,6 +55,27 @@ namespace EachOneCoin.Gameplay.Replay
                 value = Mathf.RoundToInt(position.x * 100f), detail = Mathf.RoundToInt(position.z * 100f) });
         }
 
+        public void ForceFinishAndSave()
+        {
+            if (closed || match == null || match.Model == null || frames.Count == 0) return;
+            try
+            {
+                float time = Mathf.Max(0f, Time.time - startTime);
+                float lastFrameTime = frames[frames.Count - 1].time;
+                if (time < lastFrameTime) time = lastFrameTime;
+                if (events.Count > 0 && time < events[events.Count - 1].time) time = events[events.Count - 1].time;
+                Capture(time);
+                if (closed) return;
+                frames[frames.Count - 1].matchStatus = (int)MatchStatus.Finished;
+                Finish();
+            }
+            catch (Exception e)
+            {
+                if (closed) Debug.LogWarning("录像保存或分发失败：" + e.Message);
+                else Abort("采样或保存失败：" + e.Message);
+            }
+        }
+
         private void Unsubscribe()
         {
             if (match != null) match.FeedEventRaised -= OnFeed;

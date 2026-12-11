@@ -92,6 +92,11 @@ namespace EachOneCoin.Gameplay
             !simulatedMouseTouch || key < KeyCode.Mouse0 || key > KeyCode.Mouse6;
         private static bool KeyboardAttackAllowed(KeyCode key) =>
             AllowKeyboardAttack(key, Input.simulateMouseWithTouches && Input.touchCount > 0);
+        public static bool IsMouseAttackBinding()
+        {
+            KeyCode key = GameplayKeyBindings.GetKey(KeyboardAction.Attack);
+            return key >= KeyCode.Mouse0 && key <= KeyCode.Mouse6;
+        }
 
         public bool KeyboardAttackDown
         {

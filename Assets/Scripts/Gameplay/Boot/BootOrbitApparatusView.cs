@@ -105,7 +105,11 @@ namespace EachOneCoin.Gameplay.Boot
             hoverAction = action;
         }
 
-        public void SetPaused(bool isPaused) => paused = isPaused;
+        public void SetPaused(bool isPaused)
+        {
+            paused = isPaused;
+            if (orbitGraphic != null) orbitGraphic.SetPaused(isPaused);
+        }
 
         public void TriggerStartBurst(BootPlayMode mode)
         {
@@ -204,6 +208,7 @@ namespace EachOneCoin.Gameplay.Boot
 
         private void OnEnable()
         {
+            if (orbitGraphic != null) orbitGraphic.SetPaused(paused);
             ResetClickFx();
             RefreshRosterImmediate(true);
             SyncDefaultVisualsOnce();

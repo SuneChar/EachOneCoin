@@ -23,6 +23,7 @@ namespace EachOneCoin.Gameplay.Tutorial
         private Vector3 startPosition;
         private bool ready;
         private InputDeviceKind lastDevice;
+        public bool IsModalOpen => isActiveAndEnabled && ((introduction != null && introduction.activeInHierarchy) || (!ready && match != null && match.IsTutorial));
 
         private IEnumerator Start()
         {
@@ -65,9 +66,9 @@ namespace EachOneCoin.Gameplay.Tutorial
             if (!ready) return;
             if (progress.Step == TutorialStep.Complete)
             {
+                if (SceneTransitionOverlay.BlocksGameplay) return;
                 TutorialSession.MarkCompleted();
-                match.Resume();
-                SceneTransitionOverlay.Load("BootScene");
+                if (!SceneTransitionOverlay.Load("BootScene")) match.Resume();
                 return;
             }
             if (!progress.Complete(TutorialStep.Introduction)) return;

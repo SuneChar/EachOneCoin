@@ -40,6 +40,7 @@ namespace EachOneCoin.Gameplay.Replay
             match.ReplayHasRecordedAudio = recording.hasRecordedAudio;
             previousTimeScale = Time.timeScale;
             paused = true;
+            Time.timeScale = 0f;
             var patrolList = new System.Collections.Generic.List<LinearPatrolObstacle>();
             var spikeList = new System.Collections.Generic.List<TimedSpikeTrap>();
             foreach (var root in gameObject.scene.GetRootGameObjects())
@@ -53,7 +54,7 @@ namespace EachOneCoin.Gameplay.Replay
             SetPlaybackSpeed(1f);
             if (controls != null) { controls.Bind(this); controls.Refresh(elapsed, paused, failed); }
             else Debug.LogWarning("录像播放控件未配置。");
-            ApplyFrame(data.frames[0]);
+            ApplyFrame(data.frames[0], true);
             viewSlot = NextViewSlot(viewParticipants, -1, 1);
             if (viewSlot >= 0) match.SetViewTarget(viewSlot);
             ApplyEvents();
@@ -156,7 +157,7 @@ namespace EachOneCoin.Gameplay.Replay
             match.ClearReplayCorpses();
             foreach (var character in match.Characters) if (character != null) character.ClearReplayAttackPresentation();
             lastCoins = null;
-            if (!ApplyFrame(data.frames[frameIndex])) return;
+            if (!ApplyFrame(data.frames[frameIndex], true)) return;
             ApplyInterpolatedPositions();
             if (arenaUI != null) arenaUI.ResetReplayPresentation();
             float feedTime = Mathf.Max(0f, elapsed - 30f);
@@ -181,7 +182,7 @@ namespace EachOneCoin.Gameplay.Replay
         private static MatchFeedEvent ToFeed(ReplayEvent evt) => new MatchFeedEvent { Type = (MatchFeedEventType)evt.detail,
             PrimarySlot = evt.actor, SecondarySlot = evt.target, Value = evt.value, MineIndex = (int)evt.direction.x, Reason = (EliminationReason)(int)evt.direction.y };
 
-        private bool ApplyFrame(ReplayFrame frame)
+        private bool ApplyFrame(ReplayFrame frame, bool snap = false)
         {
             if (frame.participants == null || frame.participants.Length != 4 || (frame.paintProgress != null && frame.paintProgress.Length != 0 && frame.paintProgress.Length != 4) ||
                 frame.patrolPositions == null || frame.patrolPositions.Length != patrols.Length || frame.spikes == null || frame.spikes.Length != spikes.Length)
@@ -224,8 +225,8 @@ namespace EachOneCoin.Gameplay.Replay
             var schedule = new MineStatusMessage { elapsed = frame.mineElapsed, nextEvent = frame.nextMineEvent, warningMine = frame.warningMine,
                 warningX = frame.warningX, warningY = frame.warningY };
             if (!match.Coins.ApplyReplaySchedule(schedule)) return Fail();
-            for (int i = 0; i < patrols.Length; i++) patrols[i].ApplyNetworkPosition(frame.patrolPositions[i]);
-            for (int i = 0; i < spikes.Length; i++) spikes[i].ApplyNetworkState(frame.spikes[i].active, frame.spikes[i].remainingFraction, frame.spikes[i].height);
+            for (int i = 0; i < patrols.Length; i++) patrols[i].ApplyNetworkPosition(frame.patrolPositions[i], snap);
+            for (int i = 0; i < spikes.Length; i++) spikes[i].ApplyNetworkState(frame.spikes[i].active, frame.spikes[i].remainingFraction, frame.spikes[i].height, snap);
             return true;
         }
 

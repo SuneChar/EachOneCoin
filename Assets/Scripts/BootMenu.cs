@@ -33,6 +33,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     private IBootTransitionHost transitionHost;
     private CodexUI codexUi;
     private PlayerHistorySettingsView historySettingsView;
+    private GameObject paperBackdrop;
     [SerializeField] private EachOneCoin.Gameplay.Replay.ReplayBrowser replayBrowser;
     [SerializeField] private SinglePlayerMenuUI singlePlayerMenu;
     [SerializeField] private Button startButton;
@@ -75,6 +76,8 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         if (lanRoom != null) lanRoom.Initialize(this);
         if (singlePlayerMenu != null) singlePlayerMenu.Initialize(this, mapCatalog);
         codexUi = GetComponentInChildren<CodexUI>(true);
+        Transform backdropTf = transform.Find("BootPaperBackdrop");
+        paperBackdrop = backdropTf != null ? backdropTf.gameObject : null;
         var navComponent = GetComponentInChildren<BootMenuNavigator>(true);
         transitionHost = navComponent != null
             ? (IBootTransitionHost)navComponent
@@ -122,7 +125,11 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         if (EachOneCoin.Gameplay.Tutorial.TutorialSession.ShouldAutoStart) StartTutorial();
     }
 
-    public void StartTutorial() => EachOneCoin.Gameplay.Tutorial.TutorialSession.Launch();
+    public void StartTutorial()
+    {
+        if (SceneTransitionOverlay.BlocksGameplay) return;
+        EachOneCoin.Gameplay.Tutorial.TutorialSession.Launch();
+    }
 
     private void OnDestroy()
     {
@@ -176,13 +183,22 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         }
         if (settingsPanel != null) settingsPanel.SetActive(navState.IsPageOpen(BootMenuPage.Settings) && !navState.IsSettingsSubModalOpen);
         if (quitConfirmPanel != null) quitConfirmPanel.SetActive(navState.IsPageOpen(BootMenuPage.QuitConfirm));
+        bool hidePaperBackdrop = navState.IsPageOpen(BootMenuPage.SinglePlayer)
+            || navState.IsPageOpen(BootMenuPage.LanRoom)
+            || navState.IsPageOpen(BootMenuPage.Replay)
+            || navState.IsPageOpen(BootMenuPage.Codex)
+            || navState.IsPageOpen(BootMenuPage.Wardrobe);
+        if (paperBackdrop != null && paperBackdrop.activeSelf == hidePaperBackdrop)
+        {
+            paperBackdrop.SetActive(!hidePaperBackdrop);
+        }
         if (transitionHost != null) transitionHost.NotifyMainMenuVisibility(mainVisible);
         if (EventSystem.current != null)
         {
             EventSystem.current.sendNavigationEvents = usingGamepad && Application.isFocused;
             EventSystem.current.SetSelectedGameObject(null);
             var active = GetActiveNavigationPanel();
-            GamepadNavigation.Configure(active);
+            if (usingGamepad) GamepadNavigation.Configure(active);
             GamepadNavigation.EnsureFocus(active, usingGamepad);
         }
         bool hideMainPrompts = mainVisible && !usingGamepad && transitionHost != null && (transitionHost.ThemeConfig == null || !transitionHost.ThemeConfig.showControlPromptsOnMainMenu);
@@ -200,9 +216,15 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
         if (navState.ActiveSettingsSubModal == BootSettingsSubModal.KeyboardBindings && keyboardBindingsPanel != null) return keyboardBindingsPanel.gameObject;
         switch (navState.CurrentPage)
         {
-            case BootMenuPage.Replay: return replayBrowser != null ? replayBrowser.Panel : null;
+            case BootMenuPage.Replay:
+                return replayBrowser != null
+                    ? (replayBrowser.IsDeleteConfirmOpen ? replayBrowser.DeleteConfirmationPanel : replayBrowser.Panel)
+                    : null;
             case BootMenuPage.SinglePlayer: return singlePlayerMenu != null ? singlePlayerMenu.Panel : null;
-            case BootMenuPage.Codex: return codexUi != null ? codexUi.Panel : null;
+            case BootMenuPage.Codex:
+                return codexUi != null
+                    ? (codexUi.IsAchievementZoomOpen ? codexUi.AchievementZoomPanel : codexUi.Panel)
+                    : null;
             case BootMenuPage.LanRoom:
             case BootMenuPage.Wardrobe: return null;
             case BootMenuPage.QuitConfirm: return quitConfirmPanel;
@@ -218,7 +240,7 @@ public class BootMenu : MonoBehaviour, IBootUiAudioService, IBootHistoryHost, IB
     }
     private void Update()
     {
-        if (!Application.isFocused) return;
+        if (!Application.isFocused || SceneTransitionOverlay.BlocksGameplay) return;
         if (transitionHost != null && transitionHost.IsTransitionLocked) return;
         if (Input.GetKeyDown(KeyCode.Escape) || Input.GetKeyDown(KeyCode.JoystickButton7) || Input.GetKeyDown(KeyCode.JoystickButton1))
         {

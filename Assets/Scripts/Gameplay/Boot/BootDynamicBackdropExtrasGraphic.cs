@@ -108,6 +108,8 @@ namespace EachOneCoin.Gameplay.Boot
         private float _time;
         private float _speedScale = 1f;
         private bool _paused;
+        private float _redrawAccumulator;
+        private const float MinRedrawIntervalSeconds = 1f / 60f;
 
         private static ConfettiSpec MakeSpec(float nx, float ny, ConfettiKind k, Color32 c, float depth, float rot, int idx)
         {
@@ -137,6 +139,7 @@ namespace EachOneCoin.Gameplay.Boot
             base.OnEnable();
             raycastTarget = false;
             EnsureChasers();
+            _redrawAccumulator = 0f;
             SetVerticesDirty();
         }
 
@@ -186,7 +189,12 @@ namespace EachOneCoin.Gameplay.Boot
                 }
             }
 
-            SetVerticesDirty();
+            _redrawAccumulator += dt;
+            if (_redrawAccumulator >= MinRedrawIntervalSeconds)
+            {
+                _redrawAccumulator = 0f;
+                SetVerticesDirty();
+            }
         }
 
         protected override void OnPopulateMesh(VertexHelper vh)

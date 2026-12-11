@@ -127,6 +127,16 @@ namespace EachOneCoin.Networking
         public bool HasScheduledStart => startScheduled;
         public double StartCountdownRemaining => startScheduled ? System.Math.Max(0d, scheduledStartTime - NetworkTime.time) : 0d;
         private bool hasSnapshot;
+        private const float ClientMovementSendInterval = 0.016f;
+        private const float ClientIdleSendInterval = 0.032f;
+        private const float MaxMovementInputDelta = 0.05f;
+        private float clientInputAccumulatedDelta;
+        private Vector3 clientInputPendingDirection;
+        private bool clientInputPendingSprint;
+        private bool clientInputHasPending;
+        private Vector3 lastSentInputDirection;
+        private bool lastSentInputSprint;
+        private bool hasSentMovementInput;
         private float nextInput;
         private float nextSnapshot;
         private uint gridVersion;
@@ -520,8 +530,8 @@ namespace EachOneCoin.Networking
             if (aimUsesTouch ? !localInput.TouchAttackHeld : !localInput.AttackHeld(aimUsesGamepad))
             {
                 bool attack = !aimUsesTouch || localInput.TouchAttackReleaseCount != touchReleaseAtStart;
-                // A release over HUD buttons belongs to the UI; drop the request instead of firing it.
-                if (attack && !aimUsesTouch && LocalPlayerInput.PointerOverGameplayUI()) attack = false;
+                // A release over HUD buttons belongs to the UI when attacking with a mouse button; drop the request instead of firing it.
+                if (attack && !aimUsesTouch && !aimUsesGamepad && LocalPlayerInput.IsMouseAttackBinding() && LocalPlayerInput.PointerOverGameplayUI()) attack = false;
                 float charge = CombatController.NormalizeCharge(attackChargeHeld, match.Combat.FullChargeSeconds);
                 CancelLocalAim();
                 if (attack && NetworkClient.isConnected)
@@ -1026,24 +1036,62 @@ namespace EachOneCoin.Networking
             else TickRemoteAimVisuals(Time.unscaledDeltaTime);
             bool menuOpen = gameUI != null && gameUI.NetworkMenuOpen;
             if (Application.isFocused && !menuOpen) UpdateSpectator();
-            if (!network.ClientResuming && CurrentMatchStatus == MatchStatus.Playing && StatusAt(network.LocalSlot) == ParticipantStatus.Active && NetworkClient.isConnected && (!NetworkServer.active || Time.unscaledTime >= nextInput))
+            bool canSendLocalInput = !network.ClientResuming && CurrentMatchStatus == MatchStatus.Playing && StatusAt(network.LocalSlot) == ParticipantStatus.Active && NetworkClient.isConnected;
+            if (canSendLocalInput)
             {
-                nextInput = Time.unscaledTime + 0.01f;
-                Vector3 direction = menuOpen || !Application.isFocused ? Vector3.zero : localInput.Movement;
-                bool sprint = !menuOpen && Application.isFocused && localInput.SprintHeld;
-                if (movementDiagnostics) ObserveDiagnosticInput(direction);
-                uint sequence = ++nextMovementSequence;
-                float inputDelta = Mathf.Clamp(Time.deltaTime, 0.0001f, 0.05f);
-                NetworkClient.Send(new MovementInput { sequence = sequence, direction = new Vector2(direction.x, direction.z), sprint = sprint, deltaTime = inputDelta });
-                if (!NetworkServer.active && predictionReady && !predictionBlocked)
+                if (NetworkServer.active)
                 {
-                    var input = new PredictedInput { sequence = sequence, direction = direction, sprint = sprint, deltaTime = inputDelta };
-                    if (pendingInputs.Count >= 256) { pendingInputs.Clear(); predictionReady = false; }
-                    else { pendingInputs.Add(input); SimulatePredictedInput(input, false); }
+                    if (Time.unscaledTime >= nextInput)
+                    {
+                        nextInput = Time.unscaledTime + 0.01f;
+                        Vector3 direction = menuOpen || !Application.isFocused ? Vector3.zero : localInput.Movement;
+                        bool sprint = !menuOpen && Application.isFocused && localInput.SprintHeld;
+                        SendLocalMovementInput(direction, sprint, Time.deltaTime);
+                    }
+                }
+                else
+                {
+                    Vector3 direction = menuOpen || !Application.isFocused ? Vector3.zero : localInput.Movement;
+                    bool sprint = !menuOpen && Application.isFocused && localInput.SprintHeld;
+                    float frameDelta = Mathf.Clamp(Time.deltaTime, 0.0001f, MaxMovementInputDelta);
+                    bool stateChanged = !hasSentMovementInput || (direction - lastSentInputDirection).sqrMagnitude > 0.0001f || sprint != lastSentInputSprint;
+                    if (stateChanged)
+                    {
+                        if (clientInputHasPending && clientInputAccumulatedDelta > 0f)
+                        {
+                            SendLocalMovementInput(clientInputPendingDirection, clientInputPendingSprint, clientInputAccumulatedDelta);
+                            clientInputAccumulatedDelta = 0f;
+                            clientInputHasPending = false;
+                        }
+                        SendLocalMovementInput(direction, sprint, frameDelta);
+                    }
+                    else
+                    {
+                        if (clientInputHasPending && clientInputAccumulatedDelta + frameDelta > MaxMovementInputDelta)
+                        {
+                            SendLocalMovementInput(clientInputPendingDirection, clientInputPendingSprint, clientInputAccumulatedDelta);
+                            clientInputAccumulatedDelta = 0f;
+                            clientInputHasPending = false;
+                        }
+                        clientInputPendingDirection = direction;
+                        clientInputPendingSprint = sprint;
+                        clientInputAccumulatedDelta += frameDelta;
+                        clientInputHasPending = true;
+                        float sendInterval = direction.sqrMagnitude > 0.0001f || sprint ? ClientMovementSendInterval : ClientIdleSendInterval;
+                        if (clientInputAccumulatedDelta >= sendInterval)
+                        {
+                            SendLocalMovementInput(clientInputPendingDirection, clientInputPendingSprint, clientInputAccumulatedDelta);
+                            clientInputAccumulatedDelta = 0f;
+                            clientInputHasPending = false;
+                        }
+                    }
                 }
             }
-            else if (!NetworkServer.active && (network.ClientResuming || !NetworkClient.isConnected || CurrentMatchStatus != MatchStatus.Playing || StatusAt(network.LocalSlot) != ParticipantStatus.Active))
+            else if (!NetworkServer.active)
             {
+                clientInputAccumulatedDelta = 0f;
+                clientInputHasPending = false;
+                hasSentMovementInput = false;
                 pendingInputs.Clear(); predictionReady = false;
                 if (network.LocalSlot >= 0 && network.LocalSlot < RoomState.Capacity) match.Characters[network.LocalSlot].ResetNetworkPresentation();
             }
@@ -1172,6 +1220,23 @@ namespace EachOneCoin.Networking
             diagnosticCorrectionCount = 0; diagnosticCorrectionsTotal = 0; diagnosticCorrectionSnaps = 0; diagnosticCorrectionMax = 0f;
         }
 
+        private void SendLocalMovementInput(Vector3 direction, bool sprint, float inputDelta)
+        {
+            inputDelta = Mathf.Clamp(inputDelta, 0.0001f, MaxMovementInputDelta);
+            if (movementDiagnostics) ObserveDiagnosticInput(direction);
+            uint sequence = ++nextMovementSequence;
+            NetworkClient.Send(new MovementInput { sequence = sequence, direction = new Vector2(direction.x, direction.z), sprint = sprint, deltaTime = inputDelta });
+            lastSentInputDirection = direction;
+            lastSentInputSprint = sprint;
+            hasSentMovementInput = true;
+            if (!NetworkServer.active && predictionReady && !predictionBlocked)
+            {
+                var input = new PredictedInput { sequence = sequence, direction = direction, sprint = sprint, deltaTime = inputDelta };
+                if (pendingInputs.Count >= 256) { pendingInputs.Clear(); predictionReady = false; }
+                else { pendingInputs.Add(input); SimulatePredictedInput(input, false); }
+            }
+        }
+
         private void TickServerMovement(int slot, Vector3 direction, bool sprint, bool active, float deltaTime)
         {
             match.Rules.TickStamina(slot, deltaTime, active && !match.Characters[slot].IsKnockedBack,
@@ -1189,7 +1254,22 @@ namespace EachOneCoin.Networking
                 TickServerMovement(slot, Vector3.zero, false, active, deltaTime);
                 return;
             }
-            serverInputBudget[slot] = Mathf.Min(0.1f, serverInputBudget[slot] + deltaTime);
+            if (queue.Count >= 48)
+            {
+                float drainedIdle = 0f;
+                while (queue.Count > 16 && drainedIdle < 0.5f)
+                {
+                    var peek = queue.Peek();
+                    if (peek.direction.sqrMagnitude > 0.000001f || peek.sprint) break;
+                    queue.Dequeue();
+                    drainedIdle += peek.deltaTime;
+                    TickServerMovement(slot, Vector3.zero, false, active, peek.deltaTime);
+                    processedInputSequence[slot] = peek.sequence;
+                }
+            }
+            float catchUpScale = queue.Count >= 24 ? 1.25f : queue.Count >= 8 ? 1.15f : 1f;
+            float budgetCap = queue.Count >= 24 ? 0.25f : queue.Count >= 8 ? 0.15f : 0.1f;
+            serverInputBudget[slot] = Mathf.Min(budgetCap, serverInputBudget[slot] + deltaTime * catchUpScale);
             while (queue.Count > 0 && queue.Peek().deltaTime <= serverInputBudget[slot] + 0.000001f)
             {
                 var input = queue.Dequeue();

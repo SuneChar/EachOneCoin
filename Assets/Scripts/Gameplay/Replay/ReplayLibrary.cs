@@ -54,9 +54,9 @@ namespace EachOneCoin.Gameplay.Replay
         private DateTime RecordingTime(string path)
         {
             var info = new FileInfo(path);
-            if (info.Length > 0 && info.Length <= ReplayStorage.MaximumBytes)
+            try
             {
-                try
+                if (info.Length > 0 && info.Length <= ReplayStorage.MaximumBytes)
                 {
                     // Replay headers precede the large frame arrays. Stream to the top-level field
                     // rather than loading and parsing the entire recording on every comparison.
@@ -74,8 +74,8 @@ namespace EachOneCoin.Gameplay.Replay
                             }
                     }
                 }
-                catch (Exception e) when (e is ArgumentException || e is JsonException) { }
             }
+            catch (Exception e) when (e is ArgumentException || e is JsonException || e is IOException || e is UnauthorizedAccessException) { }
             return info.LastWriteTimeUtc;
         }
 

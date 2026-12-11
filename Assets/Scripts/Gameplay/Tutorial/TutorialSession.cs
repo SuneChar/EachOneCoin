@@ -11,10 +11,14 @@ namespace EachOneCoin.Gameplay.Tutorial
         public static bool ShouldAutoStart => !attempted && PlayerPrefs.GetInt(CompletedKey, 0) == 0;
         public static void Launch()
         {
+            if (SceneTransitionOverlay.BlocksGameplay) return;
             attempted = true;
             Pending = true;
             ArenaMapSelection.Selected = null;
-            SceneTransitionOverlay.Load("ArenaScene");
+            if (!SceneTransitionOverlay.Load("ArenaScene"))
+            {
+                Pending = false;
+            }
         }
         public static void MarkCompleted()
         {
